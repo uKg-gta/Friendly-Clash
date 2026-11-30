@@ -1,4 +1,4 @@
-const VALID_PAGES = new Set(["home", "games", "friends", "profile"]);
+const VALID_PAGES = new Set(["home", "games", "friends", "profile", "ludo"]);
 
 export function createRouter({ onNavigate }) {
   function navigate(page) {

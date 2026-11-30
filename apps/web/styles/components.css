@@ -32,3 +32,6 @@
 .nav-label { font-size: .66rem; font-weight: 600; }
 .nav-item.is-active { color: var(--color-gold); }
 .nav-item:focus-visible, a:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 3px; }
+
+.game-launch-button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; padding: 10px 16px; border: 0; border-radius: 999px; background: var(--color-gold); color: #211c12; font: 750 .82rem Manrope, sans-serif; cursor: pointer; }
+.game-launch-button:focus-visible { outline: 2px solid var(--color-ivory); outline-offset: 3px; }

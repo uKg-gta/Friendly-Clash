@@ -18,6 +18,9 @@ export function createAppShell(root) {
       main.replaceChildren(pageElement);
       main.scrollTop = 0;
     },
+    setGameMode(active) {
+      shell.classList.toggle("is-game", active);
+    },
     setActivePage(page) {
       navigation.setActive(page);
     },

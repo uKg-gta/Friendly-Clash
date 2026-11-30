@@ -40,6 +40,7 @@ test("app feature modules remain separated by responsibility", async () => {
     "src/components/navigation/bottom-navigation.js",
     "src/features/home/home-page.js",
     "src/features/games/games-page.js",
+    "src/features/games/ludo/ludo-page.js",
     "src/features/friends/friends-page.js",
     "src/features/profile/profile-page.js",
     "src/pwa/register-service-worker.js",

@@ -12,3 +12,11 @@
 .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; }
 .section-heading h2 { margin: 5px 0 0; font: 700 1.4rem Manrope, sans-serif; }
 @keyframes page-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+/* Full-screen game surface */
+.app-shell.is-game .app-header,
+.app-shell.is-game .bottom-navigation { display: none; }
+.app-shell.is-game .page-content { padding: 0; min-height: 100dvh; }
+.ludo-screen { position: relative; width: 100%; height: 100dvh; min-height: 100dvh; overflow: hidden; background: #101114; }
+.ludo-frame { display: block; width: 100%; height: 100%; border: 0; background: #101114; }
+.ludo-back-button { position: absolute; z-index: 5; top: max(10px, env(safe-area-inset-top)); left: 10px; padding: 8px 13px; border: 1px solid rgba(214,179,106,.45); border-radius: 999px; background: rgba(16,17,20,.88); color: #F0E8D8; font: 700 .8rem Manrope, sans-serif; backdrop-filter: blur(12px); }

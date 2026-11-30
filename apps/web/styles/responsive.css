@@ -20,3 +20,6 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+@media (max-width: 680px) {
+  .game-launch-button { width: 100%; }
+}
