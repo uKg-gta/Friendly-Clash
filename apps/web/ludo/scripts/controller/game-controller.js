@@ -191,6 +191,8 @@ function resetGame(mode = state.mode) {
             finishMoveResolution(pIdx, tokenIdx, roll, false, false);
           }
         });
+      }
+
       function finishMoveResolution(pIdx, tokenIdx, roll, didCapture, reachedHome) {
         const resolution = resolveMoveTurn(roll, didCapture);
         if (resolution.extraTurn) {
