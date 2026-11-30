@@ -1,0 +1,14 @@
+.app-shell { min-height: 100vh; padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+.app-header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: min(100%, var(--page-width)); margin: 0 auto; padding: 18px 24px; background: rgba(16,17,20,.86); backdrop-filter: blur(18px); border-bottom: 1px solid var(--color-line); }
+.brand-lockup { display: inline-flex; align-items: center; gap: 11px; }
+.brand-name { font-family: Manrope, sans-serif; font-size: 1rem; font-weight: 800; letter-spacing: -.03em; }
+.header-note { color: var(--color-muted); font-size: .78rem; }
+.page-content { width: min(100%, var(--page-width)); margin: 0 auto; padding: 34px 24px 50px; }
+.page { display: grid; gap: 30px; animation: page-in .24s ease-out; }
+.page-heading { max-width: 680px; }
+.page-heading h1 { margin: 8px 0 10px; font: 800 clamp(2rem, 6vw, 3.4rem)/1.05 Manrope, sans-serif; letter-spacing: -.055em; }
+.page-description { max-width: 560px; color: var(--color-muted); line-height: 1.65; }
+.section-block { display: grid; gap: 16px; }
+.section-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; }
+.section-heading h2 { margin: 5px 0 0; font: 700 1.4rem Manrope, sans-serif; }
+@keyframes page-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
