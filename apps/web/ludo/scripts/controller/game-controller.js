@@ -46,6 +46,7 @@ function resetGame(mode = state.mode) {
         state.diceValue = 6;
         state.consecutiveSixes = 0;
         state.legalTokenIndices = [];
+        state.keyboardSelectedTokenIndex = null;
         state.stats = { rolls: 0, captures: 0, sixes: 0 };
         state.effects = [];
         state.tokenAnim = null;
@@ -98,6 +99,7 @@ function resetGame(mode = state.mode) {
         const resolution = resolveRoll(state, pIdx, roll);
         state.consecutiveSixes = resolution.consecutiveSixes;
         state.legalTokenIndices = resolution.legalTokenIndices;
+        state.keyboardSelectedTokenIndex = null;
 
         if (resolution.forfeited) {
           sound.playForfeit();
@@ -145,6 +147,7 @@ function resetGame(mode = state.mode) {
 
         state.phase = 'animating';
         state.legalTokenIndices = [];
+        state.keyboardSelectedTokenIndex = null;
         updateUI();
 
         if (movePlan.enteredFromYard) {

@@ -48,10 +48,12 @@ test("board keyboard controls cycle legal tokens and execute the selected token"
   };
 
   assert.equal(press("ArrowRight"), true);
+  assert.equal(state.keyboardSelectedTokenIndex, 3);
   assert.match(announcements.at(-1), /Token 4 of 4 selected/);
   assert.equal(press("ArrowLeft"), true);
   assert.match(announcements.at(-1), /Token 2 of 4 selected/);
   assert.equal(press("Enter"), true);
+  assert.equal(state.keyboardSelectedTokenIndex, null);
   assert.deepEqual(moves, [[2, 1]]);
 });
 

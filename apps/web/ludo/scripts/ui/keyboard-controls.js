@@ -8,6 +8,16 @@ export function bindBoardKeyboardControls({ boardCanvas, state, currentPlayerInd
 
   let selectedOffset = 0;
 
+  function syncSelectedToken(legalTokens) {
+    if (state.keyboardSelectedTokenIndex == null) {
+      selectedOffset = 0;
+    } else {
+      const currentOffset = legalTokens.indexOf(state.keyboardSelectedTokenIndex);
+      selectedOffset = currentOffset === -1 ? 0 : currentOffset;
+    }
+    state.keyboardSelectedTokenIndex = legalTokens[selectedOffset];
+  }
+
   function announceSelection(legalTokens) {
     const tokenIndex = legalTokens[selectedOffset];
     announce(`Token ${tokenIndex + 1} of 4 selected. Press Enter or Space to move.`);
@@ -20,10 +30,12 @@ export function bindBoardKeyboardControls({ boardCanvas, state, currentPlayerInd
 
     event.preventDefault();
     const legalTokens = state.legalTokenIndices;
-    selectedOffset = Math.min(selectedOffset, legalTokens.length - 1);
+    syncSelectedToken(legalTokens);
 
     if (event.key === "Enter" || event.key === " ") {
-      executeMove(currentPlayerIndex(), legalTokens[selectedOffset]);
+      const tokenIndex = legalTokens[selectedOffset];
+      state.keyboardSelectedTokenIndex = null;
+      executeMove(currentPlayerIndex(), tokenIndex);
       return;
     }
 
@@ -37,12 +49,14 @@ export function bindBoardKeyboardControls({ boardCanvas, state, currentPlayerInd
       selectedOffset = (selectedOffset + 1) % legalTokens.length;
     }
 
+    state.keyboardSelectedTokenIndex = legalTokens[selectedOffset];
     announceSelection(legalTokens);
   }
 
   function handleFocus() {
     if (state.phase === "awaiting_move" && state.legalTokenIndices.length) {
       selectedOffset = 0;
+      state.keyboardSelectedTokenIndex = state.legalTokenIndices[0];
       announceSelection(state.legalTokenIndices);
     }
   }

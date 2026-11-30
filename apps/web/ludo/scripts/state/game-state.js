@@ -9,6 +9,7 @@ import { PLAYERS, getLogicalCoords } from '../config/board.js';
         diceValue: 6,
         consecutiveSixes: 0,
         legalTokenIndices: [],
+        keyboardSelectedTokenIndex: null,
         showLogicalGrid: false,
         tiltAmount: 0.65,
         stats: { rolls: 0, captures: 0, sixes: 0 },
