@@ -1,16 +1,33 @@
 const VALID_PAGES = new Set(["home", "games", "friends", "profile", "ludo"]);
 
+function pageFromHash(hash) {
+  const page = String(hash || "").replace(/^#/, "");
+  return VALID_PAGES.has(page) ? page : "home";
+}
+
 export function createRouter({ onNavigate }) {
+  let currentPage = null;
+
+  function renderCurrentLocation() {
+    const page = pageFromHash(window.location.hash);
+    if (page === currentPage) return;
+    currentPage = page;
+    onNavigate(page);
+  }
+
   function navigate(page) {
     const nextPage = VALID_PAGES.has(page) ? page : "home";
-    history.replaceState({ page: nextPage }, "", `#${nextPage}`);
+    const nextHash = `#${nextPage}`;
+    if (window.location.hash !== nextHash) {
+      history.pushState({ page: nextPage }, "", nextHash);
+    }
+    if (nextPage === currentPage) return;
+    currentPage = nextPage;
     onNavigate(nextPage);
   }
 
-  window.addEventListener("hashchange", () => {
-    const page = location.hash.slice(1);
-    onNavigate(VALID_PAGES.has(page) ? page : "home");
-  });
+  window.addEventListener("popstate", renderCurrentLocation);
+  window.addEventListener("hashchange", renderCurrentLocation);
 
-  return { navigate };
+  return { navigate, start: renderCurrentLocation };
 }

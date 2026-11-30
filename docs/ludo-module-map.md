@@ -14,6 +14,8 @@ The maintained Ludo game lives exclusively in `apps/web/ludo/`. The app route in
 - `apps/web/ludo/scripts/rendering/animation-loop.js`: frame updates for dice/token animations and board redraw.
 - `apps/web/ludo/scripts/ui/game-ui.js`: player cards, HUD, event log, reactions and toast messages.
 - `apps/web/ludo/scripts/ui/interactions.js`: pointer and control event binding.
+- `apps/web/ludo/scripts/ui/keyboard-controls.js`: accessible keyboard selection and movement of highlighted tokens.
+- `apps/web/ludo/scripts/ui/victory-modal.js`: victory dialog focus management, keyboard focus trapping and dismissal.
 - `apps/web/ludo/scripts/audio/sound-engine.js`: synthesized sound effects.
 - `apps/web/ludo/scripts/main.js`: composition root; wires modules together.
 

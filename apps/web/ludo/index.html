@@ -57,7 +57,9 @@
       <div class="player-strip" id="topPlayers"></div>
 
       <div class="board-shell" id="boardShell">
-        <canvas id="boardCanvas" aria-label="Ludo game board"></canvas>
+        <canvas id="boardCanvas" aria-label="Ludo game board" aria-describedby="boardKeyboardHelp boardKeyboardStatus"></canvas>
+        <p id="boardKeyboardHelp" class="sr-only">Keyboard play: focus the board, use arrow keys to select a highlighted token, then press Enter or Space to move it.</p>
+        <div id="boardKeyboardStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
         <div id="toastStatus" class="toast-status" role="status" aria-live="polite"></div>
       </div>
 
@@ -164,11 +166,11 @@
   </main>
 
   <!-- Post-Match Victory Preview Modal -->
-  <div class="modal-backdrop" id="victoryModal" role="dialog" aria-modal="true" aria-labelledby="victoryTitle">
+  <div class="modal-backdrop" id="victoryModal" role="dialog" aria-modal="true" aria-labelledby="victoryTitle" aria-describedby="victorySubtitle">
     <div class="modal-card">
       <div class="modal-crown" aria-hidden="true">👑</div>
       <h2 id="victoryTitle">Red Wins the Match!</h2>
-      <p id="victorySubtitle">All four tokens reached home. Temporary room ready to close after stats sync.</p>
+      <p id="victorySubtitle">All four tokens reached home. This is a local match result.</p>
       <div class="modal-stats">
         <div class="stat-box">
           <div class="stat-val" id="statRolls">0</div>

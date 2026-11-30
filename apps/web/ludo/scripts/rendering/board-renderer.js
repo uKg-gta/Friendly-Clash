@@ -290,7 +290,8 @@ const boardCanvas = document.getElementById('boardCanvas');
               ly: t.renderY + off.dy,
               lz: t.renderZ,
               shrink: off.shrink,
-              isLegal
+              isLegal,
+              isKeyboardSelected: isLegal && state.keyboardSelectedTokenIndex === tIdx
             });
           });
         });
@@ -319,6 +320,16 @@ const boardCanvas = document.getElementById('boardCanvas');
           bCtx.strokeStyle = `rgba(214, 179, 106, ${0.55 + pulse * 0.45})`;
           bCtx.lineWidth = 2.4;
           bCtx.stroke();
+        }
+
+        if (item.isKeyboardSelected) {
+          bCtx.beginPath();
+          bCtx.ellipse(ground.x, ground.y, r * 1.72, r * 1.42, 0, 0, Math.PI * 2);
+          bCtx.strokeStyle = 'rgba(255, 255, 255, 0.98)';
+          bCtx.lineWidth = 2.4;
+          bCtx.setLineDash([4, 2]);
+          bCtx.stroke();
+          bCtx.setLineDash([]);
         }
 
         // Ground shadow (softens & shrinks slightly as token hops higher)

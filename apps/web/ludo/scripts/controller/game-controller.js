@@ -3,11 +3,19 @@ import { resolveRoll, planMove, resolveMoveTurn, getNextTurnCursor } from '../en
 
 export function createGameController(deps) {
   let pendingTurnTimer = null;
+  let victoryModalTimer = null;
 
   function clearPendingTurnTimer() {
     if (pendingTurnTimer !== null) {
       clearTimeout(pendingTurnTimer);
       pendingTurnTimer = null;
+    }
+  }
+
+  function clearVictoryModalTimer() {
+    if (victoryModalTimer !== null) {
+      clearTimeout(victoryModalTimer);
+      victoryModalTimer = null;
     }
   }
 
@@ -23,11 +31,14 @@ export function createGameController(deps) {
     state, currentPlayerIndex, initTokens, sound, clearEventLog, logGameEvent,
     updateUI, drawDice, setControlsEnabled, showToast, triggerAvatarReaction,
     animateSingleArc, animateWaypoints, animateCapturedTokensHome,
-    spawnHomeSparkle, spawnCaptureImpact, spawnVictoryConfetti
+    spawnHomeSparkle, spawnCaptureImpact, spawnVictoryConfetti,
+    openVictoryModal = () => {}, closeVictoryModal = () => {}
   } = deps;
 
 function resetGame(mode = state.mode) {
         clearPendingTurnTimer();
+        clearVictoryModalTimer();
+        closeVictoryModal();
         state.mode = mode;
         state.activePlayerIndices = mode === 'duo' ? [0, 2] : [0, 1, 2, 3];
         state.turnCursor = 0;
@@ -35,6 +46,7 @@ function resetGame(mode = state.mode) {
         state.diceValue = 6;
         state.consecutiveSixes = 0;
         state.legalTokenIndices = [];
+        state.keyboardSelectedTokenIndex = null;
         state.stats = { rolls: 0, captures: 0, sixes: 0 };
         state.effects = [];
         state.tokenAnim = null;
@@ -42,7 +54,6 @@ function resetGame(mode = state.mode) {
         state.diceAnim.displayFace = 6;
         initTokens();
 
-        document.getElementById('victoryModal').classList.remove('open');
         document.getElementById('provisionalBanner').classList.toggle('visible', mode === 'duo');
         document.getElementById('modeClassicBtn').classList.toggle('active', mode === 'classic');
         document.getElementById('modeDuoBtn').classList.toggle('active', mode === 'duo');
@@ -69,7 +80,7 @@ function resetGame(mode = state.mode) {
         state.diceAnim = {
           active: true,
           startTime: performance.now(),
-          duration: 1000, // Confirmed ~1s natural tumble, no skip
+          duration: 1000,
           targetValue: result,
           displayFace: state.diceAnim.displayFace,
           onComplete: () => {
@@ -88,6 +99,7 @@ function resetGame(mode = state.mode) {
         const resolution = resolveRoll(state, pIdx, roll);
         state.consecutiveSixes = resolution.consecutiveSixes;
         state.legalTokenIndices = resolution.legalTokenIndices;
+        state.keyboardSelectedTokenIndex = null;
 
         if (resolution.forfeited) {
           sound.playForfeit();
@@ -135,6 +147,7 @@ function resetGame(mode = state.mode) {
 
         state.phase = 'animating';
         state.legalTokenIndices = [];
+        state.keyboardSelectedTokenIndex = null;
         updateUI();
 
         if (movePlan.enteredFromYard) {
@@ -213,6 +226,7 @@ function resetGame(mode = state.mode) {
       }
 
       function triggerVictory(pIdx) {
+        clearVictoryModalTimer();
         state.phase = 'victory';
         sound.playVictory();
         spawnVictoryConfetti();
@@ -223,12 +237,14 @@ function resetGame(mode = state.mode) {
         showToast(`${PLAYERS[pIdx].name} wins the match!`);
         updateUI();
 
-        setTimeout(() => {
+        victoryModalTimer = setTimeout(() => {
+          victoryModalTimer = null;
+          if (state.phase !== 'victory') return;
           document.getElementById('victoryTitle').textContent = `${PLAYERS[pIdx].name} Wins the Match!`;
           document.getElementById('statRolls').textContent = String(state.stats.rolls);
           document.getElementById('statCaptures').textContent = String(state.stats.captures);
           document.getElementById('statSixes').textContent = String(state.stats.sixes);
-          document.getElementById('victoryModal').classList.add('open');
+          openVictoryModal();
         }, 1250);
       }
 
@@ -243,7 +259,8 @@ function resetGame(mode = state.mode) {
 
 function runShowcase(kind) {
         if (state.phase === 'rolling' || state.phase === 'animating') return;
-        document.getElementById('victoryModal').classList.remove('open');
+        clearVictoryModalTimer();
+        closeVictoryModal();
 
         if (kind === 'entry') {
           state.turnCursor = 0;          state.phase = 'awaiting_roll';
@@ -268,8 +285,6 @@ function runShowcase(kind) {
           state.turnCursor = 0;
           state.phase = 'awaiting_roll';
           state.consecutiveSixes = 0;
-          // Place Red at step 3 (track 3) and Yellow at track 6 (not a safe square!)
-          // Yellow startIndex=26 => (26 + 32) % 52 = 6
           state.tokens[0][0].steps = 3;
           state.tokens[2][0].steps = 32;
           syncTokenToLogical(0, 0);
@@ -281,7 +296,7 @@ function runShowcase(kind) {
         } else if (kind === 'threeSixes') {
           state.turnCursor = 0;
           state.phase = 'awaiting_roll';
-          state.consecutiveSixes = 2; // Already rolled two 6s
+          state.consecutiveSixes = 2;
           updateUI();
           showToast('Showcase: 3rd Consecutive 6 (turn forfeit, no move)');
           requestRoll(6);
@@ -289,7 +304,7 @@ function runShowcase(kind) {
           state.turnCursor = 0;
           state.phase = 'awaiting_roll';
           state.consecutiveSixes = 0;
-          state.tokens[0][0].steps = 53; // 3 steps away from 56
+          state.tokens[0][0].steps = 53;
           syncTokenToLogical(0, 0);
           showToast('Showcase: Exact-Roll Home Arrival (sparkle & glow)');
           requestRoll(3, () => {
@@ -302,7 +317,7 @@ function runShowcase(kind) {
           state.tokens[0][0].steps = 56;
           state.tokens[0][1].steps = 56;
           state.tokens[0][2].steps = 56;
-          state.tokens[0][3].steps = 54; // 2 away from victory
+          state.tokens[0][3].steps = 54;
           for (let i = 0; i < 4; i++) syncTokenToLogical(0, i);
           showToast('Showcase: Final Token Home → Victory Celebration!');
           requestRoll(2, () => {

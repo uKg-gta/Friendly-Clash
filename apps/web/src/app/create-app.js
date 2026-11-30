@@ -29,7 +29,7 @@ export function createApp(root) {
 
   return {
     start() {
-      router.navigate("home");
+      router.start();
     }
   };
 }
