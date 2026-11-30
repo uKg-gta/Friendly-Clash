@@ -192,17 +192,28 @@ test('tokens on every home-path step and at step 56 cannot be captured', () => {
   assert.deepEqual(h.state.tokens[3].map(token => token.steps), [52, 53, 54, 56]);
 });
 
-test('the current capture-return animation throws after resetting the first token', () => {
+test('capture-return animation resets every captured token and completes exactly once', () => {
   const state = makeState([[-1, -1, -1, -1], [-1, -1, -1, -1], [32, 33, -1, -1], [-1, -1, -1, -1]]);
   const sound = { playHop() {} };
   const animations = createAnimations({ state, sound, getLogicalCoords, PLAYERS });
+  let completions = 0;
   animations.animateCapturedTokensHome([
     { pIdx: 2, tokenIdx: 0 },
     { pIdx: 2, tokenIdx: 1 }
-  ], () => {});
-  assert.throws(() => state.tokenAnim.done(), ReferenceError);
+  ], () => { completions += 1; });
+
+  assert.doesNotThrow(() => state.tokenAnim.done());
   assert.equal(state.tokens[2][0].steps, -1);
-  assert.equal(state.tokens[2][1].steps, 33);
+  assert.equal(state.tokens[2][1].steps, -1);
+  for (const tokenIdx of [0, 1]) {
+    const expected = getLogicalCoords(2, tokenIdx, -1);
+    const token = state.tokens[2][tokenIdx];
+    assert.equal(token.renderX, expected.x);
+    assert.equal(token.renderY, expected.y);
+    assert.equal(token.renderZ, 0);
+    assert.equal(token.scale, 1);
+  }
+  assert.equal(completions, 1);
 });
 
 test('a player wins when all four tokens reach step 56', () => {

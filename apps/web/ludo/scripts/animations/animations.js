@@ -62,8 +62,12 @@ function animateSingleArc(pIdx, tokenIdx, fromPos, toPos, duration, peakZ, done)
           duration: 520,
           done: () => {
             items.forEach(item => {
-              state.tokens[item.pIdx][item.tokenIdx].steps = -1;
-              syncTokenToLogical(item.pIdx, item.tokenIdx);
+              const token = state.tokens[item.pIdx][item.tokenIdx];
+              token.steps = -1;
+              token.renderX = item.toPos.x;
+              token.renderY = item.toPos.y;
+              token.renderZ = 0;
+              token.scale = 1;
             });
             done();
           }
