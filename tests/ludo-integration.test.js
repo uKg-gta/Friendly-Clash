@@ -1,32 +1,35 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { readFile, access } from "node:fs/promises";
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
+import { createRouter } from '../apps/web/src/app/router.js';
+import { createLudoPage } from '../apps/web/src/features/games/ludo/ludo-page.js';
 
-const root = new URL("../apps/web/", import.meta.url);
-
-test("Ludo is integrated as a dedicated Games destination", async () => {
-  const app = await readFile(new URL("src/app/create-app.js", root), "utf8");
-  const router = await readFile(new URL("src/app/router.js", root), "utf8");
-  const games = await readFile(new URL("src/features/games/games-page.js", root), "utf8");
-  assert.match(app, /createLudoPage/);
-  assert.match(app, /setGameMode\(page === "ludo"\)/);
-  assert.match(router, /"ludo"/);
-  assert.match(games, /friendly-clash:navigate/);
+test('the app router recognizes the Ludo destination', async () => {
+  let navigated = null;
+  const originalWindow = globalThis.window;
+  const originalHistory = globalThis.history;
+  globalThis.window = { addEventListener() {} };
+  globalThis.history = { replaceState(_state, _title, url) { navigated = url; } };
+  try {
+    const router = createRouter({ onNavigate(page) { navigated = page; } });
+    router.navigate('ludo');
+    assert.equal(navigated, 'ludo');
+  } finally {
+    globalThis.window = originalWindow;
+    globalThis.history = originalHistory;
+  }
 });
 
-test("embedded Ludo page and its modular runtime are present", async () => {
-  for (const path of [
-    "ludo/index.html",
-    "ludo/scripts/main.js",
-    "ludo/scripts/config/board.js",
-    "ludo/scripts/engine/rules.js",
-    "ludo/scripts/controller/game-controller.js",
-    "ludo/scripts/rendering/board-renderer.js",
-    "ludo/scripts/ui/interactions.js",
-    "src/features/games/ludo/ludo-page.js"
-  ]) {
-    await access(new URL(path, root));
-  }
-  const html = await readFile(new URL("ludo/index.html", root), "utf8");
-  assert.match(html, /scripts\/main\.js/);
+test('the Ludo page module resolves to the deployed game document', async () => {
+  assert.equal(typeof createLudoPage, 'function');
+  const gameDocument = new URL('../../../../ludo/index.html', new URL('../apps/web/src/features/games/ludo/ludo-page.js', import.meta.url));
+  await access(gameDocument);
+});
+
+
+test('apps/web/ludo is the only maintained Ludo implementation', async () => {
+  const deployedDocument = new URL('../apps/web/ludo/index.html', import.meta.url);
+  const retiredPrototypeDocument = new URL('../prototype/ludo/index.html', import.meta.url);
+  await access(deployedDocument);
+  await assert.rejects(access(retiredPrototypeDocument), { code: 'ENOENT' });
 });

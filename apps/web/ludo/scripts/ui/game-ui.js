@@ -80,7 +80,7 @@ function renderPlayerCards() {
         document.getElementById('eventLog').innerHTML = '';
       }
 
-      function logServerEvent(tag, msg, cls = '') {
+      function logGameEvent(tag, msg, cls = '') {
         const log = document.getElementById('eventLog');
         const row = document.createElement('div');
         row.className = 'log-entry';
@@ -101,7 +101,7 @@ function renderPlayerCards() {
         renderPlayerCards();
         const p = PLAYERS[currentPlayerIndex()];
         const diceBtn = document.getElementById('diceBtn');
-        const badge = document.getElementById('serverStateBadge');
+        const badge = document.getElementById('gameStateBadge');
         const turnLabel = document.getElementById('turnLabel');
         const turnHint = document.getElementById('turnHint');
 
@@ -110,13 +110,13 @@ function renderPlayerCards() {
 
         if (state.phase === 'awaiting_roll') {
           diceBtn.disabled = false;
-          badge.textContent = 'Server Ready';
+          badge.textContent = 'Ready';
           turnHint.textContent = 'Tap the ivory dice to roll (1s natural tumble, no skip).';
           setControlsEnabled(true);
         } else if (state.phase === 'rolling') {
           diceBtn.disabled = true;
           badge.textContent = 'Rolling (~1s)';
-          turnHint.textContent = 'Animating server-confirmed result...';
+          turnHint.textContent = 'Animating dice roll...';
           setControlsEnabled(false);
         } else if (state.phase === 'awaiting_move') {
           diceBtn.disabled = true;
@@ -126,7 +126,7 @@ function renderPlayerCards() {
         } else if (state.phase === 'animating') {
           diceBtn.disabled = true;
           badge.textContent = 'Syncing Move';
-          turnHint.textContent = 'Playing confirmed token sequence...';
+          turnHint.textContent = 'Moving token...';
           setControlsEnabled(false);
         } else if (state.phase === 'victory') {
           diceBtn.disabled = true;
@@ -146,6 +146,6 @@ function renderPlayerCards() {
       }
   return {
     renderPlayerCards, triggerAvatarReaction, showToast, clearEventLog,
-    logServerEvent, setControlsEnabled, updateUI
+    logGameEvent, setControlsEnabled, updateUI
   };
 }
