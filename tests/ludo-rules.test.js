@@ -126,6 +126,48 @@ test('a non-six resets the consecutive-six counter', () => {
   assert.equal(h.state.consecutiveSixes, 0);
 });
 
+test('reset cancels pending delayed turn advances from no-move and three-six rolls', () => {
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  const originalDocument = globalThis.document;
+  const scheduled = [];
+  const cleared = [];
+  globalThis.setTimeout = (callback, delay) => {
+    const id = scheduled.length + 1;
+    scheduled.push({ id, callback, delay });
+    return id;
+  };
+  globalThis.clearTimeout = id => cleared.push(id);
+  globalThis.document = {
+    getElementById() {
+      return { classList: { remove() {}, toggle() {} } };
+    }
+  };
+
+  try {
+    const h = makeHarness([[56, 56, 56, 56], [-1, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]]);
+    h.controller.handleServerRollConfirmed(0, 2, null);
+    assert.equal(scheduled.at(-1).delay, 650);
+    h.controller.resetGame('classic');
+    assert.ok(cleared.includes(scheduled.at(-1).id));
+    assert.equal(h.state.turnCursor, 0);
+    assert.equal(h.state.phase, 'awaiting_roll');
+
+    h.state.consecutiveSixes = 2;
+    h.controller.handleServerRollConfirmed(0, 6, null);
+    assert.equal(scheduled.at(-1).delay, 950);
+    h.controller.resetGame('duo');
+    assert.ok(cleared.includes(scheduled.at(-1).id));
+    assert.equal(h.state.turnCursor, 0);
+    assert.equal(h.state.phase, 'awaiting_roll');
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
+
 test('a capture on a non-safe main-track square sends the opposing token to the yard', () => {
   const h = makeHarness([[3, -1, -1, -1], [-1, -1, -1, -1], [32, -1, -1, -1], [-1, -1, -1, -1]]);
   h.state.phase = 'awaiting_move';
