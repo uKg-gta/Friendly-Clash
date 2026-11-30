@@ -9,7 +9,13 @@ const APP_SHELL = [
   "./styles/components.css",
   "./styles/pages.css",
   "./styles/responsive.css",
-  "./src/main.js",\n  "./ludo/index.html",\n  "./ludo/styles/tokens.css",\n  "./ludo/styles/layout.css",\n  "./ludo/styles/components.css",\n  "./ludo/styles/responsive.css",\n  "./ludo/scripts/main.js"
+  "./src/main.js",
+  "./ludo/index.html",
+  "./ludo/styles/tokens.css",
+  "./ludo/styles/layout.css",
+  "./ludo/styles/components.css",
+  "./ludo/styles/responsive.css",
+  "./ludo/scripts/main.js"
 ];
 
 self.addEventListener("install", (event) => {
