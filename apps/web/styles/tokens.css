@@ -1,0 +1,14 @@
+:root {
+  color-scheme: dark;
+  --color-bg: #101114;
+  --color-surface: #191a1e;
+  --color-surface-raised: #24252a;
+  --color-gold: #d6b36a;
+  --color-ivory: #f0e8d8;
+  --color-muted: #99969a;
+  --color-line: rgba(240, 232, 216, 0.1);
+  --font-body: "DM Sans", "Nunito Sans", system-ui, sans-serif;
+  --radius-card: 22px;
+  --radius-pill: 999px;
+  --page-width: 1080px;
+}
