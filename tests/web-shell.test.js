@@ -49,3 +49,14 @@ test("app feature modules remain separated by responsibility", async () => {
     await access(new URL(path, root));
   }
 });
+
+test("GitHub Pages deployment is gated by the test job", async () => {
+  const workflow = await readFile(
+    new URL("../.github/workflows/deploy-pwa.yml", import.meta.url),
+    "utf8"
+  );
+  assert.match(workflow, /jobs:\s+test:/);
+  assert.match(workflow, /test:[\s\S]*?run: npm test/);
+  assert.match(workflow, /deploy:\s+needs: test/);
+  assert.match(workflow, /uses: actions\/deploy-pages@v4/);
+});
