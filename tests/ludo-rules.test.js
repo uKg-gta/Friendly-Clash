@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { computeLegalMoves } from '../apps/web/ludo/scripts/engine/rules.js';
 import { TRACK, PLAYERS, getLogicalCoords, getTrackIndex, SAFE_TRACK_INDICES } from '../apps/web/ludo/scripts/config/board.js';
 import { createGameController } from '../apps/web/ludo/scripts/controller/game-controller.js';
