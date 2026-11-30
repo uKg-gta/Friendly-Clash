@@ -25,3 +25,11 @@ test('the Ludo page module resolves to the deployed game document', async () => 
   const gameDocument = new URL('../../../../ludo/index.html', new URL('../apps/web/src/features/games/ludo/ludo-page.js', import.meta.url));
   await access(gameDocument);
 });
+
+
+test('apps/web/ludo is the only maintained Ludo implementation', async () => {
+  const deployedDocument = new URL('../apps/web/ludo/index.html', import.meta.url);
+  const retiredPrototypeDocument = new URL('../prototype/ludo/index.html', import.meta.url);
+  await access(deployedDocument);
+  await assert.rejects(access(retiredPrototypeDocument), { code: 'ENOENT' });
+});
