@@ -2,6 +2,23 @@ import { PLAYERS, SAFE_TRACK_INDICES, getLogicalCoords, getTrackIndex } from '..
 import { computeLegalMoves } from '../engine/rules.js';
 
 export function createGameController(deps) {
+  let pendingTurnTimer = null;
+
+  function clearPendingTurnTimer() {
+    if (pendingTurnTimer !== null) {
+      clearTimeout(pendingTurnTimer);
+      pendingTurnTimer = null;
+    }
+  }
+
+  function scheduleTurnAdvance(delay, onComplete) {
+    clearPendingTurnTimer();
+    pendingTurnTimer = setTimeout(() => {
+      pendingTurnTimer = null;
+      advanceTurn();
+      if (onComplete) onComplete();
+    }, delay);
+  }
   const {
     state, currentPlayerIndex, initTokens, sound, clearEventLog, logServerEvent,
     updateUI, drawDice, setControlsEnabled, showToast, triggerAvatarReaction,
@@ -10,6 +27,7 @@ export function createGameController(deps) {
   } = deps;
 
 function resetGame(mode = state.mode) {
+        clearPendingTurnTimer();
         state.mode = mode;
         state.activePlayerIndices = mode === 'duo' ? [0, 2] : [0, 1, 2, 3];
         state.turnCursor = 0;
@@ -76,11 +94,7 @@ function resetGame(mode = state.mode) {
             triggerAvatarReaction(pIdx, '😮');
             logServerEvent('FORFEIT', `${PLAYERS[pIdx].name} hit 3 consecutive 6s. No move allowed; turn forfeited.`, 'forfeit');
             updateUI();
-            setTimeout(() => {
-              state.consecutiveSixes = 0;
-              advanceTurn();
-              if (onLandCallback) onLandCallback();
-            }, 950);
+            scheduleTurnAdvance(950, onLandCallback);
             return;
           }
         } else {
@@ -102,10 +116,7 @@ function resetGame(mode = state.mode) {
             showToast(`${PLAYERS[pIdx].name} rolled ${roll} — no legal moves.`);
             logServerEvent('PASS', `${PLAYERS[pIdx].name} has no legal moves on ${roll}.`);
             updateUI();
-            setTimeout(() => {
-              advanceTurn();
-              if (onLandCallback) onLandCallback();
-            }, 650);
+            scheduleTurnAdvance(650, onLandCallback);
           }
           return;
         }
