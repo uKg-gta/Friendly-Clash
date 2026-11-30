@@ -40,7 +40,7 @@ function makeHarness(steps, activePlayerIndices) {
   let captureDone = null;
   const controller = createGameController({
     state, currentPlayerIndex, initTokens() {}, sound,
-    clearEventLog() {}, logServerEvent() {}, updateUI() {}, drawDice() {},
+    clearEventLog() {}, logGameEvent() {}, updateUI() {}, drawDice() {},
     setControlsEnabled() {}, showToast() {}, triggerAvatarReaction() {},
     animateSingleArc(_p, _t, _from, _to, _duration, _peak, done) { entryDone = done; },
     animateWaypoints(_p, _t, _waypoints, done) { moveDone = done; },
@@ -94,7 +94,7 @@ test('rolling a six grants an extra turn after a legal move', () => {
   h.state.phase = 'awaiting_move';
   h.state.diceValue = 6;
   h.state.legalTokenIndices = [0];
-  h.controller.executeAuthoritativeMove(0, 0);
+  h.controller.executeMove(0, 0);
   h.finishMoveAnimation();
   assert.equal(h.state.tokens[0][0].steps, 6);
   assert.equal(h.state.turnCursor, 0);
@@ -103,7 +103,7 @@ test('rolling a six grants an extra turn after a legal move', () => {
 
 test('a six with no legal move still grants the extra turn', () => {
   const h = makeHarness([[56, 56, 56, 56], [-1, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]]);
-  h.controller.handleServerRollConfirmed(0, 6, null);
+  h.controller.handleRollResolved(0, 6, null);
   assert.equal(h.state.phase, 'awaiting_roll');
   assert.equal(h.state.turnCursor, 0);
 });
@@ -111,7 +111,7 @@ test('a six with no legal move still grants the extra turn', () => {
 test('the third consecutive six forfeits the turn without moving a token', async () => {
   const h = makeHarness(allInYard());
   h.state.consecutiveSixes = 2;
-  h.controller.handleServerRollConfirmed(0, 6, null);
+  h.controller.handleRollResolved(0, 6, null);
   assert.equal(h.state.tokens[0][0].steps, -1);
   await new Promise(resolve => setTimeout(resolve, 1000));
   assert.equal(h.state.turnCursor, 1);
@@ -122,7 +122,7 @@ test('the third consecutive six forfeits the turn without moving a token', async
 test('a non-six resets the consecutive-six counter', () => {
   const h = makeHarness([[0, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]]);
   h.state.consecutiveSixes = 2;
-  h.controller.handleServerRollConfirmed(0, 2, null);
+  h.controller.handleRollResolved(0, 2, null);
   assert.equal(h.state.consecutiveSixes, 0);
 });
 
@@ -146,7 +146,7 @@ test('reset cancels pending delayed turn advances from no-move and three-six rol
 
   try {
     const h = makeHarness([[56, 56, 56, 56], [-1, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]]);
-    h.controller.handleServerRollConfirmed(0, 2, null);
+    h.controller.handleRollResolved(0, 2, null);
     assert.equal(scheduled.at(-1).delay, 650);
     h.controller.resetGame('classic');
     assert.ok(cleared.includes(scheduled.at(-1).id));
@@ -154,7 +154,7 @@ test('reset cancels pending delayed turn advances from no-move and three-six rol
     assert.equal(h.state.phase, 'awaiting_roll');
 
     h.state.consecutiveSixes = 2;
-    h.controller.handleServerRollConfirmed(0, 6, null);
+    h.controller.handleRollResolved(0, 6, null);
     assert.equal(scheduled.at(-1).delay, 950);
     h.controller.resetGame('duo');
     assert.ok(cleared.includes(scheduled.at(-1).id));
@@ -173,7 +173,7 @@ test('a capture on a non-safe main-track square sends the opposing token to the 
   h.state.phase = 'awaiting_move';
   h.state.diceValue = 3;
   h.state.legalTokenIndices = [0];
-  h.controller.executeAuthoritativeMove(0, 0);
+  h.controller.executeMove(0, 0);
   h.finishMoveAnimation();
   assert.equal(h.captured.length, 1);
   h.finishCaptureAnimation();
@@ -196,7 +196,7 @@ test('all eight safe squares never capture', () => {
     h.state.phase = 'awaiting_move';
     h.state.diceValue = 1;
     h.state.legalTokenIndices = [0];
-    h.controller.executeAuthoritativeMove(mover, 0);
+    h.controller.executeMove(mover, 0);
     h.finishMoveAnimation();
     assert.equal(h.captured.length, 0, `safe square ${safeIndex} must not capture`);
     assert.equal(h.state.tokens[opponent][0].steps, opponentSteps);
@@ -209,7 +209,7 @@ test('multi-capture returns every eligible opposing token but grants only one ex
   h.state.phase = 'awaiting_move';
   h.state.diceValue = 3;
   h.state.legalTokenIndices = [0];
-  h.controller.executeAuthoritativeMove(0, 0);
+  h.controller.executeMove(0, 0);
   h.finishMoveAnimation();
   assert.equal(h.captured.length, 2);
   h.finishCaptureAnimation();
@@ -225,7 +225,7 @@ test('tokens on every home-path step and at step 56 cannot be captured', () => {
   h.state.phase = 'awaiting_move';
   h.state.diceValue = 3;
   h.state.legalTokenIndices = [0];
-  h.controller.executeAuthoritativeMove(0, 0);
+  h.controller.executeMove(0, 0);
   h.finishMoveAnimation();
   assert.deepEqual(h.captured, [{ pIdx: 2, tokenIdx: 0 }]);
   h.finishCaptureAnimation();
@@ -266,7 +266,7 @@ test('a player wins when all four tokens reach step 56', () => {
     h.state.phase = 'awaiting_move';
     h.state.diceValue = 2;
     h.state.legalTokenIndices = [0];
-    h.controller.executeAuthoritativeMove(0, 0);
+    h.controller.executeMove(0, 0);
     h.finishMoveAnimation();
     assert.deepEqual(h.state.tokens[0].map(token => token.steps), [56, 56, 56, 56]);
     assert.equal(h.state.phase, 'victory');
@@ -297,7 +297,7 @@ test('turn order follows activePlayerIndices and turnCursor in Classic and Duo',
 
 test('reaching home does not independently grant an extra turn', () => {
   const h = makeHarness(allInYard());
-  h.controller.finishMoveResolution(0, 0, 3, false, true);
+  h.controller.finishMoveResolution(0, 3, false);
   assert.equal(h.state.turnCursor, 1);
   assert.equal(h.state.phase, 'awaiting_roll');
 });
@@ -377,4 +377,17 @@ test('pure turn resolution preserves six/capture bonus and no home-arrival bonus
   assert.deepEqual(resolveMoveTurn(3, false), { extraTurn: false, reason: null });
   assert.equal(getNextTurnCursor([0, 2], 0), 1);
   assert.equal(getNextTurnCursor([0, 2], 1), 0);
+});
+
+test('Ludo interface describes local gameplay without implying server authority', async () => {
+  const html = await readFile(new URL('../apps/web/ludo/index.html', import.meta.url), 'utf8');
+  const ui = await readFile(new URL('../apps/web/ludo/scripts/ui/game-ui.js', import.meta.url), 'utf8');
+  const controller = await readFile(new URL('../apps/web/ludo/scripts/controller/game-controller.js', import.meta.url), 'utf8');
+  assert.match(html, /Dice Roll/);
+  assert.match(html, /Local Game Log/);
+  assert.match(html, /Local Demo/);
+  assert.match(html, /id="gameStateBadge"/);
+  assert.doesNotMatch(html, /Authoritative|Simulated Server|Server Ready/i);
+  assert.doesNotMatch(ui, /server-confirmed|Server Ready/i);
+  assert.doesNotMatch(controller, /requestServerRoll|handleServerRollConfirmed|executeAuthoritativeMove|Server confirmed/i);
 });

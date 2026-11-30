@@ -22,8 +22,8 @@ const controller = createGameController({
 
 bindInteractions({
   state, sound, currentPlayerIndex,
-  executeAuthoritativeMove: controller.executeAuthoritativeMove,
-  requestServerRoll: controller.requestServerRoll,
+  executeMove: controller.executeMove,
+  requestRoll: controller.requestRoll,
   resetGame: controller.resetGame,
   runShowcase: controller.runShowcase,
   boardCanvas: board.boardCanvas,

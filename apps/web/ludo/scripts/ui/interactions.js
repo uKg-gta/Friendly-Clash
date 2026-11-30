@@ -1,5 +1,5 @@
 export function bindInteractions({
-  state, sound, currentPlayerIndex, executeAuthoritativeMove, requestServerRoll,
+  state, sound, currentPlayerIndex, executeMove, requestRoll,
   resetGame, runShowcase, boardCanvas, project, unproject, getBoardMetrics, showToast
 }) {
 // Pinpoint touch/click selection on 3D-projected board
@@ -39,12 +39,12 @@ export function bindInteractions({
         }
 
         if (bestToken !== -1) {
-          executeAuthoritativeMove(activeP, bestToken);
+          executeMove(activeP, bestToken);
         }
       });
 
       // Control Listeners
-      document.getElementById('diceBtn').addEventListener('click', () => requestServerRoll());
+      document.getElementById('diceBtn').addEventListener('click', () => requestRoll());
       document.getElementById('modeClassicBtn').addEventListener('click', () => resetGame('classic'));
       document.getElementById('modeDuoBtn').addEventListener('click', () => resetGame('duo'));
       document.getElementById('resetGameBtn').addEventListener('click', () => resetGame(state.mode));
@@ -89,7 +89,7 @@ export function bindInteractions({
       window.addEventListener('keydown', (e) => {
         if (e.code === 'Space' && state.phase === 'awaiting_roll' && !document.getElementById('victoryModal').classList.contains('open')) {
           e.preventDefault();
-          requestServerRoll();
+          requestRoll();
         }
       });
 }
