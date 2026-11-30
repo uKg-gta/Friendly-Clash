@@ -1,5 +1,5 @@
-import { PLAYERS, SAFE_TRACK_INDICES, getLogicalCoords, getTrackIndex } from '../config/board.js';
-import { computeLegalMoves } from '../engine/rules.js';
+import { PLAYERS, getLogicalCoords } from '../config/board.js';
+import { resolveRoll, planMove, resolveMoveTurn, getNextTurnCursor } from '../engine/rules.js';
 
 export function createGameController(deps) {
   let pendingTurnTimer = null;
@@ -85,36 +85,30 @@ function resetGame(mode = state.mode) {
       }
 
       function handleServerRollConfirmed(pIdx, roll, onLandCallback) {
-        // Confirmed Rule: Three consecutive sixes forfeit turn with no move
-        if (roll === 6) {
-          state.consecutiveSixes += 1;
-          if (state.consecutiveSixes >= 3) {
-            sound.playForfeit();
-            showToast(`${PLAYERS[pIdx].name} rolled three 6s — turn forfeited!`);
-            triggerAvatarReaction(pIdx, '😮');
-            logServerEvent('FORFEIT', `${PLAYERS[pIdx].name} hit 3 consecutive 6s. No move allowed; turn forfeited.`, 'forfeit');
-            updateUI();
-            scheduleTurnAdvance(950, onLandCallback);
-            return;
-          }
-        } else {
-          state.consecutiveSixes = 0;
+        const resolution = resolveRoll(state, pIdx, roll);
+        state.consecutiveSixes = resolution.consecutiveSixes;
+        state.legalTokenIndices = resolution.legalTokenIndices;
+
+        if (resolution.forfeited) {
+          sound.playForfeit();
+          showToast(PLAYERS[pIdx].name + ' rolled three 6s — turn forfeited!');
+          triggerAvatarReaction(pIdx, '😮');
+          logServerEvent('FORFEIT', PLAYERS[pIdx].name + ' hit 3 consecutive 6s. No move allowed; turn forfeited.', 'forfeit');
+          updateUI();
+          scheduleTurnAdvance(950, onLandCallback);
+          return;
         }
 
-        const legal = computeLegalMoves(state, pIdx, roll);
-        state.legalTokenIndices = legal;
-
-        if (legal.length === 0) {
-          // Confirmed Rule: If a player rolls a 6 with no legal move, the extra turn still applies
-          if (roll === 6) {
-            showToast(`${PLAYERS[pIdx].name} rolled 6 (no legal move) — extra turn applies!`);
-            logServerEvent('EXTRA', `No legal move on 6. Confirmed rule: ${PLAYERS[pIdx].name} keeps extra turn.`);
+        if (resolution.noLegalMove) {
+          if (resolution.grantsExtraTurn) {
+            showToast(PLAYERS[pIdx].name + ' rolled 6 (no legal move) — extra turn applies!');
+            logServerEvent('EXTRA', 'No legal move on 6. Confirmed rule: ' + PLAYERS[pIdx].name + ' keeps extra turn.');
             state.phase = 'awaiting_roll';
             updateUI();
             if (onLandCallback) onLandCallback();
           } else {
-            showToast(`${PLAYERS[pIdx].name} rolled ${roll} — no legal moves.`);
-            logServerEvent('PASS', `${PLAYERS[pIdx].name} has no legal moves on ${roll}.`);
+            showToast(PLAYERS[pIdx].name + ' rolled ' + roll + ' — no legal moves.');
+            logServerEvent('PASS', PLAYERS[pIdx].name + ' has no legal moves on ' + roll + '.');
             updateUI();
             scheduleTurnAdvance(650, onLandCallback);
           }
@@ -123,14 +117,11 @@ function resetGame(mode = state.mode) {
 
         state.phase = 'awaiting_move';
         updateUI();
-
-        if (onLandCallback) {
-          onLandCallback();
-        } else if (legal.length === 1) {
-          // Smooth UX: briefly highlight the sole legal token, then let user tap or auto-hint
-          showToast(`${PLAYERS[pIdx].name} rolled ${roll} — tap highlighted token.`);
+        if (onLandCallback) onLandCallback();
+        else if (resolution.legalTokenIndices.length === 1) {
+          showToast(PLAYERS[pIdx].name + ' rolled ' + roll + ' — tap highlighted token.');
         } else {
-          showToast(`${PLAYERS[pIdx].name} rolled ${roll} — choose a highlighted token.`);
+          showToast(PLAYERS[pIdx].name + ' rolled ' + roll + ' — choose a highlighted token.');
         }
       }
 
@@ -138,100 +129,73 @@ function resetGame(mode = state.mode) {
         if (state.phase !== 'awaiting_move') return;
         if (!state.legalTokenIndices.includes(tokenIdx)) return;
 
-        const token = state.tokens[pIdx][tokenIdx];
         const roll = state.diceValue;
-        const fromSteps = token.steps;
-        const toSteps = fromSteps === -1 ? 0 : fromSteps + roll;
+        const movePlan = planMove(state, pIdx, tokenIdx, roll);
+        const token = state.tokens[pIdx][tokenIdx];
 
         state.phase = 'animating';
         state.legalTokenIndices = [];
         updateUI();
 
-        // Build exact step waypoints for confirmed animations
-        if (fromSteps === -1) {
-          // Board Entry: small pop and settle
+        if (movePlan.enteredFromYard) {
           const startPos = getLogicalCoords(pIdx, tokenIdx, -1);
           const endPos = getLogicalCoords(pIdx, tokenIdx, 0);
           sound.playEntryPop();
-          logServerEvent('ENTRY', `${PLAYERS[pIdx].name} token #${tokenIdx + 1} entered board (pop & settle).`);
-
+          logServerEvent('ENTRY', PLAYERS[pIdx].name + ' token #' + (tokenIdx + 1) + ' entered board (pop & settle).');
           animateSingleArc(pIdx, tokenIdx, startPos, endPos, 360, 0.85, () => {
-            token.steps = 0;
+            token.steps = movePlan.toSteps;
             syncTokenToLogical(pIdx, tokenIdx);
             finishMoveResolution(pIdx, tokenIdx, roll, false, false);
           });
-        } else {
-          // Square-by-square bounce movement
-          const waypoints = [];
-          for (let s = fromSteps + 1; s <= toSteps; s++) {
-            waypoints.push({ steps: s, pos: getLogicalCoords(pIdx, tokenIdx, s) });
-          }
+          return;
+        }
 
-          animateWaypoints(pIdx, tokenIdx, waypoints, () => {
-            token.steps = toSteps;
-            syncTokenToLogical(pIdx, tokenIdx);
+        const waypoints = [];
+        for (let steps = movePlan.fromSteps + 1; steps <= movePlan.toSteps; steps += 1) {
+          waypoints.push({ steps, pos: getLogicalCoords(pIdx, tokenIdx, steps) });
+        }
 
-            // Check Home Arrival (steps === 56)
-            if (toSteps === 56) {
-              sound.playHomeSparkle();
-              const pos = getLogicalCoords(pIdx, tokenIdx, 56);
-              spawnHomeSparkle(pos.x, pos.y);
-              triggerAvatarReaction(pIdx, '✨');
-              logServerEvent('HOME', `${PLAYERS[pIdx].name} token #${tokenIdx + 1} reached home!`, 'home');
+        animateWaypoints(pIdx, tokenIdx, waypoints, () => {
+          token.steps = movePlan.toSteps;
+          syncTokenToLogical(pIdx, tokenIdx);
 
-              // Check Victory (all 4 tokens at 56)
-              const allHome = state.tokens[pIdx].every(t => t.steps === 56);
-              if (allHome) {
-                triggerVictory(pIdx);
-                return;
-              }
-              finishMoveResolution(pIdx, tokenIdx, roll, false, true);
+          if (movePlan.reachedHome) {
+            sound.playHomeSparkle();
+            const pos = getLogicalCoords(pIdx, tokenIdx, 56);
+            spawnHomeSparkle(pos.x, pos.y);
+            triggerAvatarReaction(pIdx, '✨');
+            logServerEvent('HOME', PLAYERS[pIdx].name + ' token #' + (tokenIdx + 1) + ' reached home!', 'home');
+            if (movePlan.wouldWin) {
+              triggerVictory(pIdx);
               return;
             }
+            finishMoveResolution(pIdx, tokenIdx, roll, false, true);
+            return;
+          }
 
-            // Check Capture on main track (provisional safe square check, no blockades)
-            const destTrackIdx = getTrackIndex(pIdx, toSteps);
-            const capturedList = [];
-            if (destTrackIdx !== -1 && !SAFE_TRACK_INDICES.has(destTrackIdx)) {
-              state.activePlayerIndices.forEach(otherP => {
-                if (otherP === pIdx) return;
-                state.tokens[otherP].forEach((otherT, otherIdx) => {
-                  if (getTrackIndex(otherP, otherT.steps) === destTrackIdx) {
-                    capturedList.push({ pIdx: otherP, tokenIdx: otherIdx });
-                  }
-                });
-              });
-            }
-
-            if (capturedList.length > 0) {
-              state.stats.captures += capturedList.length;
-              sound.playCapture();
-              const impactPos = getLogicalCoords(pIdx, tokenIdx, toSteps);
-              spawnCaptureImpact(impactPos.x, impactPos.y, PLAYERS[pIdx].color);
-              triggerAvatarReaction(pIdx, '🔥');
-              capturedList.forEach(c => triggerAvatarReaction(c.pIdx, '😵'));
-
-              const names = capturedList.map(c => `${PLAYERS[c.pIdx].name} #${c.tokenIdx + 1}`).join(', ');
-              logServerEvent('CAPTURE', `${PLAYERS[pIdx].name} captured ${names} → sent home (+1 extra turn).`, 'capture');
-              showToast(`${PLAYERS[pIdx].name} captured ${names}! Extra turn granted.`);
-
-              animateCapturedTokensHome(capturedList, () => {
-                finishMoveResolution(pIdx, tokenIdx, roll, true, false);
-              });
-            } else {
-              logServerEvent('MOVE', `${PLAYERS[pIdx].name} token #${tokenIdx + 1} moved ${roll} square${roll > 1 ? 's' : ''}.`);
-              finishMoveResolution(pIdx, tokenIdx, roll, false, false);
-            }
-          });
-        }
-      }
-
+          if (movePlan.didCapture) {
+            state.stats.captures += movePlan.capturedTokens.length;
+            sound.playCapture();
+            const impactPos = getLogicalCoords(pIdx, tokenIdx, movePlan.toSteps);
+            spawnCaptureImpact(impactPos.x, impactPos.y, PLAYERS[pIdx].color);
+            triggerAvatarReaction(pIdx, '🔥');
+            movePlan.capturedTokens.forEach(c => triggerAvatarReaction(c.pIdx, '😵'));
+            const names = movePlan.capturedTokens.map(c => PLAYERS[c.pIdx].name + ' #' + (c.tokenIdx + 1)).join(', ');
+            logServerEvent('CAPTURE', PLAYERS[pIdx].name + ' captured ' + names + ' → sent home (+1 extra turn).', 'capture');
+            showToast(PLAYERS[pIdx].name + ' captured ' + names + '! Extra turn granted.');
+            animateCapturedTokensHome(movePlan.capturedTokens, () => {
+              finishMoveResolution(pIdx, tokenIdx, roll, true, false);
+            });
+          } else {
+            logServerEvent('MOVE', PLAYERS[pIdx].name + ' token #' + (tokenIdx + 1) + ' moved ' + roll + ' square' + (roll > 1 ? 's' : '') + '.');
+            finishMoveResolution(pIdx, tokenIdx, roll, false, false);
+          }
+        });
       function finishMoveResolution(pIdx, tokenIdx, roll, didCapture, reachedHome) {
-        // Confirmed rules: Rolling 6 grants extra turn; capture grants 1 extra turn (max 1 even on multi-capture)
-        if (roll === 6 || didCapture) {
+        const resolution = resolveMoveTurn(roll, didCapture);
+        if (resolution.extraTurn) {
           state.phase = 'awaiting_roll';
-          const reason = didCapture ? 'capture bonus' : 'rolled a 6';
-          showToast(`${PLAYERS[pIdx].name} gets an extra turn (${reason})!`);
+          showToast(PLAYERS[pIdx].name + ' gets an extra turn (' + resolution.reason + ')!');
           updateUI();
         } else {
           advanceTurn();
@@ -240,7 +204,7 @@ function resetGame(mode = state.mode) {
 
       function advanceTurn() {
         state.consecutiveSixes = 0;
-        state.turnCursor = (state.turnCursor + 1) % state.activePlayerIndices.length;
+        state.turnCursor = getNextTurnCursor(state.activePlayerIndices, state.turnCursor);
         state.phase = 'awaiting_roll';
         state.legalTokenIndices = [];
         updateUI();

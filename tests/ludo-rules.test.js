@@ -332,3 +332,49 @@ test('logical coordinates cover yard, track, home path and finish for every play
     }
   }
 });
+
+test('pure roll resolution covers legal moves, no-move extra turns and third-six forfeits', async () => {
+  const { resolveRoll } = await import('../apps/web/ludo/scripts/engine/rules.js');
+  const yard = makeState(allInYard());
+  assert.deepEqual(resolveRoll(yard, 0, 5), { consecutiveSixes: 0, forfeited: false, legalTokenIndices: [], noLegalMove: true, grantsExtraTurn: false });
+  assert.deepEqual(resolveRoll(yard, 0, 6), { consecutiveSixes: 1, forfeited: false, legalTokenIndices: [0, 1, 2, 3], noLegalMove: false, grantsExtraTurn: false });
+  yard.consecutiveSixes = 2;
+  assert.deepEqual(resolveRoll(yard, 0, 6), { consecutiveSixes: 3, forfeited: true, legalTokenIndices: [], noLegalMove: false, grantsExtraTurn: false });
+  const allFinished = makeState([[56, 56, 56, 56], ...allInYard().slice(1)]);
+  assert.equal(resolveRoll(allFinished, 0, 6).grantsExtraTurn, true);
+});
+
+test('pure move planning identifies entry, exact home arrival and victory without mutating state', async () => {
+  const { planMove } = await import('../apps/web/ludo/scripts/engine/rules.js');
+  const entryState = makeState(allInYard());
+  const entry = planMove(entryState, 0, 0, 6);
+  assert.equal(entry.enteredFromYard, true);
+  assert.equal(entry.toSteps, 0);
+  assert.deepEqual(entry.capturedTokens, []);
+  assert.equal(entryState.tokens[0][0].steps, -1);
+  const homeState = makeState([[56, 56, 56, 54], ...allInYard().slice(1)]);
+  const home = planMove(homeState, 0, 3, 2);
+  assert.equal(home.reachedHome, true);
+  assert.equal(home.wouldWin, true);
+  assert.equal(home.toSteps, 56);
+  assert.deepEqual(home.capturedTokens, []);
+  assert.equal(homeState.tokens[0][3].steps, 54);
+});
+
+test('pure move planning detects every opposing token on a non-safe destination', async () => {
+  const { planMove } = await import('../apps/web/ludo/scripts/engine/rules.js');
+  const state = makeState([[3, -1, -1, -1], [-1, -1, -1, -1], [32, -1, -1, -1], [-1, 19, -1, -1]]);
+  const plan = planMove(state, 0, 0, 3);
+  assert.deepEqual(plan.capturedTokens, [{ pIdx: 2, tokenIdx: 0 }, { pIdx: 3, tokenIdx: 1 }]);
+  assert.equal(plan.didCapture, true);
+  assert.equal(state.tokens[0][0].steps, 3);
+});
+
+test('pure turn resolution preserves six/capture bonus and no home-arrival bonus', async () => {
+  const { resolveMoveTurn, getNextTurnCursor } = await import('../apps/web/ludo/scripts/engine/rules.js');
+  assert.deepEqual(resolveMoveTurn(6, false), { extraTurn: true, reason: 'rolled a 6' });
+  assert.deepEqual(resolveMoveTurn(3, true), { extraTurn: true, reason: 'capture bonus' });
+  assert.deepEqual(resolveMoveTurn(3, false), { extraTurn: false, reason: null });
+  assert.equal(getNextTurnCursor([0, 2], 0), 1);
+  assert.equal(getNextTurnCursor([0, 2], 1), 0);
+});

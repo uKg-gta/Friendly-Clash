@@ -6,8 +6,8 @@ The maintained Ludo game lives exclusively in `apps/web/ludo/`. The app route in
 
 - `apps/web/ludo/scripts/config/board.js`: logical board coordinates, player metadata and track helpers.
 - `apps/web/ludo/scripts/state/game-state.js`: local game state.
-- `apps/web/ludo/scripts/engine/rules.js`: pure legal-move calculation.
-- `apps/web/ludo/scripts/controller/game-controller.js`: turn flow, roll handling, move resolution, captures and victory.
+- `apps/web/ludo/scripts/engine/rules.js`: pure gameplay decisions: legal moves, roll consequences, move/capture plans, extra-turn resolution and next-turn selection. It has no DOM, audio, timer or animation dependencies.
+- `apps/web/ludo/scripts/controller/game-controller.js`: applies engine decisions to local state and coordinates UI, dice, timers, captures, animation and victory effects.
 - `apps/web/ludo/scripts/animations/animations.js`: token movement choreography and particle-effect creation.
 - `apps/web/ludo/scripts/rendering/board-renderer.js`: canvas board, perspective projection, token rendering and effects.
 - `apps/web/ludo/scripts/rendering/dice-renderer.js`: ivory dice painter.
