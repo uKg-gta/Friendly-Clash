@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Friendly Clash",
+  "short_name": "Friendly Clash",
+  "description": "A private place for good games and better company.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101114",
+  "theme_color": "#101114",
+  "icons": [
+    { "src": "./assets/icons/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
