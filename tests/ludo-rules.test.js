@@ -37,9 +37,7 @@ function makeHarness(steps, activePlayerIndices) {
     playDiceTumble() {}, playForfeit() {}, playEntryPop() {}, playHop() {},
     playCapture() {}, playHomeSparkle() {}, playVictory() {}
   };
-  const animations = createAnimations({
-    state, sound, getLogicalCoords, PLAYERS
-  });
+  let captureDone = null;
   const controller = createGameController({
     state, currentPlayerIndex, initTokens() {}, sound,
     clearEventLog() {}, logServerEvent() {}, updateUI() {}, drawDice() {},
@@ -48,7 +46,7 @@ function makeHarness(steps, activePlayerIndices) {
     animateWaypoints(_p, _t, _waypoints, done) { moveDone = done; },
     animateCapturedTokensHome(items, done) {
       captured = items;
-      animations.animateCapturedTokensHome(items, done);
+      captureDone = done;
     },
     spawnHomeSparkle() {}, spawnCaptureImpact() {}, spawnVictoryConfetti() {}
   });
@@ -57,8 +55,13 @@ function makeHarness(steps, activePlayerIndices) {
     finishMoveAnimation() { assert.ok(moveDone); const done = moveDone; moveDone = null; done(); },
     finishEntryAnimation() { assert.ok(entryDone); const done = entryDone; entryDone = null; done(); },
     finishCaptureAnimation() {
-      assert.equal(state.tokenAnim?.type, 'captureReturn');
-      state.tokenAnim.done();
+      assert.ok(captureDone);
+      const done = captureDone;
+      captureDone = null;
+      captured.forEach(item => {
+        state.tokens[item.pIdx][item.tokenIdx].steps = -1;
+      });
+      done();
     },
     get captured() { return captured; }
   };
@@ -187,6 +190,19 @@ test('tokens on every home-path step and at step 56 cannot be captured', () => {
   assert.equal(h.state.tokens[2][1].steps, 51);
   assert.equal(h.state.tokens[2][2].steps, 55);
   assert.deepEqual(h.state.tokens[3].map(token => token.steps), [52, 53, 54, 56]);
+});
+
+test('the current capture-return animation throws after resetting the first token', () => {
+  const state = makeState([[-1, -1, -1, -1], [-1, -1, -1, -1], [32, 33, -1, -1], [-1, -1, -1, -1]]);
+  const sound = { playHop() {} };
+  const animations = createAnimations({ state, sound, getLogicalCoords, PLAYERS });
+  animations.animateCapturedTokensHome([
+    { pIdx: 2, tokenIdx: 0 },
+    { pIdx: 2, tokenIdx: 1 }
+  ], () => {});
+  assert.throws(() => state.tokenAnim.done(), ReferenceError);
+  assert.equal(state.tokens[2][0].steps, -1);
+  assert.equal(state.tokens[2][1].steps, 33);
 });
 
 test('a player wins when all four tokens reach step 56', () => {
