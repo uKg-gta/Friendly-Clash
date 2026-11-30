@@ -12,7 +12,7 @@ export function createLudoPage() {
 
   const frame = document.createElement("iframe");
   frame.className = "ludo-frame";
-  frame.src = "./ludo/index.html";
+  frame.src = new URL("../../../../ludo/index.html", import.meta.url).href;
   frame.title = "Friendly Clash Ludo";
   frame.allow = "autoplay";
   frame.loading = "eager";
