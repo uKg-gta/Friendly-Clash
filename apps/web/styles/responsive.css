@@ -1,0 +1,22 @@
+@media (max-width: 680px) {
+  .app-header { padding: 14px 18px; }
+  .header-note { display: none; }
+  .page-content { padding: 27px 18px 34px; }
+  .page { gap: 23px; }
+  .feature-card { min-height: 270px; }
+  .feature-dice { position: absolute; right: 10px; bottom: 10px; opacity: .2; }
+  .game-grid { grid-template-columns: 1fr; }
+  .game-card { display: grid; grid-template-columns: 112px 1fr; }
+  .game-art { min-height: 100%; font-size: 2.4rem; }
+  .game-card-copy { padding: 15px; }
+  .game-card-copy p:not(.eyebrow) { min-height: 0; }
+  .quiet-tag { display: none; }
+  .profile-preview { align-items: flex-start; }
+}
+@media (min-width: 900px) {
+  .app-shell { padding-bottom: 28px; }
+  .bottom-navigation { position: static; width: min(100%, 560px); margin: 0 auto 24px; border: 1px solid var(--color-line); border-radius: var(--radius-pill); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
