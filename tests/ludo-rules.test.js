@@ -138,18 +138,25 @@ test('a capture on a non-safe main-track square sends the opposing token to the 
   assert.equal(h.state.phase, 'awaiting_roll');
 });
 
-test('safe squares never capture', () => {
-  const h = makeHarness([[-1, -1, -1, -1], [47, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]]);
-  h.state.tokens[0][0].steps = 7;
-  h.state.phase = 'awaiting_move';
-  h.state.diceValue = 1;
-  h.state.legalTokenIndices = [0];
-  h.controller.executeAuthoritativeMove(0, 0);
-  h.finishMoveAnimation();
-  assert.equal(h.captured.length, 0);
-  assert.equal(h.state.tokens[1][0].steps, 47);
-  assert.equal(h.state.stats.captures, 0);
-  assert.equal(h.state.turnCursor, 1);
+test('all eight safe squares never capture', () => {
+  for (const safeIndex of [...SAFE_TRACK_INDICES]) {
+    const mover = safeIndex === 0 ? 1 : 0;
+    const opponent = mover === 0 ? 1 : 0;
+    const fromSteps = (safeIndex - PLAYERS[mover].startIndex - 1 + 52) % 52;
+    const opponentSteps = (safeIndex - PLAYERS[opponent].startIndex + 52) % 52;
+    const steps = allInYard();
+    steps[mover][0] = fromSteps;
+    steps[opponent][0] = opponentSteps;
+    const h = makeHarness(steps);
+    h.state.phase = 'awaiting_move';
+    h.state.diceValue = 1;
+    h.state.legalTokenIndices = [0];
+    h.controller.executeAuthoritativeMove(mover, 0);
+    h.finishMoveAnimation();
+    assert.equal(h.captured.length, 0, `safe square ${safeIndex} must not capture`);
+    assert.equal(h.state.tokens[opponent][0].steps, opponentSteps);
+    assert.equal(h.state.stats.captures, 0);
+  }
 });
 
 test('multi-capture returns every eligible opposing token but grants only one extra turn', () => {
@@ -168,8 +175,8 @@ test('multi-capture returns every eligible opposing token but grants only one ex
   assert.equal(h.state.phase, 'awaiting_roll');
 });
 
-test('tokens on home path and at step 56 cannot be captured', () => {
-  const h = makeHarness([[3, -1, -1, -1], [-1, -1, -1, -1], [32, 53, 56, -1], [-1, -1, -1, -1]]);
+test('tokens on every home-path step and at step 56 cannot be captured', () => {
+  const h = makeHarness([[3, -1, -1, -1], [-1, -1, -1, -1], [32, 51, 55, -1], [52, 53, 54, 56]]);
   h.state.phase = 'awaiting_move';
   h.state.diceValue = 3;
   h.state.legalTokenIndices = [0];
@@ -177,8 +184,9 @@ test('tokens on home path and at step 56 cannot be captured', () => {
   h.finishMoveAnimation();
   assert.deepEqual(h.captured, [{ pIdx: 2, tokenIdx: 0 }]);
   h.finishCaptureAnimation();
-  assert.equal(h.state.tokens[2][1].steps, 53);
-  assert.equal(h.state.tokens[2][2].steps, 56);
+  assert.equal(h.state.tokens[2][1].steps, 51);
+  assert.equal(h.state.tokens[2][2].steps, 55);
+  assert.deepEqual(h.state.tokens[3].map(token => token.steps), [52, 53, 54, 56]);
 });
 
 test('a player wins when all four tokens reach step 56', () => {
