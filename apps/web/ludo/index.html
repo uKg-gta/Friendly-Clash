@@ -25,12 +25,8 @@
           <circle cx="15.5" cy="15.5" r="1.6" fill="#D6B36A" />
         </svg>
       </div>
-      <div class="brand-title">
-        <h1>Ludo</h1>
-        <div class="brand-sub">Classic · 2–4 players</div>
-      </div>
+      <div class="brand-title"><h1>Ludo</h1><div class="brand-sub">Classic · 2–4 players</div></div>
     </div>
-
     <div class="topbar-controls">
       <div class="segmented" role="group" aria-label="Game mode">
         <button type="button" id="modeClassicBtn" class="active">Classic (4P)</button>
@@ -41,49 +37,32 @@
       <button type="button" id="resetGameBtn" class="icon-btn" title="Reset board to fresh room">Reset</button>
     </div>
   </header>
-
   <main class="workspace">
     <section class="stage-column">
-      <div id="provisionalBanner" class="provisional-banner">
-        <span><strong>Provisional Duo Preview:</strong> Opposing 2-player layout shown for visual feel only. Exact Duo geometry and rule edge cases remain open for Stage 1.</span>
-      </div>
+      <div id="provisionalBanner" class="provisional-banner"><span><strong>Provisional Duo Preview:</strong> Opposing 2-player layout shown for visual feel only. Exact Duo geometry and rule edge cases remain open for Stage 1.</span></div>
       <div class="player-strip" id="topPlayers"></div>
       <div class="board-shell" id="boardShell">
-        <canvas id="boardCanvas" aria-label="Ludo game board"></canvas>
+        <canvas id="boardCanvas" aria-label="Ludo game board" aria-describedby="boardKeyboardHelp boardKeyboardStatus"></canvas>
         <p id="boardKeyboardHelp" class="sr-only">Keyboard play: focus the board, use arrow keys to select a highlighted token, then press Enter or Space to move it.</p>
         <div id="boardKeyboardStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
         <div id="toastStatus" class="toast-status" role="status" aria-live="polite"></div>
       </div>
       <div class="player-strip" id="bottomPlayers"></div>
     </section>
-
     <aside class="sidebar">
       <section class="panel">
-        <div class="panel-header">
-          <span class="panel-title">Dice Roll</span>
-          <span class="badge-subtle" id="gameStateBadge">Ready</span>
-        </div>
+        <div class="panel-header"><span class="panel-title">Dice Roll</span><span class="badge-subtle" id="gameStateBadge">Ready</span></div>
         <div class="dice-dock">
-          <button type="button" id="diceBtn" class="dice-button" aria-label="Tap to roll ivory dice">
-            <canvas id="diceCanvas" width="144" height="144"></canvas>
-          </button>
+          <button type="button" id="diceBtn" class="dice-button" aria-label="Tap to roll ivory dice"><canvas id="diceCanvas" width="144" height="144"></canvas></button>
           <div class="dice-info">
             <div class="dice-turn-label" id="turnLabel">Red's Turn</div>
             <div class="dice-hint" id="turnHint">Tap the ivory dice to roll (1s natural tumble, no skip).</div>
-            <div class="six-streak">
-              <span>Consecutive 6s:</span>
-              <span class="streak-pip" id="streak0"></span>
-              <span class="streak-pip" id="streak1"></span>
-              <span class="streak-pip" id="streak2"></span>
-            </div>
+            <div class="six-streak"><span>Consecutive 6s:</span><span class="streak-pip" id="streak0"></span><span class="streak-pip" id="streak1"></span><span class="streak-pip" id="streak2"></span></div>
           </div>
         </div>
       </section>
       <section class="panel">
-        <div class="panel-header">
-          <span class="panel-title">Gameplay Demos</span>
-          <span class="badge-subtle">One-Tap Demo</span>
-        </div>
+        <div class="panel-header"><span class="panel-title">Gameplay Demos</span><span class="badge-subtle">One-Tap Demo</span></div>
         <div class="showcase-grid">
           <button type="button" class="showcase-btn" data-demo="entry">Board Entry<span>Roll 6 · Pop &amp; settle</span></button>
           <button type="button" class="showcase-btn" data-demo="move">Smooth Bounce<span>Square-by-square hops</span></button>
@@ -94,37 +73,17 @@
         </div>
       </section>
       <section class="panel">
-        <div class="panel-header">
-          <span class="panel-title">Audio &amp; Theme Preview</span>
-          <span class="badge-subtle">Sound Only</span>
-        </div>
-        <div class="settings-row">
-          <label for="volumeSlider">Dice &amp; SFX Volume</label>
-          <div class="range-wrap"><input type="range" id="volumeSlider" min="0" max="100" value="75" /><span id="volumeVal" style="font-size:0.74rem;color:var(--text-secondary);min-width:30px;text-align:right;">75%</span></div>
-        </div>
-        <div class="settings-row">
-          <label for="fontSelect">Typeface Candidate</label>
-          <select id="fontSelect" class="compact-select">
-            <option value="'Nunito Sans', system-ui, sans-serif">Nunito Sans</option>
-            <option value="'Manrope', system-ui, sans-serif">Manrope</option>
-            <option value="'DM Sans', system-ui, sans-serif">DM Sans</option>
-          </select>
-        </div>
-        <div class="settings-row">
-          <label for="perspectiveSlider">Board 3D Tilt</label>
-          <div class="range-wrap"><input type="range" id="perspectiveSlider" min="0" max="100" value="65" /><span id="perspectiveVal" style="font-size:0.74rem;color:var(--text-secondary);min-width:30px;text-align:right;">65%</span></div>
-        </div>
+        <div class="panel-header"><span class="panel-title">Audio &amp; Theme Preview</span><span class="badge-subtle">Sound Only</span></div>
+        <div class="settings-row"><label for="volumeSlider">Dice &amp; SFX Volume</label><div class="range-wrap"><input type="range" id="volumeSlider" min="0" max="100" value="75" /><span id="volumeVal" style="font-size:0.74rem;color:var(--text-secondary);min-width:30px;text-align:right;">75%</span></div></div>
+        <div class="settings-row"><label for="fontSelect">Typeface Candidate</label><select id="fontSelect" class="compact-select"><option value="'Nunito Sans', system-ui, sans-serif">Nunito Sans</option><option value="'Manrope', system-ui, sans-serif">Manrope</option><option value="'DM Sans', system-ui, sans-serif">DM Sans</option></select></div>
+        <div class="settings-row"><label for="perspectiveSlider">Board 3D Tilt</label><div class="range-wrap"><input type="range" id="perspectiveSlider" min="0" max="100" value="65" /><span id="perspectiveVal" style="font-size:0.74rem;color:var(--text-secondary);min-width:30px;text-align:right;">65%</span></div></div>
       </section>
       <section class="panel">
-        <div class="panel-header">
-          <span class="panel-title">Local Game Log</span>
-          <span class="badge-subtle">Local Demo</span>
-        </div>
+        <div class="panel-header"><span class="panel-title">Local Game Log</span><span class="badge-subtle">Local Demo</span></div>
         <div class="event-log" id="eventLog"></div>
       </section>
     </aside>
   </main>
-
   <div class="modal-backdrop" id="victoryModal" role="dialog" aria-modal="true" aria-labelledby="victoryTitle" aria-describedby="victorySubtitle">
     <div class="modal-card">
       <div class="modal-crown" aria-hidden="true">👑</div>
@@ -135,10 +94,7 @@
         <div class="stat-box"><div class="stat-val" id="statCaptures">0</div><div class="stat-lbl">Captures</div></div>
         <div class="stat-box"><div class="stat-val" id="statSixes">0</div><div class="stat-lbl">Sixes</div></div>
       </div>
-      <div class="modal-actions">
-        <button type="button" class="btn-primary" id="rematchBtn">Rematch</button>
-        <button type="button" class="btn-secondary" id="closeModalBtn">Keep Viewing Board</button>
-      </div>
+      <div class="modal-actions"><button type="button" class="btn-primary" id="rematchBtn">Rematch</button><button type="button" class="btn-secondary" id="closeModalBtn">Keep Viewing Board</button></div>
     </div>
   </div>
   <script type="module" src="./scripts/main.js"></script>

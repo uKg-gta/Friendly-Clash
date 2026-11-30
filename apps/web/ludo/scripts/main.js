@@ -7,7 +7,6 @@ import { createDiceRenderer } from './rendering/dice-renderer.js';
 import { createAnimationLoop } from './rendering/animation-loop.js';
 import { createGameUI } from './ui/game-ui.js';
 import { bindInteractions } from './ui/interactions.js';
-import { bindBoardKeyboardControls } from './ui/keyboard-controls.js';
 import { createVictoryModalControls } from './ui/victory-modal.js';
 import { createGameController } from './controller/game-controller.js';
 
@@ -39,17 +38,8 @@ bindInteractions({
   unproject: board.unproject,
   getBoardMetrics: board.getBoardMetrics,
   showToast: ui.showToast,
+  boardKeyboardStatus: document.getElementById('boardKeyboardStatus'),
   closeVictoryModal: victoryModal.close
-});
-
-bindBoardKeyboardControls({
-  boardCanvas: board.boardCanvas,
-  state,
-  currentPlayerIndex,
-  executeMove: controller.executeMove,
-  announce: (message) => {
-    document.getElementById('boardKeyboardStatus').textContent = message;
-  }
 });
 
 window.addEventListener('resize', board.resizeBoard);

@@ -6,25 +6,28 @@ function pageFromHash(hash) {
 }
 
 export function createRouter({ onNavigate }) {
+  let currentPage = null;
+
   function renderCurrentLocation() {
-    onNavigate(pageFromHash(window.location.hash));
+    const page = pageFromHash(window.location.hash);
+    if (page === currentPage) return;
+    currentPage = page;
+    onNavigate(page);
   }
 
   function navigate(page) {
     const nextPage = VALID_PAGES.has(page) ? page : "home";
     const nextHash = `#${nextPage}`;
-
     if (window.location.hash !== nextHash) {
       history.pushState({ page: nextPage }, "", nextHash);
     }
+    if (nextPage === currentPage) return;
+    currentPage = nextPage;
     onNavigate(nextPage);
   }
 
   window.addEventListener("popstate", renderCurrentLocation);
   window.addEventListener("hashchange", renderCurrentLocation);
 
-  return {
-    navigate,
-    start: renderCurrentLocation
-  };
+  return { navigate, start: renderCurrentLocation };
 }
