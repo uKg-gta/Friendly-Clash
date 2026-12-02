@@ -28,7 +28,7 @@ function makeState(steps, activePlayerIndices = [0, 1, 2, 3]) {
   };
 }
 
-function makeHarness(steps, activePlayerIndices) {
+function makeHarness(steps, activePlayerIndices, random = Math.random) {
   const state = makeState(steps, activePlayerIndices);
   let moveDone = null;
   let entryDone = null;
@@ -40,7 +40,7 @@ function makeHarness(steps, activePlayerIndices) {
   };
   let captureDone = null;
   const controller = createGameController({
-    state, currentPlayerIndex, initTokens() {}, sound,
+    state, currentPlayerIndex, initTokens() {}, sound, random,
     clearEventLog() {}, logGameEvent() {}, updateUI() {}, drawDice() {},
     setControlsEnabled() {}, showToast() {}, triggerAvatarReaction() {},
     animateSingleArc(_p, _t, _from, _to, _duration, _peak, done) { entryDone = done; },
@@ -391,4 +391,62 @@ test('Ludo interface describes local gameplay without implying server authority'
   assert.doesNotMatch(html, /Authoritative|Simulated Server|Server Ready/i);
   assert.doesNotMatch(ui, /server-confirmed|Server Ready/i);
   assert.doesNotMatch(controller, /requestServerRoll|handleServerRollConfirmed|executeAuthoritativeMove|Server confirmed/i);
+});
+
+
+test('dice rolls use the injected random source for deterministic outcomes', () => {
+  const originalDocument = globalThis.document;
+  globalThis.document = {
+    getElementById(id) {
+      if (id === 'gameStateBadge') return { textContent: '' };
+      return { classList: { toggle() {} } };
+    }
+  };
+  try {
+    const h = makeHarness(allInYard(), undefined, () => 0.999);
+    h.controller.requestRoll();
+    assert.equal(h.state.diceAnim.targetValue, 6);
+    assert.equal(h.state.stats.rolls, 1);
+    assert.equal(h.state.stats.sixes, 1);
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
+
+test('a move animation callback from before reset cannot mutate the new game', () => {
+  const originalDocument = globalThis.document;
+  globalThis.document = {
+    getElementById() {
+      return { classList: { toggle() {} } };
+    }
+  };
+  try {
+    const h = makeHarness([[3, -1, -1, -1], ...allInYard().slice(1)]);
+    h.state.phase = 'awaiting_move';
+    h.state.diceValue = 2;
+    h.state.legalTokenIndices = [0];
+    h.controller.executeMove(0, 0);
+    const finishStaleAnimation = h.finishMoveAnimation;
+    h.controller.resetGame('classic');
+    finishStaleAnimation();
+    assert.equal(h.state.tokens[0][0].steps, 3);
+    assert.equal(h.state.turnCursor, 0);
+    assert.equal(h.state.phase, 'awaiting_roll');
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
+
+test('controller applies an exact non-six roll to reach home', () => {
+  const h = makeHarness([[53, -1, -1, -1], ...allInYard().slice(1)]);
+  h.state.phase = 'awaiting_move';
+  h.state.diceValue = 3;
+  h.state.legalTokenIndices = [0];
+  h.controller.executeMove(0, 0);
+  h.finishMoveAnimation();
+  assert.equal(h.state.tokens[0][0].steps, 56);
+  assert.equal(h.state.phase, 'awaiting_roll');
+  assert.equal(h.state.turnCursor, 1);
 });

@@ -4,6 +4,24 @@ import { resolveRoll, planMove, resolveMoveTurn, getNextTurnCursor } from '../en
 export function createGameController(deps) {
   let pendingTurnTimer = null;
   let victoryModalTimer = null;
+  let generation = 0;
+  const demoTimers = new Set();
+
+  const random = deps.random ?? Math.random;
+
+  function clearDemoTimers() {
+    demoTimers.forEach(timer => clearTimeout(timer));
+    demoTimers.clear();
+  }
+
+  function scheduleDemoAction(callback, delay, expectedGeneration = generation) {
+    const timer = setTimeout(() => {
+      demoTimers.delete(timer);
+      if (expectedGeneration === generation) callback();
+    }, delay);
+    demoTimers.add(timer);
+    return timer;
+  }
 
   function clearPendingTurnTimer() {
     if (pendingTurnTimer !== null) {
@@ -21,8 +39,10 @@ export function createGameController(deps) {
 
   function scheduleTurnAdvance(delay, onComplete) {
     clearPendingTurnTimer();
+    const scheduledGeneration = generation;
     pendingTurnTimer = setTimeout(() => {
       pendingTurnTimer = null;
+      if (scheduledGeneration !== generation) return;
       advanceTurn();
       if (onComplete) onComplete();
     }, delay);
@@ -36,6 +56,8 @@ export function createGameController(deps) {
   } = deps;
 
 function resetGame(mode = state.mode) {
+        generation += 1;
+        clearDemoTimers();
         clearPendingTurnTimer();
         clearVictoryModalTimer();
         closeVictoryModal();
@@ -68,7 +90,8 @@ function resetGame(mode = state.mode) {
       function requestRoll(forcedValue = null, onLandCallback = null) {
         if (state.phase !== 'awaiting_roll') return;
         const pIdx = currentPlayerIndex();
-        const result = forcedValue !== null ? forcedValue : (Math.floor(Math.random() * 6) + 1);
+        const result = forcedValue !== null ? forcedValue : (Math.floor(random() * 6) + 1);
+        const rollGeneration = generation;
 
         state.phase = 'rolling';
         state.stats.rolls += 1;
@@ -84,6 +107,7 @@ function resetGame(mode = state.mode) {
           targetValue: result,
           displayFace: state.diceAnim.displayFace,
           onComplete: () => {
+            if (rollGeneration !== generation) return;
             state.diceValue = result;
             state.diceAnim.displayFace = result;
             handleRollResolved(pIdx, result, onLandCallback);
@@ -141,6 +165,8 @@ function resetGame(mode = state.mode) {
         if (state.phase !== 'awaiting_move') return;
         if (!state.legalTokenIndices.includes(tokenIdx)) return;
 
+        const moveGeneration = generation;
+        const isCurrentMove = () => moveGeneration === generation;
         const roll = state.diceValue;
         const movePlan = planMove(state, pIdx, tokenIdx, roll);
         const token = state.tokens[pIdx][tokenIdx];
@@ -156,6 +182,7 @@ function resetGame(mode = state.mode) {
           sound.playEntryPop();
           logGameEvent('ENTRY', PLAYERS[pIdx].name + ' token #' + (tokenIdx + 1) + ' entered board (pop & settle).');
           animateSingleArc(pIdx, tokenIdx, startPos, endPos, 360, 0.85, () => {
+            if (!isCurrentMove()) return;
             token.steps = movePlan.toSteps;
             syncTokenToLogical(pIdx, tokenIdx);
             finishMoveResolution(pIdx, roll, false);
@@ -169,6 +196,7 @@ function resetGame(mode = state.mode) {
         }
 
         animateWaypoints(pIdx, tokenIdx, waypoints, () => {
+          if (!isCurrentMove()) return;
           token.steps = movePlan.toSteps;
           syncTokenToLogical(pIdx, tokenIdx);
 
@@ -197,6 +225,7 @@ function resetGame(mode = state.mode) {
             logGameEvent('CAPTURE', PLAYERS[pIdx].name + ' captured ' + names + ' → sent home (+1 extra turn).', 'capture');
             showToast(PLAYERS[pIdx].name + ' captured ' + names + '! Extra turn granted.');
             animateCapturedTokensHome(movePlan.capturedTokens, () => {
+              if (!isCurrentMove()) return;
               finishMoveResolution(pIdx, roll, true);
             });
           } else {
@@ -237,9 +266,10 @@ function resetGame(mode = state.mode) {
         showToast(`${PLAYERS[pIdx].name} wins the match!`);
         updateUI();
 
+        const victoryGeneration = generation;
         victoryModalTimer = setTimeout(() => {
           victoryModalTimer = null;
-          if (state.phase !== 'victory') return;
+          if (victoryGeneration !== generation || state.phase !== 'victory') return;
           document.getElementById('victoryTitle').textContent = `${PLAYERS[pIdx].name} Wins the Match!`;
           document.getElementById('statRolls').textContent = String(state.stats.rolls);
           document.getElementById('statCaptures').textContent = String(state.stats.captures);
@@ -259,6 +289,9 @@ function resetGame(mode = state.mode) {
 
 function runShowcase(kind) {
         if (state.phase === 'rolling' || state.phase === 'animating') return;
+        generation += 1;
+        clearDemoTimers();
+        clearPendingTurnTimer();
         clearVictoryModalTimer();
         closeVictoryModal();
 
@@ -269,7 +302,7 @@ function runShowcase(kind) {
           syncTokenToLogical(0, 0);
           showToast('Showcase: Board Entry (rolling 6)');
           requestRoll(6, () => {
-            setTimeout(() => executeMove(0, 0), 260);
+            scheduleDemoAction(() => executeMove(0, 0), 260);
           });
         } else if (kind === 'move') {
           state.turnCursor = 0;
@@ -279,7 +312,7 @@ function runShowcase(kind) {
           syncTokenToLogical(0, 0);
           showToast('Showcase: Smooth Square-by-Square Bounce (rolling 5)');
           requestRoll(5, () => {
-            setTimeout(() => executeMove(0, 0), 260);
+            scheduleDemoAction(() => executeMove(0, 0), 260);
           });
         } else if (kind === 'capture') {
           state.turnCursor = 0;
@@ -291,7 +324,7 @@ function runShowcase(kind) {
           syncTokenToLogical(2, 0);
           showToast('Showcase: Capture Impact (Red rolling 3 to land on Yellow)');
           requestRoll(3, () => {
-            setTimeout(() => executeMove(0, 0), 260);
+            scheduleDemoAction(() => executeMove(0, 0), 260);
           });
         } else if (kind === 'threeSixes') {
           state.turnCursor = 0;
@@ -308,7 +341,7 @@ function runShowcase(kind) {
           syncTokenToLogical(0, 0);
           showToast('Showcase: Exact-Roll Home Arrival (sparkle & glow)');
           requestRoll(3, () => {
-            setTimeout(() => executeMove(0, 0), 260);
+            scheduleDemoAction(() => executeMove(0, 0), 260);
           });
         } else if (kind === 'victory') {
           state.turnCursor = 0;
@@ -321,7 +354,7 @@ function runShowcase(kind) {
           for (let i = 0; i < 4; i++) syncTokenToLogical(0, i);
           showToast('Showcase: Final Token Home → Victory Celebration!');
           requestRoll(2, () => {
-            setTimeout(() => executeMove(0, 3), 260);
+            scheduleDemoAction(() => executeMove(0, 3), 260);
           });
         }
       }
