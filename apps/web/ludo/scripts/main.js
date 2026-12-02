@@ -39,7 +39,8 @@ bindInteractions({
   getBoardMetrics: board.getBoardMetrics,
   showToast: ui.showToast,
   boardKeyboardStatus: document.getElementById('boardKeyboardStatus'),
-  closeVictoryModal: victoryModal.close
+  closeVictoryModal: victoryModal.close,
+  setVictoryModalReturnFocus: victoryModal.setReturnFocus
 });
 
 window.addEventListener('resize', board.resizeBoard);
