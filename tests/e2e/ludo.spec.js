@@ -126,3 +126,24 @@ test('traps focus in the victory dialog and restores focus when dismissed', asyn
   await expect(modal).toBeHidden();
   await expect(victoryDemo).toBeFocused();
 });
+
+
+test('respects reduced-motion preferences for interface transitions', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+
+  const transitionDurations = await page.evaluate(() => {
+    const selectors = ['.dice-button', '.player-card', '.toast-status', '.showcase-btn'];
+    return Object.fromEntries(selectors.map(selector => [
+      selector,
+      getComputedStyle(document.querySelector(selector)).transitionDuration
+    ]));
+  });
+
+  for (const [selector, duration] of Object.entries(transitionDurations)) {
+    expect(
+      duration.split(',').every(value => parseFloat(value) <= 0.00001),
+      `${selector} should not animate when reduced motion is requested (got ${duration})`
+    ).toBe(true);
+  }
+});
