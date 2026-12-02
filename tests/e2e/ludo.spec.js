@@ -60,6 +60,14 @@ test('keeps the game usable at a narrow mobile viewport', async ({ page }) => {
 });
 
 test('supports keyboard token selection and movement in the real browser', async ({ page }) => {
+  await expect(page.locator('#gameStateBadge')).toHaveAttribute('role', 'status');
+  await expect(page.locator('#gameStateBadge')).toHaveAttribute('aria-live', 'polite');
+  await expect(page.locator('#gameStateBadge')).toHaveAttribute('aria-atomic', 'true');
+  await expect(page.locator('#eventLog')).toHaveAttribute('role', 'log');
+  await expect(page.locator('#eventLog')).toHaveAttribute('aria-label', 'Local game events');
+  await expect(page.locator('#eventLog')).toHaveAttribute('aria-live', 'polite');
+  await expect(page.locator('#eventLog')).toHaveAttribute('aria-relevant', 'additions');
+
   // Force a six so all four yard tokens become legal, making arrow selection deterministic.
   await page.addInitScript(() => {
     Math.random = () => 0.999999;
