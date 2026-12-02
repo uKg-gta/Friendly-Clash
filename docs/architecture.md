@@ -2,20 +2,23 @@
 
 ## Current boundaries
 
-The browser prototype lives under `prototype/ludo/` so it remains separate from a future native Android application. The HTML file owns markup; CSS and JavaScript are loaded from separate files using ES modules.
+The maintained browser game lives under `apps/web/ludo/` and remains separate from a future native Android application. The HTML file owns markup; CSS and JavaScript are loaded from separate files using ES modules.
 
-- `config/board.js`: board track, safe-square indices, player configuration and logical coordinate helpers.
-- `state/game-state.js`: in-memory match state and token initialization.
-- `engine/rules.js`: pure legal-move calculation.
-- `controller/game-controller.js`: turn flow, roll handling, move resolution, captures and victory.
-- `animations/animations.js`: token movement choreography and visual effect creation.
-- `rendering/board-renderer.js`: board projection, board cells, tokens and effects.
-- `rendering/dice-renderer.js`: dice drawing.
-- `rendering/animation-loop.js`: frame updates for dice/token animations and board redraw.
-- `ui/game-ui.js`: player cards, HUD, event log, reactions and toast messages.
-- `ui/interactions.js`: pointer, keyboard and control event binding.
-- `audio/sound-engine.js`: synthesized sound effects.
-- `main.js`: composition root only; creates modules and injects dependencies.
+- `scripts/config/board.js`: board track, safe-square indices, player configuration and logical coordinate helpers.
+- `scripts/state/game-state.js`: in-memory match state and token initialization.
+- `scripts/engine/rules.js`: pure legal-move calculation.
+- `scripts/controller/game-controller.js`: turn flow, roll handling, move resolution, captures and victory.
+- `scripts/animations/animations.js`: token movement choreography and visual effect creation.
+- `scripts/rendering/board-renderer.js`: board projection, board cells, tokens and effects.
+- `scripts/rendering/dice-renderer.js`: dice drawing.
+- `scripts/rendering/animation-loop.js`: frame updates for dice/token animations and board redraw.
+- `scripts/ui/game-ui.js`: player cards, HUD, event log, reactions and toast messages.
+- `scripts/ui/interactions.js`: pointer, keyboard and control event binding.
+- `scripts/audio/sound-engine.js`: synthesized sound effects.
+- `scripts/main.js`: composition root only; creates modules and injects dependencies.
+
+- `scripts/ui/keyboard-controls.js`: accessible keyboard selection and movement of highlighted tokens.
+- `scripts/ui/victory-modal.js`: victory dialog focus management, keyboard focus trapping and dismissal.
 
 ## Change-safety rules
 
