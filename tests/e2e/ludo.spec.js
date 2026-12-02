@@ -58,3 +58,63 @@ test('keeps the game usable at a narrow mobile viewport', async ({ page }) => {
   }));
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
 });
+
+test('supports keyboard token selection and movement in the real browser', async ({ page }) => {
+  // Force a six so all four yard tokens become legal, making arrow selection deterministic.
+  await page.addInitScript(() => {
+    Math.random = () => 0.999999;
+  });
+  await page.reload();
+
+  const board = page.locator('#boardCanvas');
+  await page.getByRole('button', { name: 'Tap to roll ivory dice' }).click();
+  await expect(page.locator('#gameStateBadge')).toHaveText('Rolled 6');
+
+  await board.focus();
+  await expect(page.locator('#boardKeyboardStatus')).toHaveText(
+    'Token 1 of 4 selected. Press Enter or Space to move.'
+  );
+
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#boardKeyboardStatus')).toHaveText(
+    'Token 2 of 4 selected. Press Enter or Space to move.'
+  );
+
+  await page.keyboard.press('End');
+  await expect(page.locator('#boardKeyboardStatus')).toHaveText(
+    'Token 4 of 4 selected. Press Enter or Space to move.'
+  );
+  await page.keyboard.press('Home');
+  await expect(page.locator('#boardKeyboardStatus')).toHaveText(
+    'Token 1 of 4 selected. Press Enter or Space to move.'
+  );
+  await page.keyboard.press('ArrowRight');
+
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#eventLog')).toContainText('token #2 entered board');
+  await expect(page.locator('#gameStateBadge')).toHaveText('Ready');
+});
+
+test('traps focus in the victory dialog and restores focus when dismissed', async ({ page }) => {
+  const victoryDemo = page.locator('[data-demo="victory"]');
+  const modal = page.locator('#victoryModal');
+  const rematch = page.locator('#rematchBtn');
+  const close = page.locator('#closeModalBtn');
+
+  await victoryDemo.click();
+  await expect(modal).toBeVisible();
+  await expect(rematch).toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await expect(rematch).toBeFocused();
+
+  await page.keyboard.press('Shift+Tab');
+  await expect(close).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(victoryDemo).toBeFocused();
+});

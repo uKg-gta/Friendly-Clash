@@ -2,14 +2,24 @@ const FOCUSABLE_SELECTOR = 'button:not([disabled]), [href], input:not([disabled]
 
 export function createVictoryModalControls({ modal, initialFocus }) {
   let previouslyFocused = null;
+  let requestedReturnFocus = null;
 
   function getFocusableElements() {
     return Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR));
   }
 
+  function setReturnFocus(element) {
+    if (element && typeof element.focus === "function") {
+      requestedReturnFocus = element;
+    }
+  }
+
   function open() {
     if (modal.classList.contains("open")) return;
-    previouslyFocused = modal.ownerDocument?.activeElement ?? document.activeElement;
+    previouslyFocused = requestedReturnFocus
+      ?? modal.ownerDocument?.activeElement
+      ?? document.activeElement;
+    requestedReturnFocus = null;
     modal.classList.add("open");
     const target = initialFocus && !initialFocus.disabled
       ? initialFocus
@@ -20,10 +30,11 @@ export function createVictoryModalControls({ modal, initialFocus }) {
   function close() {
     if (!modal.classList.contains("open")) return;
     modal.classList.remove("open");
-    if (previouslyFocused && typeof previouslyFocused.focus === "function") {
+    if (previouslyFocused && !previouslyFocused.disabled && typeof previouslyFocused.focus === "function") {
       previouslyFocused.focus();
     }
     previouslyFocused = null;
+    requestedReturnFocus = null;
   }
 
   function handleKeyDown(event) {
@@ -62,6 +73,7 @@ export function createVictoryModalControls({ modal, initialFocus }) {
   return {
     open,
     close,
+    setReturnFocus,
     destroy() {
       modal.removeEventListener("keydown", handleKeyDown);
       close();
