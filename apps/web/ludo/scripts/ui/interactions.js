@@ -3,7 +3,7 @@ import { bindBoardKeyboardControls } from "./keyboard-controls.js";
 export function bindInteractions({
   state, sound, currentPlayerIndex, executeMove, requestRoll,
   resetGame, runShowcase, boardCanvas, project, unproject, getBoardMetrics, showToast,
-  boardKeyboardStatus, closeVictoryModal
+  boardKeyboardStatus, closeVictoryModal, setVictoryModalReturnFocus
 }) {
   bindBoardKeyboardControls({
     boardCanvas,
@@ -86,7 +86,10 @@ export function bindInteractions({
   });
 
   document.querySelectorAll('.showcase-btn').forEach(btn => {
-    btn.addEventListener('click', () => runShowcase(btn.dataset.demo));
+    btn.addEventListener('click', () => {
+      setVictoryModalReturnFocus?.(btn);
+      runShowcase(btn.dataset.demo);
+    });
   });
 
   document.getElementById('rematchBtn').addEventListener('click', () => resetGame(state.mode));
