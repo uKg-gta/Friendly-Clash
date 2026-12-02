@@ -147,3 +147,19 @@ test('respects reduced-motion preferences for interface transitions', async ({ p
     ).toBe(true);
   }
 });
+
+test('completes dice and token moves without canvas animation when reduced motion is requested', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    Math.random = () => 0.999999;
+  });
+  await page.goto('/');
+
+  await page.getByRole('button', { name: 'Tap to roll ivory dice' }).click();
+  await expect(page.locator('#gameStateBadge')).toHaveText('Rolled 6');
+
+  await page.locator('#boardCanvas').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#eventLog')).toContainText('token #1 entered board');
+  await expect(page.locator('#gameStateBadge')).toHaveText('Ready');
+});
