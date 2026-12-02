@@ -80,6 +80,16 @@ test('supports keyboard token selection and movement in the real browser', async
     'Token 2 of 4 selected. Press Enter or Space to move.'
   );
 
+  await page.keyboard.press('End');
+  await expect(page.locator('#boardKeyboardStatus')).toHaveText(
+    'Token 4 of 4 selected. Press Enter or Space to move.'
+  );
+  await page.keyboard.press('Home');
+  await expect(page.locator('#boardKeyboardStatus')).toHaveText(
+    'Token 1 of 4 selected. Press Enter or Space to move.'
+  );
+  await page.keyboard.press('ArrowRight');
+
   await page.keyboard.press('Enter');
   await expect(page.locator('#eventLog')).toContainText('token #2 entered board');
   await expect(page.locator('#gameStateBadge')).toHaveText('Ready');
