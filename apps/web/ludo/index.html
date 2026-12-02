@@ -71,7 +71,7 @@
       <section class="panel">
         <div class="panel-header">
           <span class="panel-title">Dice Roll</span>
-          <span class="badge-subtle" id="gameStateBadge">Ready</span>
+          <span class="badge-subtle" id="gameStateBadge" role="status" aria-live="polite" aria-atomic="true">Ready</span>
         </div>
         <div class="dice-dock">
           <button type="button" id="diceBtn" class="dice-button" aria-label="Tap to roll ivory dice">
@@ -160,7 +160,7 @@
           <span class="panel-title">Local Game Log</span>
           <span class="badge-subtle">Local Demo</span>
         </div>
-        <div class="event-log" id="eventLog"></div>
+        <div class="event-log" id="eventLog" role="log" aria-label="Local game events" aria-live="polite" aria-relevant="additions"></div>
       </section>
     </aside>
   </main>
