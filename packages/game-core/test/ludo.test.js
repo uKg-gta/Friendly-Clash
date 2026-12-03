@@ -2,13 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LudoRuleError, ludoGame } from '../dist/index.js';
 
-const players = [
+const allPlayers = [
   { id: 'red-player', color: 'red' },
+  { id: 'green-player', color: 'green' },
   { id: 'yellow-player', color: 'yellow' },
+  { id: 'blue-player', color: 'blue' },
 ];
+const players = [allPlayers[0], allPlayers[2]];
 
-function initialState() {
-  return ludoGame.createInitialState({ players });
+function initialState(playerSet = players) {
+  return ludoGame.createInitialState({ players: playerSet });
 }
 
 function fixedRoll(value) {
@@ -77,8 +80,31 @@ test('initial state creates four yard tokens per player and the expected turn or
   assert.deepEqual(ludoGame.getLegalActions(state, 'yellow-player'), []);
 });
 
+test('Classic Ludo cycles turns for two, three, and four players', () => {
+  for (const playerCount of [2, 3, 4]) {
+    const party = allPlayers.slice(0, playerCount);
+    let state = initialState(party);
+
+    assert.equal(state.players.length, playerCount);
+    assert.deepEqual(state.tokens.map((tokens) => tokens.length), Array(playerCount).fill(4));
+
+    for (let turn = 0; turn < playerCount; turn += 1) {
+      const playerId = state.players[state.currentPlayerIndex].id;
+      state = ludoGame.applyAction(state, { type: 'roll', playerId }, () => 0).state;
+      assert.equal(state.currentPlayerIndex, (turn + 1) % playerCount);
+    }
+
+    assert.equal(state.currentPlayerIndex, 0);
+    assert.deepEqual(state.stats.map((stats) => stats.rolls), Array(playerCount).fill(1));
+  }
+});
+
 test('initialization rejects invalid player counts and duplicate seats', () => {
   assert.throws(() => ludoGame.createInitialState({ players: [] }), LudoRuleError);
+  assert.throws(
+    () => ludoGame.createInitialState({ players: [...allPlayers, { id: 'extra-player', color: 'red' }] }),
+    (error) => error.code === 'INVALID_PLAYERS',
+  );
   assert.throws(
     () => ludoGame.createInitialState({ players: [players[0], { id: 'other', color: 'red' }] }),
     (error) => error.code === 'INVALID_PLAYERS',
@@ -202,35 +228,47 @@ test('public views do not leak another player’s legal move choices and are det
   );
 });
 
-test('generated legal play preserves token counts, positions, statistics and terminal-state closure', () => {
-  for (let seed = 1; seed <= 40; seed += 1) {
-    let randomState = seed >>> 0;
-    const rng = () => {
-      randomState = (randomState + 0x6d2b79f5) >>> 0;
-      let value = randomState;
-      value = Math.imul(value ^ (value >>> 15), value | 1);
-      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-    };
-    let state = initialState();
+test('generated legal play preserves invariants and terminates for two, three, and four players', () => {
+  for (const playerCount of [2, 3, 4]) {
+    const party = allPlayers.slice(0, playerCount);
+    const seedCount = playerCount === 2 ? 40 : 10;
 
-    for (let turn = 0; turn < 500 && !ludoGame.isFinished(state); turn += 1) {
-      const playerId = state.players[state.currentPlayerIndex].id;
-      const actions = ludoGame.getLegalActions(state, playerId);
-      assert.ok(actions.length > 0, 'seed ' + seed + ': non-terminal state must expose an action');
-      const action = actions[Math.floor(rng() * actions.length)];
-      const previousState = state;
-      const previousSnapshot = structuredClone(previousState);
-      state = ludoGame.applyAction(previousState, action, rng).state;
-      assert.notEqual(state, previousState, 'transitions must return a new state');
-      assert.deepEqual(previousState, previousSnapshot, 'transitions must not mutate the previous state');
-      assertStateInvariants(state);
-    }
+    for (let seed = 1; seed <= seedCount; seed += 1) {
+      let randomState = (seed + playerCount * 1000) >>> 0;
+      const rng = () => {
+        randomState = (randomState + 0x6d2b79f5) >>> 0;
+        let value = randomState;
+        value = Math.imul(value ^ (value >>> 15), value | 1);
+        value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+      };
+      let state = initialState(party);
 
-    assert.equal(ludoGame.isFinished(state), true, 'seed ' + seed + ': a generated game must terminate');
-    for (const player of state.players) {
-      assert.deepEqual(ludoGame.getLegalActions(state, player.id), []);
+      for (let turn = 0; turn < 2000 && !ludoGame.isFinished(state); turn += 1) {
+        const playerId = state.players[state.currentPlayerIndex].id;
+        const actions = ludoGame.getLegalActions(state, playerId);
+        assert.ok(
+          actions.length > 0,
+          'players ' + playerCount + ', seed ' + seed + ': non-terminal state must expose an action',
+        );
+        const action = actions[Math.floor(rng() * actions.length)];
+        const previousState = state;
+        const previousSnapshot = structuredClone(previousState);
+        state = ludoGame.applyAction(previousState, action, rng).state;
+        assert.notEqual(state, previousState, 'transitions must return a new state');
+        assert.deepEqual(previousState, previousSnapshot, 'transitions must not mutate the previous state');
+        assertStateInvariants(state);
+      }
+
+      assert.equal(
+        ludoGame.isFinished(state),
+        true,
+        'players ' + playerCount + ', seed ' + seed + ': a generated game must terminate',
+      );
+      for (const player of state.players) {
+        assert.deepEqual(ludoGame.getLegalActions(state, player.id), []);
+      }
+      assert.ok(ludoGame.getResult(state));
     }
-    assert.ok(ludoGame.getResult(state));
   }
 });
