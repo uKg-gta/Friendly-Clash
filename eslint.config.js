@@ -5,6 +5,7 @@ export default tseslint.config(
   { ignores: ['**/dist/**', '**/node_modules/**', '**/.expo/**', '**/.expo-build/**'] },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
+  { files: ['apps/mobile/babel.config.cjs'], languageOptions: { globals: { module: 'readonly' } } },
   {
     files: ['packages/game-core/src/**/*.ts'],
     rules: {
