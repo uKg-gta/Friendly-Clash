@@ -43,12 +43,14 @@
 
 ### Phase 2 verification (2026-12-03)
 
-- Final verified implementation/workflow commit: `711b18c3dbd481ccac32e394aa3d2d9888477f40`.
-- Prototype checks run #97 passed `npm ci`, Prettier formatting, ESLint 10, strict TypeScript type-check, game-core unit/property tests, existing Node test suite and Playwright Chromium E2E.
-- Pages deployment run #40 completed successfully after switching the Pages workflow to the committed lockfile and `npm ci`; no existing `apps/web` runtime source was changed.
-- A root npm lockfile v3 is committed, and both workflows now use deterministic `npm ci` installs.
-- ESLint is on the supported v10 line, with `@eslint/js` 10.0.1 and `typescript-eslint` 8.74.0.
-- The required `phase-2-done` Git tag remains pending because the GitHub actions exposed in this session provide branch-ref updates but no tag creation action. The code and CI acceptance checks are complete; formal tag closure is not claimed.
+- The shared Ludo core supports 2–4 players and is implemented as a pure TypeScript module behind the approved `GameModule` contract.
+- The game-core suite has 13 focused test cases. Its deterministic property-style runs check 40 two-player games, 10 three-player games and 10 four-player games for termination, legal-state invariants and immutable transitions.
+- The strict TypeScript build has no DOM or Node ambient types. ESLint rejects DOM globals, timers, Node built-ins and ambient `Math.random` in the game-core source.
+- `npm run check` verifies Prettier formatting without rewriting files, then runs ESLint, strict TypeScript, the game-core tests and existing browser-prototype tests. Chromium E2E remains in CI.
+- A root npm lockfile v3 is committed; Prototype checks and GitHub Pages use `npm ci`.
+- GitHub Pages deployment run #40 passed. No existing `apps/web` gameplay source was modified.
+- The `phase-2-done` annotated tag is created by the closing Prototype checks workflow only after all checks pass on the final main push.
+- The complete repository suite was not run locally in this session; GitHub Actions is the full-suite verification.
 
 ## Owner decisions required before Phase 3/4/6
 

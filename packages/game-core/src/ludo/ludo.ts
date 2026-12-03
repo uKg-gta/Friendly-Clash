@@ -195,9 +195,7 @@ function planMove(state: LudoState, playerIndex: number, tokenIndex: number, rol
     });
   }
 
-  const wouldWin = playerTokens.every((steps, index) =>
-    (index === tokenIndex ? toSteps : steps) === 56,
-  );
+  const wouldWin = playerTokens.every((steps, index) => (index === tokenIndex ? toSteps : steps) === 56);
 
   return { fromSteps, toSteps, capturedTokens, wouldWin };
 }
@@ -219,19 +217,12 @@ function assertPlayerCanAct(state: LudoState, playerId: string): number {
 function rollDice(rng: RandomSource): number {
   const sample = rng();
   if (!Number.isFinite(sample) || sample < 0 || sample >= 1) {
-    throw new LudoRuleError(
-      'INVALID_RANDOM_SOURCE',
-      'The random source must return a value in [0, 1).',
-    );
+    throw new LudoRuleError('INVALID_RANDOM_SOURCE', 'The random source must return a value in [0, 1).');
   }
   return Math.floor(sample * 6) + 1;
 }
 
-function applyRoll(
-  state: LudoState,
-  playerIndex: number,
-  rng: RandomSource,
-): GameTransition<LudoState, LudoEvent> {
+function applyRoll(state: LudoState, playerIndex: number, rng: RandomSource): GameTransition<LudoState, LudoEvent> {
   if (state.phase !== 'awaiting_roll') {
     throw new LudoRuleError('INVALID_ACTION', 'A dice roll is not legal in the current phase.');
   }
@@ -428,11 +419,7 @@ function getLegalActions(state: LudoState, playerId: string): readonly LudoActio
   return state.legalTokenIndices.map((tokenIndex) => ({ type: 'move_token', playerId, tokenIndex }));
 }
 
-function applyAction(
-  state: LudoState,
-  action: LudoAction,
-  rng: RandomSource,
-): GameTransition<LudoState, LudoEvent> {
+function applyAction(state: LudoState, action: LudoAction, rng: RandomSource): GameTransition<LudoState, LudoEvent> {
   const playerIndex = assertPlayerCanAct(state, action.playerId);
   if (action.type === 'roll') {
     return applyRoll(state, playerIndex, rng);
@@ -459,8 +446,7 @@ function getPublicView(state: LudoState, playerId: string): LudoPublicView {
     currentPlayerId: currentPlayer(state).id,
     phase: state.phase,
     diceValue: state.diceValue,
-    legalTokenIndices:
-      state.players[state.currentPlayerIndex]?.id === playerId ? [...state.legalTokenIndices] : [],
+    legalTokenIndices: state.players[state.currentPlayerIndex]?.id === playerId ? [...state.legalTokenIndices] : [],
     consecutiveSixes: state.consecutiveSixes,
     winnerId: state.winnerId,
   };
@@ -485,14 +471,7 @@ function getResult(state: LudoState): LudoResult | null {
   };
 }
 
-export const ludoGame: GameModule<
-  LudoOptions,
-  LudoState,
-  LudoAction,
-  LudoPublicView,
-  LudoResult,
-  LudoEvent
-> = {
+export const ludoGame: GameModule<LudoOptions, LudoState, LudoAction, LudoPublicView, LudoResult, LudoEvent> = {
   id: 'ludo',
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,

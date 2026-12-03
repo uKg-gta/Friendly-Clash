@@ -28,10 +28,22 @@ Rules consume intents and return `{ state, events }`. They do not perform side e
 
 Classic Ludo is the only Ludo module registered in the shared core. The existing browser Duo preview remains provisional until its gameplay/team rules are validated; this phase does not silently treat that preview as approved production behavior.
 
+## Purity and type-safety enforcement
+
+The root TypeScript configuration is strict and exposes only the ES2022 library to the game-core TypeScript build; DOM and Node ambient types are unavailable. It also enables unused-local/parameter checks, explicit return-path checks and no-emit-on-error.
+
+ESLint rejects DOM globals, browser storage, timers, Node built-in imports and `Math.random` in `packages/game-core/src`. Rules therefore receive randomness only through `RandomSource`. Prettier has separate `format` and non-mutating `format:check` scripts; `npm run check` uses the check-only command.
+
+## Tests and invariants
+
+The game-core suite covers legal moves, exact home arrival, safe-square protection, multiple-token captures, extra turns, three-six forfeits, victory and public-view boundaries. Generated legal-play tests exercise 40 deterministic two-player games plus 10 three-player and 10 four-player games. Every transition must return a new state without mutating its input; every token remains in the `-1..56` range; each player retains four token slots; statistics remain valid; and each generated match must terminate within the tested bound with no legal actions after victory.
+
+The workspace test command also runs the existing browser-prototype Node tests. GitHub Actions runs the Chromium end-to-end suite as a separate check.
+
 ## Authority and future integration
 
 The game core is deterministic apart from the injected random source. When `apps/server` is introduced, the server must supply the authoritative RNG, own the state and validate every submitted player intent. Clients must not generate authoritative dice results or write match results. The game core itself does not establish networking, persistence, identity or trust boundaries; those are responsibilities of the future server and data layers.
 
 ## Phase sequencing note
 
-At the owner's direction, Phase 2 groundwork was started while three Phase 1 stabilization items remained open in the audit: animation-independent logical token state, clean showcase isolation and consistent controller formatting. This does not mark Phase 1 complete. Those items remain visible in `docs/roadmap.md` and must be resolved before dependent production-client work unless the owner changes the sequence.
+At the owner's direction, Phase 2 was completed before closing three Phase 1 stabilization items: animation-independent logical token state, clean showcase isolation and consistent controller formatting. Phase 1 remains open. Those items must be resolved before dependent production-client work unless the owner changes the sequence.

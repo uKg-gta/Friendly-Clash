@@ -58,9 +58,7 @@ function assertStateInvariants(state) {
   if (state.phase === 'finished') {
     assert.ok(state.winnerId);
     assert.ok(
-      state.tokens[state.players.findIndex((player) => player.id === state.winnerId)].every(
-        (steps) => steps === 56,
-      ),
+      state.tokens[state.players.findIndex((player) => player.id === state.winnerId)].every((steps) => steps === 56),
     );
   } else {
     assert.equal(state.winnerId, null);
@@ -74,9 +72,7 @@ test('initial state creates four yard tokens per player and the expected turn or
   assert.equal(ludoGame.maxPlayers, 4);
   assert.deepEqual(state.tokens, [Array(4).fill(-1), Array(4).fill(-1)]);
   assert.equal(state.currentPlayerIndex, 0);
-  assert.deepEqual(ludoGame.getLegalActions(state, 'red-player'), [
-    { type: 'roll', playerId: 'red-player' },
-  ]);
+  assert.deepEqual(ludoGame.getLegalActions(state, 'red-player'), [{ type: 'roll', playerId: 'red-player' }]);
   assert.deepEqual(ludoGame.getLegalActions(state, 'yellow-player'), []);
 });
 
@@ -86,7 +82,10 @@ test('Classic Ludo cycles turns for two, three, and four players', () => {
     let state = initialState(party);
 
     assert.equal(state.players.length, playerCount);
-    assert.deepEqual(state.tokens.map((tokens) => tokens.length), Array(playerCount).fill(4));
+    assert.deepEqual(
+      state.tokens.map((tokens) => tokens.length),
+      Array(playerCount).fill(4),
+    );
 
     for (let turn = 0; turn < playerCount; turn += 1) {
       const playerId = state.players[state.currentPlayerIndex].id;
@@ -95,7 +94,10 @@ test('Classic Ludo cycles turns for two, three, and four players', () => {
     }
 
     assert.equal(state.currentPlayerIndex, 0);
-    assert.deepEqual(state.stats.map((stats) => stats.rolls), Array(playerCount).fill(1));
+    assert.deepEqual(
+      state.stats.map((stats) => stats.rolls),
+      Array(playerCount).fill(1),
+    );
   }
 });
 

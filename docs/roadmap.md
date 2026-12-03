@@ -47,15 +47,16 @@ Acceptance criteria:
 
 ## Current implementation status (2026-12-03)
 
-- Phase 1 is still open: animation-independent logical state, showcase isolation and controller formatting remain outstanding.
-- Phase 2 implementation and acceptance checks are complete on `main`; final code/workflow commit at verification was `711b18c3dbd481ccac32e394aa3d2d9888477f40`.
-- Prototype checks run [#97](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47067101287) passed `npm ci`, Prettier formatting, ESLint 10, strict TypeScript, game-core unit/property tests, existing Node tests and Playwright Chromium E2E.
-- GitHub Pages deployment run [#40](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47067101214) passed its locked `npm ci` test and deployment jobs.
-- A root `package-lock.json` (npm lockfile v3) is committed. Both CI workflows now use `npm ci`; the prototype workflow no longer writes commits or lockfile artifacts.
-- The required `phase-2-done` tag has not been created. The connected GitHub actions available in this session do not expose tag/ref creation; no tag is being claimed.
-- Full repository checks were not run in the local shell; GitHub Actions is the verification source for the complete suite.
+- Phase 1 remains open: animation-independent logical state, showcase isolation and controller formatting are not yet complete. The owner explicitly prioritized Phase 2 first; Phase 1 has not been marked complete.
+- Phase 2 implementation is complete: npm workspaces, a strict TypeScript game-core package, the shared game interface, Classic Ludo rules for 2–4 players, unit/property-style tests, reproducible lockfile installs, ESLint purity restrictions and non-mutating Prettier verification are in place.
+- The final Phase 2 main-branch commit is configured to receive the `phase-2-done` tag only after its Prototype checks run succeeds, including the workspace checks and Chromium E2E suite.
+- The existing Pages deployment workflow passed run [#40](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47067101214) using `npm ci`; the final Phase 2 changes do not alter the PWA runtime.
+- A root npm lockfile v3 is committed. Both CI workflows use `npm ci`.
+- Full repository checks were not run in the local shell in this session; GitHub Actions is the verification source for the full workspace and browser suite.
 
 ## Phase 2 — Monorepo and shared game core
+
+**Status:** Implementation complete; the `phase-2-done` tag is created by the successful final Prototype checks run for the closing main commit.
 
 Acceptance criteria:
 - Convert repository to npm workspaces without breaking the existing `apps/web` PWA.
