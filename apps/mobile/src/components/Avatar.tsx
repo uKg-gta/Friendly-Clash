@@ -15,7 +15,21 @@ export function Avatar({ initials, size = 48, online = false }: { initials: stri
 }
 
 const styles = StyleSheet.create({
-  avatar: { backgroundColor: colors.surfaceRaised, borderColor: colors.gold, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  avatar: {
+    backgroundColor: colors.surfaceRaised,
+    borderColor: colors.gold,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   initials: { color: colors.text, fontWeight: typography.weight.extrabold, fontFamily: 'Manrope_800ExtraBold' },
-  online: { position: 'absolute', right: 0, bottom: 0, borderRadius: 99, backgroundColor: colors.success, borderWidth: 2, borderColor: colors.background },
+  online: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    borderRadius: 99,
+    backgroundColor: colors.success,
+    borderWidth: 2,
+    borderColor: colors.background,
+  },
 });

@@ -11,7 +11,8 @@ type Props = {
 };
 
 export function Button({ children, onPress, variant = 'primary', disabled = false, style }: Props) {
-  const backgroundColor = variant === 'primary' ? colors.gold : variant === 'secondary' ? colors.surfaceRaised : 'transparent';
+  const backgroundColor =
+    variant === 'primary' ? colors.gold : variant === 'secondary' ? colors.surfaceRaised : 'transparent';
   const foregroundColor = variant === 'primary' ? colors.background : colors.text;
 
   return (
@@ -36,7 +37,13 @@ export function Button({ children, onPress, variant = 'primary', disabled = fals
 }
 
 const styles = StyleSheet.create({
-  base: { minHeight: 48, paddingHorizontal: spacing[4], borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
+  base: {
+    minHeight: 48,
+    paddingHorizontal: spacing[4],
+    borderRadius: radii.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   ghost: { borderWidth: 1, borderColor: colors.border },
   label: { fontSize: typography.size.body, fontWeight: '800', fontFamily: 'Manrope_800ExtraBold' },
 });

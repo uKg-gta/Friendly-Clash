@@ -18,14 +18,31 @@ export default function TabLayout() {
         tabBarStyle,
         tabBarActiveTintColor: colors.gold,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: typography.size.xs, fontWeight: '600', fontFamily: 'Manrope_600SemiBold', marginTop: 2 },
+        tabBarLabelStyle: {
+          fontSize: typography.size.xs,
+          fontWeight: '600',
+          fontFamily: 'Manrope_600SemiBold',
+          marginTop: 2,
+        },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>⌂</Text> }} />
-      <Tabs.Screen name="games" options={{ title: 'Games', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>✦</Text> }} />
-      <Tabs.Screen name="friends" options={{ title: 'Friends', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>♧</Text> }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>◉</Text> }} />
+      <Tabs.Screen
+        name="index"
+        options={{ title: 'Home', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>⌂</Text> }}
+      />
+      <Tabs.Screen
+        name="games"
+        options={{ title: 'Games', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>✦</Text> }}
+      />
+      <Tabs.Screen
+        name="friends"
+        options={{ title: 'Friends', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>♧</Text> }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{ title: 'Profile', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>◉</Text> }}
+      />
     </Tabs>
   );
 }

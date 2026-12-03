@@ -29,7 +29,17 @@ export function Sheet({ visible, title, onClose, children }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.overlay },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radii.sheet, borderTopRightRadius: radii.sheet, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing[5], paddingTop: spacing[3], paddingBottom: spacing[8], gap: spacing[4] },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radii.sheet,
+    borderTopRightRadius: radii.sheet,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing[5],
+    paddingTop: spacing[3],
+    paddingBottom: spacing[8],
+    gap: spacing[4],
+  },
   handle: { alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: colors.textMuted },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { color: colors.text, fontSize: typography.size.title, fontWeight: '800', fontFamily: 'Manrope_800ExtraBold' },
