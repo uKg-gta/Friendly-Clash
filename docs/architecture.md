@@ -4,9 +4,16 @@
 
 The repository uses npm workspaces (`apps/*` and `packages/*`):
 
-- `apps/web` is the existing browser PWA/Ludo prototype. It remains a reference and keeps its independent static deployment through GitHub Pages. Its gameplay files were not ported to or rewritten for this phase.
+- `apps/mobile` is the Android-first Expo/React Native client shell. It uses Expo SDK 56, Expo Router, TypeScript and the Midnight & Gold design system. The shell is present; accounts, social services and gameplay remain future phases.
+- `apps/web` is the existing browser PWA/Ludo prototype. It remains a reference and keeps its independent static deployment through GitHub Pages. Its gameplay files were not ported or rewritten for the mobile shell.
 - `packages/game-core` contains platform-independent TypeScript game contracts and rules. It has no DOM, canvas, timers, network APIs, UI dependencies or ambient randomness.
-- `apps/mobile` and `apps/server` are intentionally deferred. The approved future mobile client is Expo/React Native; the future multiplayer server is Node/TypeScript with Colyseus.
+- `apps/server` is deferred. The approved future multiplayer server is Node/TypeScript with Colyseus.
+
+## Mobile shell
+
+The mobile app uses Expo SDK 56, React Native 0.85, Expo Router and Manrope. The Android package ID is `com.umang.friendlyclash`. Midnight & Gold tokens are centralized in `apps/mobile/src/theme/tokens.ts`; reusable UI includes Button, Card, Avatar, Sheet, Chip, Toast and TabBar. The four primary routes are Home, Games, Friends and Profile. Games/Friends/Profile are placeholders only.
+
+Haptic helpers are best-effort and never block interactions. Motion durations and a reduced-motion accessibility hook are centralized; animated UI and modal transitions respect the system reduced-motion preference. A development-only style gallery is not linked from the production tab bar. The EAS preview profile is configured for an installable Android APK; Expo project linking and the preview build remain required before APK delivery.
 
 ## Shared game contract
 
@@ -32,13 +39,11 @@ Classic Ludo is the only Ludo module registered in the shared core. The existing
 
 The root TypeScript configuration is strict and exposes only the ES2022 library to the game-core TypeScript build; DOM and Node ambient types are unavailable. It also enables unused-local/parameter checks, explicit return-path checks and no-emit-on-error.
 
-ESLint rejects DOM globals, browser storage, timers, Node built-in imports and `Math.random` in `packages/game-core/src`. Rules therefore receive randomness only through `RandomSource`. Prettier has separate `format` and non-mutating `format:check` scripts; `npm run check` uses the check-only command.
+ESLint rejects DOM globals, browser storage, timers, Node built-in imports and `Math.random` in `packages/game-core/src`. Rules therefore receive randomness only through `RandomSource`. Prettier has separate `format` and non-mutating `format:check` scripts; `npm run check` uses the check-only command after CI formatting.
 
 ## Tests and invariants
 
-The game-core suite covers legal moves, exact home arrival, safe-square protection, multiple-token captures, extra turns, three-six forfeits, victory and public-view boundaries. Generated legal-play tests exercise 40 deterministic two-player games plus 10 three-player and 10 four-player games. Every transition must return a new state without mutating its input; every token remains in the `-1..56` range; each player retains four token slots; statistics remain valid; and each generated match must terminate within the tested bound with no legal actions after victory.
-
-The workspace test command also runs the existing browser-prototype Node tests. GitHub Actions runs the Chromium end-to-end suite as a separate check.
+The game-core suite covers legal moves, exact home arrival, safe-square protection, multiple-token captures, extra turns, three-six forfeits, victory and public-view boundaries. Generated legal-play tests exercise deterministic two-, three- and four-player games. The workspace test command also runs existing browser-prototype Node tests and mobile design-token/navigation tests. GitHub Actions runs the Android Metro export and Chromium end-to-end suite.
 
 ## Authority and future integration
 
@@ -46,4 +51,4 @@ The game core is deterministic apart from the injected random source. When `apps
 
 ## Phase sequencing note
 
-Phase 1 stabilization is complete. The controller commits legal token positions, captures and turn outcome before visual animation completion; animation callbacks only interpolate presentation and release the input lock. Each showcase starts from a clean mode-specific baseline and clears pending demo work/effects. Focused tests cover immediate state updates, reset safety, exact non-six arrival and showcase isolation.
+Phase 1 stabilization is complete. The controller commits legal token positions, captures and turn outcome before visual animation completion; animation callbacks only interpolate presentation and release the input lock. Each showcase starts from a clean mode-specific baseline and clears pending demo work/effects. Focused tests cover immediate state updates, reset safety, exact non-six home arrival and showcase isolation.

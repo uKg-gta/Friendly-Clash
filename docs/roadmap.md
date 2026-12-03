@@ -47,16 +47,15 @@ Acceptance criteria:
 
 ## Current implementation status (2026-12-03)
 
-- Phase 1 stabilization is complete: token positions, captures and turn outcomes are committed before visual completion; showcase runs reset to an isolated baseline and clear pending demo work/effects; and game-controller.js has consistent formatting. Regression tests cover immediate state updates, exact non-six home arrival, showcase isolation and timer cleanup.
+- Phase 1 stabilization is complete: token positions, captures and turn outcomes are committed before visual completion; showcase runs reset to an isolated baseline and clear pending demo work/effects; and `game-controller.js` has consistent formatting. Regression tests cover immediate state updates, exact non-six home arrival, showcase isolation and timer cleanup.
 - Phase 2 implementation is complete: npm workspaces, a strict TypeScript game-core package, the shared game interface, Classic Ludo rules for 2–4 players, unit/property-style tests, reproducible lockfile installs, ESLint purity restrictions and non-mutating Prettier verification are in place.
-- The final Phase 2 main-branch commit is configured to receive the `phase-2-done` tag only after its Prototype checks run succeeds, including the workspace checks and Chromium E2E suite.
-- The existing Pages deployment workflow passed run [#40](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47067101214) using `npm ci`; the final Phase 2 changes do not alter the PWA runtime.
-- A root npm lockfile v3 is committed. Both CI workflows use `npm ci`.
-- Full repository checks were not run in the local shell in this session; GitHub Actions is the verification source for the full workspace and browser suite.
+- Phase 3 mobile shell is implemented on main with Expo SDK 56, Android package ID `com.umang.friendlyclash`, Manrope, Midnight & Gold tokens, reusable UI primitives, four placeholder tabs, haptics/reduced-motion support and a development-only style gallery.
+- Repository checks now include strict mobile TypeScript, design-token/navigation tests and a real Android Metro export. The remaining Phase 3 deliverable is an EAS preview APK, which requires linking the new Expo project to the connected account and GitHub repository.
+- The existing Pages deployment remains unchanged.
 
 ## Phase 2 — Monorepo and shared game core
 
-**Status:** Implementation complete; the `phase-2-done` tag is created by the successful final Prototype checks run for the closing main commit.
+**Status:** Complete.
 
 Acceptance criteria:
 - Convert repository to npm workspaces without breaking the existing `apps/web` PWA.
@@ -67,6 +66,8 @@ Acceptance criteria:
 - CI installs and tests all workspaces. Preserve the legacy web app as-is unless consuming the package is demonstrably safer.
 
 ## Phase 3 — Design system and Android shell
+
+**Status:** Source implementation complete; APK and final phase sign-off remain open.
 
 Acceptance criteria:
 - Scaffold `apps/mobile` with Expo, React Native and TypeScript.

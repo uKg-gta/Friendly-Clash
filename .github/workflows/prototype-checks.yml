@@ -35,7 +35,7 @@ jobs:
       - name: Run Chromium end-to-end tests
         run: npx playwright test
       - name: Commit formatted mobile sources and lockfile
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[phase-3-finalize]')
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
           git add -A apps/mobile package-lock.json
