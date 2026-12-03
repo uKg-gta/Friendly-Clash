@@ -30,8 +30,9 @@
 @media (max-width: 520px) {
   .topbar-controls { width: 100%; }
   .topbar-controls .segmented { flex: 1; }
-  .segmented button { padding: 8px 9px; }
-  .icon-btn { min-height: 40px; }
+  .segmented button { padding: 8px 9px; min-height: 44px; }
+  .icon-btn { height: 44px; min-height: 44px; }
+  .showcase-btn { min-height: 56px; }
   .modal-actions { flex-direction: column; }
   .modal-actions button { width: 100%; min-height: 44px; }
 }
