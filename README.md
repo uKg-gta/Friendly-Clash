@@ -13,12 +13,12 @@ Friendly Clash is an Android-first private social gaming project for invited fri
 Use Node.js 20 or newer and npm. The check command formats owned Phase 2 source files with Prettier before linting, type-checking and running tests:
 
 ```bash
-npm install
+npm ci
 npm run check
 npm run build
 ```
 
-`npm run check` runs Prettier validation, ESLint, strict TypeScript type-checking, the game-core unit/property-style tests, and the existing browser-prototype tests. GitHub Actions also runs the existing Playwright Chromium end-to-end suite.
+`npm run check` formats the Phase 2-owned files with Prettier, then runs ESLint, strict TypeScript type-checking, the game-core unit/property-style tests, and the existing browser-prototype tests. GitHub Actions also runs the existing Playwright Chromium end-to-end suite.
 
 To view the existing PWA locally, start a static server from the repository root:
 
