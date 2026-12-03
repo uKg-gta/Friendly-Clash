@@ -1,13 +1,13 @@
-import { useEffect } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { Stack, useRouter, useSegments } from "expo-router";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { useFonts, Manrope_400Regular, Manrope_600SemiBold, Manrope_800ExtraBold } from "@expo-google-fonts/manrope";
-import * as SplashScreen from "expo-splash-screen";
-import { AuthProvider, useAuth } from "@/context/AuthContext";
-import { Button } from "@/components/Button";
-import { LoadingScreen } from "@/features/auth/LoadingScreen";
-import { colors, spacing, typography } from "@/theme";
+import { useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Stack, useRouter, useSegments } from 'expo-router';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useFonts, Manrope_400Regular, Manrope_600SemiBold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
+import * as SplashScreen from 'expo-splash-screen';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { Button } from '@/components/Button';
+import { LoadingScreen } from '@/features/auth/LoadingScreen';
+import { colors, spacing, typography } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -19,14 +19,14 @@ function Navigation() {
   useEffect(() => {
     if (isLoading || profileLoading || profileError) return;
     if (!session) {
-      if (segments[0] !== "sign-in") router.replace("/sign-in");
+      if (segments[0] !== 'sign-in') router.replace('/sign-in');
       return;
     }
     if (!profile) {
-      if (segments[0] !== "onboarding") router.replace("/onboarding");
+      if (segments[0] !== 'onboarding') router.replace('/onboarding');
       return;
     }
-    if (segments[0] === "sign-in" || segments[0] === "onboarding") router.replace("/(tabs)");
+    if (segments[0] === 'sign-in' || segments[0] === 'onboarding') router.replace('/(tabs)');
   }, [session, profile, isLoading, profileLoading, profileError, segments, router]);
 
   if (isLoading || profileLoading) return <LoadingScreen />;
@@ -66,14 +66,27 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <AuthProvider><Navigation /></AuthProvider>
+      <AuthProvider>
+        <Navigation />
+      </AuthProvider>
     </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  errorScreen: { flex: 1, justifyContent: "center", gap: spacing[4], backgroundColor: colors.background, padding: spacing[6] },
-  errorTitle: { color: colors.text, fontFamily: "Manrope_800ExtraBold", fontSize: typography.size.heading },
-  errorBody: { color: colors.textMuted, fontFamily: "Manrope_400Regular", fontSize: typography.size.sm, lineHeight: 22 },
+  errorScreen: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: spacing[4],
+    backgroundColor: colors.background,
+    padding: spacing[6],
+  },
+  errorTitle: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.heading },
+  errorBody: {
+    color: colors.textMuted,
+    fontFamily: 'Manrope_400Regular',
+    fontSize: typography.size.sm,
+    lineHeight: 22,
+  },
 });

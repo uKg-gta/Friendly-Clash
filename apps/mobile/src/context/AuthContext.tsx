@@ -1,22 +1,13 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type PropsWithChildren,
-} from "react";
-import { AppState } from "react-native";
-import { GoogleSignin, isSuccessResponse } from "@react-native-google-signin/google-signin";
-import type { Session } from "@supabase/supabase-js";
-import type { Database } from "@/lib/database.types";
-import { runtimeConfig } from "@/lib/runtime-config";
-import { supabase } from "@/lib/supabase";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import { AppState } from 'react-native';
+import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
+import type { Session } from '@supabase/supabase-js';
+import type { Database } from '@/lib/database.types';
+import { runtimeConfig } from '@/lib/runtime-config';
+import { supabase } from '@/lib/supabase';
 
-export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
-type ProfileInput = Pick<Profile, "username" | "display_name"> &
-  Partial<Pick<Profile, "avatar_path">>;
+export type Profile = Database['public']['Tables']['profiles']['Row'];
+type ProfileInput = Pick<Profile, 'username' | 'display_name'> & Partial<Pick<Profile, 'avatar_path'>>;
 
 type AuthContextValue = {
   session: Session | null;
@@ -67,15 +58,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setIsLoading(false);
     });
 
-    const appStateSubscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
         void supabase.auth.startAutoRefresh();
       } else {
         void supabase.auth.stopAutoRefresh();
       }
     });
 
-    if (AppState.currentState === "active") void supabase.auth.startAutoRefresh();
+    if (AppState.currentState === 'active') void supabase.auth.startAutoRefresh();
 
     return () => {
       mounted = false;
@@ -88,7 +79,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const loadProfile = useCallback(async (id: string) => {
     setProfileLoading(true);
     setProfileError(null);
-    const { data, error } = await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
     if (error) {
       setProfile(null);
       setProfileError(error.message);
@@ -117,11 +108,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     const idToken = response.data.idToken;
     if (!idToken) {
-      throw new Error("Google did not return an ID token. Check the Web OAuth client configuration.");
+      throw new Error('Google did not return an ID token. Check the Web OAuth client configuration.');
     }
 
     const { error } = await supabase.auth.signInWithIdToken({
-      provider: "google",
+      provider: 'google',
       token: idToken,
     });
     if (error) throw error;
@@ -129,7 +120,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
 
   const signOut = useCallback(async () => {
-    const { error } = await supabase.auth.signOut({ scope: "local" });
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) throw error;
     try {
       await GoogleSignin.signOut();
@@ -140,9 +131,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const saveProfile = useCallback(
     async (input: ProfileInput) => {
-      if (!userId) throw new Error("You must be signed in to save a profile.");
+      if (!userId) throw new Error('You must be signed in to save a profile.');
       const { data, error } = await supabase
-        .from("profiles")
+        .from('profiles')
         .upsert(
           {
             id: userId,
@@ -150,9 +141,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
             display_name: input.display_name,
             avatar_path: input.avatar_path ?? profile?.avatar_path ?? null,
           },
-          { onConflict: "id" },
+          { onConflict: 'id' },
         )
-        .select("*")
+        .select('*')
         .single();
 
       if (error) throw error;
@@ -168,10 +159,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [userId, loadProfile]);
 
   const deleteAccount = useCallback(async () => {
-    const { error } = await supabase.functions.invoke("delete-account", { method: "POST" });
+    const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
     if (error) throw error;
     // The Auth user deletion removes refresh tokens; already-issued JWTs last until expiry.
-    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
     try {
       await GoogleSignin.signOut();
     } catch {
@@ -211,6 +202,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) throw new Error("useAuth must be used inside AuthProvider.");
+  if (!context) throw new Error('useAuth must be used inside AuthProvider.');
   return context;
 }
