@@ -59,6 +59,23 @@ test('keeps the game usable at a narrow mobile viewport', async ({ page }) => {
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
 });
 
+test('keeps mobile game controls comfortably tappable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+
+  const targetHeights = await page.locator(
+    '.segmented button, .topbar-controls .icon-btn, .showcase-btn'
+  ).evaluateAll((elements) => elements.map((element) => ({
+    control: element.textContent.trim().replace(/\\s+/g, ' '),
+    height: element.getBoundingClientRect().height
+  })));
+
+  expect(targetHeights.length).toBeGreaterThan(0);
+  for (const target of targetHeights) {
+    expect(target.height, `${target.control} should have a 44px minimum tap target`).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test('supports keyboard token selection and movement in the real browser', async ({ page }) => {
   await expect(page.locator('#gameStateBadge')).toHaveAttribute('role', 'status');
   await expect(page.locator('#gameStateBadge')).toHaveAttribute('aria-live', 'polite');
@@ -147,7 +164,6 @@ test('respects reduced-motion preferences for interface transitions', async ({ p
     ).toBe(true);
   }
 });
-
 test('completes dice and token moves without canvas animation when reduced motion is requested', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
