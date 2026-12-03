@@ -43,10 +43,11 @@
 
 ### Phase 2 verification (2026-12-03)
 
-- Final implementation commit: `ca95273b1c24148b4a9b0c3c11e371ab0f8f815f`.
-- Prototype checks run #91 passed the workspace install, automatic Prettier formatting, ESLint 10, strict TypeScript type-check, game-core unit/property tests, existing Node test suite and Playwright Chromium E2E.
-- Pages deployment run #38 completed successfully for the first Phase 2 implementation commit; no existing `apps/web` runtime source was changed.
-- ESLint was updated to the supported v10 line, with `@eslint/js` 10.0.1 and `typescript-eslint` 8.74.0.
+- Final verified implementation/workflow commit: `711b18c3dbd481ccac32e394aa3d2d9888477f40`.
+- Prototype checks run #97 passed `npm ci`, Prettier formatting, ESLint 10, strict TypeScript type-check, game-core unit/property tests, existing Node test suite and Playwright Chromium E2E.
+- Pages deployment run #40 completed successfully after switching the Pages workflow to the committed lockfile and `npm ci`; no existing `apps/web` runtime source was changed.
+- A root npm lockfile v3 is committed, and both workflows now use deterministic `npm ci` installs.
+- ESLint is on the supported v10 line, with `@eslint/js` 10.0.1 and `typescript-eslint` 8.74.0.
 - The required `phase-2-done` Git tag remains pending because the GitHub actions exposed in this session provide branch-ref updates but no tag creation action. The code and CI acceptance checks are complete; formal tag closure is not claimed.
 
 ## Owner decisions required before Phase 3/4/6

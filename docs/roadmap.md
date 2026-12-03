@@ -48,9 +48,10 @@ Acceptance criteria:
 ## Current implementation status (2026-12-03)
 
 - Phase 1 is still open: animation-independent logical state, showcase isolation and controller formatting remain outstanding.
-- Phase 2 implementation acceptance criteria are complete at commit `ca95273b1c24148b4a9b0c3c11e371ab0f8f815f`.
-- GitHub Actions Prototype checks run [#91](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47065178421) passed workspace installation, Prettier formatting, ESLint, strict TypeScript, game-core/property tests, existing Node tests and Playwright Chromium E2E.
-- GitHub Pages deployment run [#38](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47064053038) passed, preserving the existing `apps/web` deployment.
+- Phase 2 implementation and acceptance checks are complete on `main`; final code/workflow commit at verification was `711b18c3dbd481ccac32e394aa3d2d9888477f40`.
+- Prototype checks run [#97](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47067101287) passed `npm ci`, Prettier formatting, ESLint 10, strict TypeScript, game-core unit/property tests, existing Node tests and Playwright Chromium E2E.
+- GitHub Pages deployment run [#40](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47067101214) passed its locked `npm ci` test and deployment jobs.
+- A root `package-lock.json` (npm lockfile v3) is committed. Both CI workflows now use `npm ci`; the prototype workflow no longer writes commits or lockfile artifacts.
 - The required `phase-2-done` tag has not been created. The connected GitHub actions available in this session do not expose tag/ref creation; no tag is being claimed.
 - Full repository checks were not run in the local shell; GitHub Actions is the verification source for the complete suite.
 
