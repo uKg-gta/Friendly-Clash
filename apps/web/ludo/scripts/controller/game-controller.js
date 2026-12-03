@@ -171,6 +171,13 @@ function resetGame(mode = state.mode) {
         const movePlan = planMove(state, pIdx, tokenIdx, roll);
         const token = state.tokens[pIdx][tokenIdx];
 
+        // Commit game progress immediately; animations only interpolate render coordinates.
+        token.steps = movePlan.toSteps;
+        movePlan.capturedTokens.forEach(({ pIdx: capturedPlayerIndex, tokenIdx: capturedTokenIndex }) => {
+          state.tokens[capturedPlayerIndex][capturedTokenIndex].steps = -1;
+        });
+        state.stats.captures += movePlan.capturedTokens.length;
+
         state.phase = 'animating';
         state.legalTokenIndices = [];
         state.keyboardSelectedTokenIndex = null;
@@ -183,7 +190,6 @@ function resetGame(mode = state.mode) {
           logGameEvent('ENTRY', PLAYERS[pIdx].name + ' token #' + (tokenIdx + 1) + ' entered board (pop & settle).');
           animateSingleArc(pIdx, tokenIdx, startPos, endPos, 360, 0.85, () => {
             if (!isCurrentMove()) return;
-            token.steps = movePlan.toSteps;
             syncTokenToLogical(pIdx, tokenIdx);
             finishMoveResolution(pIdx, roll, false);
           });
@@ -197,7 +203,6 @@ function resetGame(mode = state.mode) {
 
         animateWaypoints(pIdx, tokenIdx, waypoints, () => {
           if (!isCurrentMove()) return;
-          token.steps = movePlan.toSteps;
           syncTokenToLogical(pIdx, tokenIdx);
 
           if (movePlan.reachedHome) {
@@ -215,7 +220,6 @@ function resetGame(mode = state.mode) {
           }
 
           if (movePlan.didCapture) {
-            state.stats.captures += movePlan.capturedTokens.length;
             sound.playCapture();
             const impactPos = getLogicalCoords(pIdx, tokenIdx, movePlan.toSteps);
             spawnCaptureImpact(impactPos.x, impactPos.y, PLAYERS[pIdx].color);
