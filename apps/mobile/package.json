@@ -31,7 +31,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "babel-preset-expo": "~56.0.0"
   },
   "type": "module"
 }
