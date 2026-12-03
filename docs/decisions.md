@@ -32,7 +32,16 @@
 - A real controller-level test exists for exact non-six home arrival and verifies the turn advances; this item is complete.
 - Existing Classic/Duo rules and board geometry are documented as provisional and still require gameplay validation. Duo is not approved as a production two-player mode.
 
-## Owner decisions required before Phase 2/3/4/6
+## Phase 2 implementation decisions (2026-12-03)
+
+- `apps/*` and `packages/*` are npm workspaces. `apps/web` is included only through a private workspace manifest; its prototype runtime files have not been rewritten or extended.
+- `packages/game-core` is pure TypeScript and uses the shared `GameModule` interface with typed state transitions/events and an injected random source.
+- The exported `ludoGame` module implements the current Classic rules for 2–4 players. Six-to-enter, exact finish, safe-square protection, multiple-token capture, three-six forfeiture and six/capture extra turns are represented in the core.
+- The core does not export a separate Duo ruleset. The existing Duo UI remains an unvalidated preview; its rules/team interpretation must be approved before production implementation.
+- Generated legal-play tests exercise state/token/stat invariants over multiple deterministic seeds. Terminal states expose no further legal actions.
+- The owner explicitly requested Phase 2 work before closing the three Phase 1 items above. Phase 2 implementation does not mark Phase 1 complete; those items remain open.
+
+## Owner decisions required before Phase 3/4/6
 
 1. **Colyseus hosting:** choose one of these low-cost starting options (prices are current published USD list prices; usage, tax and currency conversion can change the bill):
    - **Railway Hobby:** $5/month minimum, including $5 of monthly resource usage; extra usage is billed above that credit. Good low-friction first deployment. Source: https://railway.com/pricing

@@ -45,6 +45,12 @@ Acceptance criteria:
 - Add focused regression tests, including exact non-six home arrival and showcase isolation.
 - Existing PWA and all current tests remain green.
 
+## Current implementation status (2026-12-03)
+
+- Phase 1 is still open: animation-independent logical state, showcase isolation and controller formatting remain outstanding.
+- Phase 2 implementation is now in the repository: npm workspaces, strict TypeScript config, ESLint/Prettier, the shared game-core contract, Classic Ludo rules and unit/property-style tests.
+- Phase 2 is not marked complete until the new GitHub Actions run confirms the workspace checks and existing Chromium suite.
+
 ## Phase 2 — Monorepo and shared game core
 
 Acceptance criteria:

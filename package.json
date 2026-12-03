@@ -1,9 +1,23 @@
 {
-  "name": "friendly-clash-prototype",
+  "name": "friendly-clash",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "test": "node --test"
+    "build": "npm run build --workspace @friendly-clash/game-core",
+    "test": "npm run test --workspace @friendly-clash/game-core && node --test tests/*.test.js",
+    "lint": "eslint packages/game-core/src",
+    "typecheck": "npm run typecheck --workspace @friendly-clash/game-core",
+    "format:check": "prettier --check \"packages/game-core/src/**/*.ts\" \"packages/game-core/package.json\" \"*.{js,json}\"",
+    "format": "prettier --write \"packages/game-core/src/**/*.ts\" \"packages/game-core/test/**/*.js\" \"packages/game-core/package.json\" \"*.{js,json}\"",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.1",
+    "eslint": "9.39.1",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.48.1"
   }
 }
-

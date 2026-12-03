@@ -1,34 +1,37 @@
-# Prototype architecture
+# Friendly Clash architecture
 
-## Current boundaries
+## Repository workspaces
 
-The maintained browser game lives under `apps/web/ludo/` and remains separate from a future native Android application. The HTML file owns markup; CSS and JavaScript are loaded from separate files using ES modules.
+The repository uses npm workspaces (`apps/*` and `packages/*`):
 
-- `scripts/config/board.js`: board track, safe-square indices, player configuration and logical coordinate helpers.
-- `scripts/state/game-state.js`: in-memory match state and token initialization.
-- `scripts/engine/rules.js`: pure legal-move calculation.
-- `scripts/controller/game-controller.js`: turn flow, roll handling, move resolution, captures and victory.
-- `scripts/animations/animations.js`: token movement choreography and visual effect creation.
-- `scripts/rendering/board-renderer.js`: board projection, board cells, tokens and effects.
-- `scripts/rendering/dice-renderer.js`: dice drawing.
-- `scripts/rendering/animation-loop.js`: frame updates for dice/token animations and board redraw.
-- `scripts/ui/game-ui.js`: player cards, HUD, event log, reactions and toast messages.
-- `scripts/ui/interactions.js`: pointer, keyboard and control event binding.
-- `scripts/audio/sound-engine.js`: synthesized sound effects.
-- `scripts/main.js`: composition root only; creates modules and injects dependencies.
+- `apps/web` is the existing browser PWA/Ludo prototype. It remains a reference and keeps its independent static deployment through GitHub Pages. Its gameplay files were not ported to or rewritten for this phase.
+- `packages/game-core` contains platform-independent TypeScript game contracts and rules. It has no DOM, canvas, timers, network APIs, UI dependencies or ambient randomness.
+- `apps/mobile` and `apps/server` are intentionally deferred. The approved future mobile client is Expo/React Native; the future multiplayer server is Node/TypeScript with Colyseus.
 
-- `scripts/ui/keyboard-controls.js`: accessible keyboard selection and movement of highlighted tokens.
-- `scripts/ui/victory-modal.js`: victory dialog focus management, keyboard focus trapping and dismissal.
+## Shared game contract
 
-## Change-safety rules
+`packages/game-core/src/types.ts` defines `GameModule<Options, State, Action, PublicView, Result, Event>`. Each module declares its ID and player limits and implements initial state creation, legal-action lookup, action application with an injected random source, a player-scoped public view, terminal-state detection and result production.
 
-1. Keep game rules independent from DOM and canvas rendering.
-2. Add or update automated tests when changing rule calculations.
-3. Keep rendering separate from game-state transitions.
-4. Do not describe local random dice or simulated logs as online/server-authoritative.
-5. Keep modules single-purpose; do not rebuild a giant `index.html` or monolithic script.
-6. Run `npm test` before committing. GitHub Actions also runs the test suite for pushes and pull requests to `main`.
+Rules consume intents and return `{ state, events }`. They do not perform side effects. Random values are supplied to `applyAction` as a `RandomSource` returning a number in `[0, 1)`. Invalid random output is rejected. State transitions produce new state and token/statistics arrays rather than mutating the supplied state.
 
-## Future production boundary
+## Classic Ludo core
 
-This remains a browser prototype, not the final Android architecture. A later migration may preserve suitable tested pure rules while replacing the UI. Real multiplayer must use server-owned state and validated commands; browser-side state is not trusted.
+`packages/game-core/src/ludo/board.ts` owns the logical 52-square loop, player start offsets and safe-square indices. `ludo.ts` implements the rules and typed events:
+
+- 2–4 unique players, each with a distinct board color and exactly four tokens.
+- Tokens move from yard (`-1`) to entry (`0`) only on a six and finish at step `56` only on an exact roll.
+- The three-consecutive-sixes rule forfeits the turn before a token can move.
+- A roll of six or a capture grants an extra turn. A non-six without a legal move advances the turn; a six without a legal move preserves the turn.
+- Tokens on safe squares are not captured; all opposing tokens occupying a capturable destination are returned to the yard.
+- A player wins when all four of their tokens reach step `56`. Finished states expose no further legal actions.
+- Public views expose board positions and statistics to all players, but expose current legal token choices only to the active player.
+
+Classic Ludo is the only Ludo module registered in the shared core. The existing browser Duo preview remains provisional until its gameplay/team rules are validated; this phase does not silently treat that preview as approved production behavior.
+
+## Authority and future integration
+
+The game core is deterministic apart from the injected random source. When `apps/server` is introduced, the server must supply the authoritative RNG, own the state and validate every submitted player intent. Clients must not generate authoritative dice results or write match results. The game core itself does not establish networking, persistence, identity or trust boundaries; those are responsibilities of the future server and data layers.
+
+## Phase sequencing note
+
+At the owner's direction, Phase 2 groundwork was started while three Phase 1 stabilization items remained open in the audit: animation-independent logical token state, clean showcase isolation and consistent controller formatting. This does not mark Phase 1 complete. Those items remain visible in `docs/roadmap.md` and must be resolved before dependent production-client work unless the owner changes the sequence.

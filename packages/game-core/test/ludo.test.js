@@ -1,0 +1,235 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LudoRuleError, ludoGame } from '../dist/index.js';
+
+const players = [
+  { id: 'red-player', color: 'red' },
+  { id: 'yellow-player', color: 'yellow' },
+];
+
+function initialState() {
+  return ludoGame.createInitialState({ players });
+}
+
+function fixedRoll(value) {
+  return () => (value - 0.5) / 6;
+}
+
+function makeMoveState({ red = [-1, -1, -1, -1], yellow = [-1, -1, -1, -1], roll = 1 } = {}) {
+  const state = initialState();
+  return {
+    ...state,
+    tokens: [red, yellow],
+    phase: 'awaiting_move',
+    diceValue: roll,
+    legalTokenIndices: red
+      .map((steps, index) => (steps === -1 ? (roll === 6 ? index : -1) : steps + roll <= 56 ? index : -1))
+      .filter((index) => index !== -1),
+  };
+}
+
+function move(state, playerId, tokenIndex, rng = () => 0.5) {
+  return ludoGame.applyAction(state, { type: 'move_token', playerId, tokenIndex }, rng);
+}
+
+function nextLegalRoll(state, playerId, value) {
+  return ludoGame.applyAction(state, { type: 'roll', playerId }, fixedRoll(value));
+}
+
+function assertStateInvariants(state) {
+  assert.equal(state.players.length, state.tokens.length);
+  assert.equal(state.players.length, state.stats.length);
+  assert.ok(state.currentPlayerIndex >= 0 && state.currentPlayerIndex < state.players.length);
+  for (const tokens of state.tokens) {
+    assert.equal(tokens.length, 4);
+    for (const steps of tokens) {
+      assert.ok(Number.isInteger(steps));
+      assert.ok(steps >= -1 && steps <= 56);
+    }
+  }
+  for (const stats of state.stats) {
+    assert.ok(stats.rolls >= 0);
+    assert.ok(stats.sixes >= 0 && stats.sixes <= stats.rolls);
+    assert.ok(stats.captures >= 0);
+  }
+  if (state.phase === 'finished') {
+    assert.ok(state.winnerId);
+    assert.ok(
+      state.tokens[state.players.findIndex((player) => player.id === state.winnerId)].every(
+        (steps) => steps === 56,
+      ),
+    );
+  } else {
+    assert.equal(state.winnerId, null);
+  }
+}
+
+test('initial state creates four yard tokens per player and the expected turn order', () => {
+  const state = initialState();
+  assert.equal(ludoGame.id, 'ludo');
+  assert.equal(ludoGame.minPlayers, 2);
+  assert.equal(ludoGame.maxPlayers, 4);
+  assert.deepEqual(state.tokens, [Array(4).fill(-1), Array(4).fill(-1)]);
+  assert.equal(state.currentPlayerIndex, 0);
+  assert.deepEqual(ludoGame.getLegalActions(state, 'red-player'), [
+    { type: 'roll', playerId: 'red-player' },
+  ]);
+  assert.deepEqual(ludoGame.getLegalActions(state, 'yellow-player'), []);
+});
+
+test('initialization rejects invalid player counts and duplicate seats', () => {
+  assert.throws(() => ludoGame.createInitialState({ players: [] }), LudoRuleError);
+  assert.throws(
+    () => ludoGame.createInitialState({ players: [players[0], { id: 'other', color: 'red' }] }),
+    (error) => error.code === 'INVALID_PLAYERS',
+  );
+  assert.throws(
+    () => ludoGame.createInitialState({ players: [players[0], { id: 'red-player', color: 'yellow' }] }),
+    (error) => error.code === 'INVALID_PLAYERS',
+  );
+});
+
+test('tokens in the yard enter only on a six', () => {
+  const state = initialState();
+  const noEntry = nextLegalRoll(state, 'red-player', 5);
+  assert.deepEqual(noEntry.state.tokens[0], [-1, -1, -1, -1]);
+  assert.equal(noEntry.state.currentPlayerIndex, 1);
+  assert.ok(noEntry.events.some((event) => event.type === 'no_legal_move'));
+
+  const entryRoll = nextLegalRoll(state, 'red-player', 6);
+  assert.deepEqual(
+    ludoGame.getLegalActions(entryRoll.state, 'red-player'),
+    [0, 1, 2, 3].map((tokenIndex) => ({
+      type: 'move_token',
+      playerId: 'red-player',
+      tokenIndex,
+    })),
+  );
+  const entered = move(entryRoll.state, 'red-player', 0);
+  assert.equal(entered.state.tokens[0][0], 0);
+  assert.equal(entered.state.currentPlayerIndex, 0);
+  assert.equal(entered.events.at(-1).type, 'extra_turn');
+});
+
+test('exact home arrival is legal and an overshooting roll is not', () => {
+  const exact = makeMoveState({ red: [53, -1, -1, -1], roll: 3 });
+  const finishedMove = move(exact, 'red-player', 0);
+  assert.equal(finishedMove.state.tokens[0][0], 56);
+  assert.equal(finishedMove.state.phase, 'awaiting_roll');
+  assert.equal(finishedMove.state.currentPlayerIndex, 1);
+
+  const overshoot = makeMoveState({ red: [54, -1, -1, -1], roll: 3 });
+  assert.deepEqual(ludoGame.getLegalActions(overshoot, 'red-player'), []);
+});
+
+test('a third consecutive six forfeits the turn before any token can move', () => {
+  let state = initialState();
+  let transition = nextLegalRoll(state, 'red-player', 6);
+  state = move(transition.state, 'red-player', 0).state;
+  transition = nextLegalRoll(state, 'red-player', 6);
+  state = move(transition.state, 'red-player', 1).state;
+  transition = nextLegalRoll(state, 'red-player', 6);
+  assert.equal(transition.state.currentPlayerIndex, 1);
+  assert.equal(transition.state.consecutiveSixes, 0);
+  assert.deepEqual(transition.state.tokens[0], [0, 0, -1, -1]);
+  assert.ok(transition.events.some((event) => event.type === 'turn_forfeited'));
+});
+
+test('a non-six resets the consecutive-six counter', () => {
+  let state = initialState();
+  let transition = nextLegalRoll(state, 'red-player', 6);
+  state = move(transition.state, 'red-player', 0).state;
+  transition = nextLegalRoll(state, 'red-player', 2);
+  assert.equal(transition.state.consecutiveSixes, 0);
+});
+
+test('a capture sends every opposing token on a non-safe destination back to the yard', () => {
+  const state = makeMoveState({ red: [3, -1, -1, -1], yellow: [32, 32, -1, -1], roll: 3 });
+  const result = move(state, 'red-player', 0);
+  assert.deepEqual(result.state.tokens[1], [-1, -1, -1, -1]);
+  assert.equal(result.state.stats[0].captures, 2);
+  assert.equal(result.state.currentPlayerIndex, 0);
+  assert.ok(result.events.filter((event) => event.type === 'token_captured').length === 2);
+});
+
+test('safe squares protect opposing tokens from capture', () => {
+  const state = makeMoveState({ red: [7, -1, -1, -1], yellow: [34, -1, -1, -1], roll: 1 });
+  const result = move(state, 'red-player', 0);
+  assert.equal(result.state.tokens[1][0], 34);
+  assert.equal(result.state.stats[0].captures, 0);
+  assert.equal(result.state.currentPlayerIndex, 1);
+});
+
+test('a winning move ends the match and the terminal state has no legal actions', () => {
+  const state = makeMoveState({ red: [56, 56, 56, 54], roll: 2 });
+  const result = move(state, 'red-player', 3);
+  assert.equal(ludoGame.isFinished(result.state), true);
+  assert.deepEqual(ludoGame.getResult(result.state).winnerId, 'red-player');
+  assert.deepEqual(ludoGame.getLegalActions(result.state, 'red-player'), []);
+  assert.deepEqual(ludoGame.getLegalActions(result.state, 'yellow-player'), []);
+  assert.throws(
+    () => nextLegalRoll(result.state, 'red-player', 1),
+    (error) => error.code === 'GAME_FINISHED',
+  );
+});
+
+test('actions reject the wrong player and malformed injected randomness', () => {
+  const state = initialState();
+  assert.throws(
+    () => nextLegalRoll(state, 'yellow-player', 6),
+    (error) => error.code === 'NOT_YOUR_TURN',
+  );
+  assert.throws(
+    () => ludoGame.applyAction(state, { type: 'roll', playerId: 'red-player' }, () => 1),
+    (error) => error.code === 'INVALID_RANDOM_SOURCE',
+  );
+  assert.throws(
+    () => ludoGame.applyAction(state, { type: 'roll', playerId: 'missing' }, () => 0.5),
+    (error) => error.code === 'UNKNOWN_PLAYER',
+  );
+});
+
+test('public views do not leak another player’s legal move choices and are detached copies', () => {
+  const rolled = nextLegalRoll(initialState(), 'red-player', 6).state;
+  const redView = ludoGame.getPublicView(rolled, 'red-player');
+  const yellowView = ludoGame.getPublicView(rolled, 'yellow-player');
+  assert.deepEqual(redView.legalTokenIndices, [0, 1, 2, 3]);
+  assert.deepEqual(yellowView.legalTokenIndices, []);
+  assert.notEqual(redView.players[0].tokens, rolled.tokens[0]);
+  assert.throws(
+    () => ludoGame.getPublicView(rolled, 'unknown'),
+    (error) => error.code === 'UNKNOWN_PLAYER',
+  );
+});
+
+test('generated legal play preserves token counts, positions, statistics and terminal-state closure', () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    let randomState = seed >>> 0;
+    const rng = () => {
+      randomState = (randomState + 0x6d2b79f5) >>> 0;
+      let value = randomState;
+      value = Math.imul(value ^ (value >>> 15), value | 1);
+      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+    let state = initialState();
+
+    for (let turn = 0; turn < 500 && !ludoGame.isFinished(state); turn += 1) {
+      const playerId = state.players[state.currentPlayerIndex].id;
+      const actions = ludoGame.getLegalActions(state, playerId);
+      assert.ok(actions.length > 0, 'seed ' + seed + ': non-terminal state must expose an action');
+      const action = actions[Math.floor(rng() * actions.length)];
+      const previousState = state;
+      state = ludoGame.applyAction(previousState, action, rng).state;
+      assert.notEqual(state, previousState, 'transitions must return a new state');
+      assertStateInvariants(state);
+    }
+
+    if (ludoGame.isFinished(state)) {
+      for (const player of state.players) {
+        assert.deepEqual(ludoGame.getLegalActions(state, player.id), []);
+      }
+      assert.ok(ludoGame.getResult(state));
+    }
+  }
+});

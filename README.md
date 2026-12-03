@@ -1,52 +1,48 @@
-# Friendly-Clash
+# Friendly Clash
 
-A private social gaming project for invited friends. This repository currently contains a modular browser prototype of Ludo. It is a development reference, not the production multiplayer app.
+Friendly Clash is an Android-first private social gaming project for invited friends. The repository is now an npm-workspaces monorepo. The existing browser PWA remains a reference prototype; the shared TypeScript game core is the first production-oriented package.
 
-## Run locally
+## Workspaces
 
-Use a local static server from the repository root (ES modules require HTTP):
+- `apps/web` — the existing browser PWA and Ludo prototype. It remains a reference app and continues to deploy through GitHub Pages.
+- `packages/game-core` — pure TypeScript game contracts and Classic Ludo rules. This package is shared by future mobile and authoritative server work.
+- `apps/mobile` and `apps/server` — intentionally not scaffolded in this phase; they belong to later approved phases.
+
+## Setup and checks
+
+Use Node.js 20 or newer and npm:
+
+```bash
+npm install
+npm run check
+npm run build
+```
+
+`npm run check` runs Prettier validation, ESLint, strict TypeScript type-checking, the game-core unit/property-style tests, and the existing browser-prototype tests. GitHub Actions also runs the existing Playwright Chromium end-to-end suite.
+
+To view the existing PWA locally, start a static server from the repository root:
 
 ```bash
 python -m http.server 8000
 ```
 
-Open `http://localhost:8000/apps/web/ludo/`.
+Then open `http://localhost:8000/apps/web/ludo/`.
 
-Run automated checks:
+## Shared game core
 
-```bash
-npm test
-```
+Every game module follows the common `GameModule` contract in `packages/game-core/src/types.ts`:
 
-## Ludo prototype structure
+- `id`, `minPlayers`, and `maxPlayers`
+- `createInitialState(options)`
+- `getLegalActions(state, playerId)`
+- `applyAction(state, action, rng) -> { state, events }`
+- `getPublicView(state, playerId)`
+- `isFinished(state)` and `getResult(state)`
 
-The maintained game lives in `apps/web/ludo/`:
+Randomness is supplied through the `rng` argument. The rules package does not use ambient randomness, timers, DOM APIs, canvas, network access or UI code. State transitions return a new state and typed events.
 
-- `index.html` and `styles/` — game page, design tokens, layout, components and responsive rules.
-- `scripts/config/` — logical board geometry and player definitions.
-- `scripts/state/` — in-memory local game state.
-- `scripts/engine/` — pure Ludo rule calculations and move planning.
-- `scripts/controller/` — local turn flow, dice rolls, move application, captures and victory.
-- `scripts/animations/` — token movement and visual effects.
-- `scripts/rendering/` — board, dice and animation frame rendering.
-- `scripts/ui/` — HUD, player cards and input event binding.
-- `scripts/audio/` — synthesized sound effects.
-- `scripts/main.js` — composition root that wires modules together.
+Classic Ludo supports 2–4 players, four tokens per player, six-to-enter, exact home arrival, safe-square protection, captures, the three-consecutive-sixes forfeiture rule, six/capture extra turns and a terminal winner result. The existing Duo screen remains a provisional visual preview; it is not certified or exported as a separate production game mode.
 
-See [the module map](docs/ludo-module-map.md) and [architecture notes](docs/architecture.md).
+## Current boundaries
 
-## Change-safety
-
-- Keep gameplay rules independent of DOM and canvas.
-- Add or update tests when changing rule calculations.
-- Run `npm test` before committing.
-- GitHub Actions runs the same test command on pushes and pull requests to `main`.
-
-## Current limitations
-
-- Dice results and game state are local to this browser prototype.
-- The event log is a local demo log; there is no online multiplayer server or server-side authority.
-- Duo mode remains a visual preview, not a validated two-player implementation.
-- There is no authentication, friend service, persistence or production backend.
-
-UI labels and event messages describe local prototype behavior only; they do not indicate a server-confirmed game state.
+There is not yet an Expo mobile app, Colyseus server, authentication, friend service, online multiplayer or persistent match history. Those belong to later phases. Until the authoritative server exists, the browser prototype is local-only and must not be described as server-authoritative.
