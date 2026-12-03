@@ -46,4 +46,4 @@ The game core is deterministic apart from the injected random source. When `apps
 
 ## Phase sequencing note
 
-Phase 1 stabilization is complete. The browser controller commits token steps and captures synchronously; rendering callbacks update presentation coordinates only. Each showcase begins from a reset baseline and clears pending timers/effects. Focused tests cover immediate logical updates, reset safety, exact non-six arrival and showcase isolation.
+At the owner's direction, Phase 2 was completed before closing three Phase 1 stabilization items: animation-independent logical token state, clean showcase isolation and consistent controller formatting. Phase 1 remains open. Those items must be resolved before dependent production-client work unless the owner changes the sequence.

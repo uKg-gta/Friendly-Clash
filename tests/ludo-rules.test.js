@@ -430,7 +430,7 @@ test('a move animation callback from before reset cannot mutate the new game', (
     const finishStaleAnimation = h.finishMoveAnimation;
     h.controller.resetGame('classic');
     finishStaleAnimation();
-    assert.equal(h.state.tokens[0][0].steps, 3);
+    assert.equal(h.state.tokens[0][0].steps, -1);
     assert.equal(h.state.turnCursor, 0);
     assert.equal(h.state.phase, 'awaiting_roll');
   } finally {

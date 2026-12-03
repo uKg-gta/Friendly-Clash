@@ -29,19 +29,6 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run Chromium end-to-end tests
         run: npx playwright test
-      - name: Create Phase 1 completion tag
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[phase-1-finalize]')
-        run: |
-          set -euo pipefail
-          tag="phase-1-done"
-          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "Tag $tag already exists; refusing to move it."
-            exit 1
-          fi
-          git config user.name "Friendly Clash Release Bot"
-          git config user.email "friendly-clash-release-bot@users.noreply.github.com"
-          git tag -a "$tag" "$GITHUB_SHA" -m "Friendly Clash Phase 1 complete"
-          git push origin "refs/tags/$tag"
       - name: Create Phase 2 completion tag
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[phase-2-finalize]')
         run: |
