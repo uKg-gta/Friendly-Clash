@@ -1,22 +1,79 @@
-import { useEffect } from 'react';
-import { Stack } from 'expo-router';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useFonts, Manrope_400Regular, Manrope_600SemiBold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
-import * as SplashScreen from 'expo-splash-screen';
-import { colors } from '@/theme';
+import { useEffect } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { Stack, useRouter, useSegments } from "expo-router";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { useFonts, Manrope_400Regular, Manrope_600SemiBold, Manrope_800ExtraBold } from "@expo-google-fonts/manrope";
+import * as SplashScreen from "expo-splash-screen";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { Button } from "@/components/Button";
+import { LoadingScreen } from "@/features/auth/LoadingScreen";
+import { colors, spacing, typography } from "@/theme";
+
 void SplashScreen.preventAutoHideAsync();
+
+function Navigation() {
+  const { session, profile, isLoading, profileLoading, profileError, reloadProfile } = useAuth();
+  const router = useRouter();
+  const segments = useSegments();
+
+  useEffect(() => {
+    if (isLoading || profileLoading || profileError) return;
+    if (!session) {
+      if (segments[0] !== "sign-in") router.replace("/sign-in");
+      return;
+    }
+    if (!profile) {
+      if (segments[0] !== "onboarding") router.replace("/onboarding");
+      return;
+    }
+    if (segments[0] === "sign-in" || segments[0] === "onboarding") router.replace("/(tabs)");
+  }, [session, profile, isLoading, profileLoading, profileError, segments, router]);
+
+  if (isLoading || profileLoading) return <LoadingScreen />;
+
+  if (session && profileError) {
+    return (
+      <View style={styles.errorScreen}>
+        <Text style={styles.errorTitle}>We couldn't load your player card.</Text>
+        <Text style={styles.errorBody}>{profileError}</Text>
+        <Button onPress={() => void reloadProfile()}>Try again</Button>
+      </View>
+    );
+  }
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack.Screen name="sign-in" />
+      <Stack.Screen name="onboarding" />
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="dev-gallery" />
+    </Stack>
+  );
+}
+
 export default function RootLayout() {
-  const [loaded, error] = useFonts({ Manrope_400Regular, Manrope_600SemiBold, Manrope_800ExtraBold });
+  const [loaded, error] = useFonts({
+    Manrope_400Regular,
+    Manrope_600SemiBold,
+    Manrope_800ExtraBold,
+  });
+
   useEffect(() => {
     if (loaded || error) void SplashScreen.hideAsync();
   }, [loaded, error]);
+
   if (!loaded && !error) return null;
+
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="dev-gallery" />
-      </Stack>
+    <GestureHandlerRootView style={styles.root}>
+      <AuthProvider><Navigation /></AuthProvider>
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  errorScreen: { flex: 1, justifyContent: "center", gap: spacing[4], backgroundColor: colors.background, padding: spacing[6] },
+  errorTitle: { color: colors.text, fontFamily: "Manrope_800ExtraBold", fontSize: typography.size.heading },
+  errorBody: { color: colors.textMuted, fontFamily: "Manrope_400Regular", fontSize: typography.size.sm, lineHeight: 22 },
+});

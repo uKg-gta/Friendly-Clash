@@ -4,51 +4,47 @@
 
 The repository uses npm workspaces (`apps/*` and `packages/*`):
 
-- `apps/mobile` is the Android-first Expo/React Native client shell. It uses Expo SDK 56, Expo Router, TypeScript and the Midnight & Gold design system. The shell is present; accounts, social services and gameplay remain future phases.
-- `apps/web` is the existing browser PWA/Ludo prototype. It remains a reference and keeps its independent static deployment through GitHub Pages. Its gameplay files were not ported or rewritten for the mobile shell.
-- `packages/game-core` contains platform-independent TypeScript game contracts and rules. It has no DOM, canvas, timers, network APIs, UI dependencies or ambient randomness.
+- `apps/mobile` is the Android-first Expo/React Native client. It uses Expo SDK 56, React Native 0.85, Expo Router, TypeScript and the Midnight & Gold design system.
+- `apps/web` is the existing browser PWA/Ludo prototype. It remains a reference and keeps its independent static deployment through GitHub Pages. Do not extend it.
+- `packages/game-core` contains platform-independent TypeScript game contracts and rules.
 - `apps/server` is deferred. The approved future multiplayer server is Node/TypeScript with Colyseus.
 
-## Mobile shell
+## Mobile shell and Phase 4 accounts
 
-The mobile app uses Expo SDK 56, React Native 0.85, Expo Router and Manrope. The Android package ID is `com.umang.friendlyclash`. Midnight & Gold tokens are centralized in `apps/mobile/src/theme/tokens.ts`; reusable UI includes Button, Card, Avatar, Sheet, Chip, Toast and TabBar. The four primary routes are Home, Games, Friends and Profile. Games/Friends/Profile are placeholders only.
+The Android application ID is `com.umang.friendlyclash`. The mobile shell uses Manrope, Midnight & Gold tokens, reusable controls and Home/Games/Friends/Profile tabs.
 
-Haptic helpers are best-effort and never block interactions. Motion durations and a reduced-motion accessibility hook are centralized; animated UI and modal transitions respect the system reduced-motion preference. A development-only style gallery is not linked from the production tab bar. The EAS preview profile is configured for an installable Android APK. The project is linked to Expo owner `friendly-clash` with project ID `8a91bf0e-791c-40e6-acf5-cc72feb29a66`. Android preview build `6f8615c5-a391-4633-977f-65b8082790c1` completed successfully (version `0.1.0`, build 1) from commit `d70392a`. APK: https://expo.dev/artifacts/eas/gGjqHWqx4l-y1v5sVQvEkYQnfnQCswtphAv11yJ_k80.apk. Install on Android by opening the link, downloading the APK, and allowing installation from the browser when prompted. Physical-device installation has not yet been verified.
+The Phase 4 auth provider uses native Google Sign-In to obtain a Google ID token and exchanges it with Supabase Auth. The Google Web Client ID is configured as the SDK server client ID. The Android OAuth client is registered in Google Cloud against the package and preview signing SHA-1. Google client secrets stay in Supabase Dashboard and are never bundled.
+
+Supabase sessions persist through Expo SecureStore. The adapter chunks longer session values into 1,800-character items to stay below secure key/value storage limits; values remain encrypted by the platform keystore/keychain. Auto-refresh runs only while the app is active. Sign-out clears the current local device session.
+
+First sign-in routes to onboarding for a player card. The profile stores a unique lowercase username, display name, avatar object path and timestamps. Editing and avatar upload are available from Profile. The user can sign out or permanently delete their account from the same screen.
+
+## Supabase profiles, RLS and avatars
+
+`public.profiles` uses the Auth user UUID as its primary key and cascades on Auth user deletion. Usernames are globally unique and lowercase (3–20 letters, numbers or underscores). Display names are constrained to 2–40 characters. The row stores the avatar storage path, not a user-supplied arbitrary URL.
+
+RLS is enabled. Authenticated users can select, insert and update only the row whose `id` equals `auth.uid()`; users cannot delete profile rows directly. The database enforces username format, display-name length and avatar path ownership.
+
+The `avatars` bucket is public for profile-image rendering, capped at 5 MB and limited to JPEG/PNG/WebP. Storage writes and deletes are limited to the current user's UUID folder. Public bucket access means anyone with the image URL can view an uploaded avatar; only the owner can mutate their files.
+
+The authenticated `delete-account` Edge Function verifies the caller's JWT, removes avatar objects using the server-only service-role key, then permanently deletes the Auth user. The profile row cascades. The service-role key is available only in the Supabase Edge Function runtime, never in app configuration or Git.
+
+Deleting the Auth user removes its refresh tokens, but a JWT that was already issued remains valid until its expiry. Future sensitive server actions must validate that the JWT's `session_id` is still present in `auth.sessions` where immediate revocation is required.
 
 ## Shared game contract
 
-`packages/game-core/src/types.ts` defines `GameModule<Options, State, Action, PublicView, Result, Event>`. Each module declares its ID and player limits and implements initial state creation, legal-action lookup, action application with an injected random source, a player-scoped public view, terminal-state detection and result production.
+`packages/game-core/src/types.ts` defines `GameModule` with player limits, initial state creation, legal-action lookup, injected randomness, player-scoped public views, terminal-state detection and results.
 
-Rules consume intents and return `{ state, events }`. They do not perform side effects. Random values are supplied to `applyAction` as a `RandomSource` returning a number in `[0, 1)`. Invalid random output is rejected. State transitions produce new state and token/statistics arrays rather than mutating the supplied state.
+Rules consume intents and return state/events without side effects. The core does not establish network trust or persistence; the future authoritative server must own state and validate every intent.
 
 ## Classic Ludo core
 
-`packages/game-core/src/ludo/board.ts` owns the logical 52-square loop, player start offsets and safe-square indices. `ludo.ts` implements the rules and typed events:
+`packages/game-core/src/ludo/board.ts` owns the logical loop, start offsets and safe squares. `ludo.ts` implements Classic Ludo for 2–4 players, four tokens each, six-to-enter, exact home arrival, safe squares, captures, extra turns and terminal victory. Randomness is injected. Finished states expose no further legal actions.
 
-- 2–4 unique players, each with a distinct board color and exactly four tokens.
-- Tokens move from yard (`-1`) to entry (`0`) only on a six and finish at step `56` only on an exact roll.
-- The three-consecutive-sixes rule forfeits the turn before a token can move.
-- A roll of six or a capture grants an extra turn. A non-six without a legal move advances the turn; a six without a legal move preserves the turn.
-- Tokens on safe squares are not captured; all opposing tokens occupying a capturable destination are returned to the yard.
-- A player wins when all four of their tokens reach step `56`. Finished states expose no further legal actions.
-- Public views expose board positions and statistics to all players, but expose current legal token choices only to the active player.
+## Purity, checks and tests
 
-Classic Ludo is the only Ludo module registered in the shared core. The existing browser Duo preview remains provisional until its gameplay/team rules are validated; this phase does not silently treat that preview as approved production behavior.
-
-## Purity and type-safety enforcement
-
-The root TypeScript configuration is strict and exposes only the ES2022 library to the game-core TypeScript build; DOM and Node ambient types are unavailable. It also enables unused-local/parameter checks, explicit return-path checks and no-emit-on-error.
-
-ESLint rejects DOM globals, browser storage, timers, Node built-in imports and `Math.random` in `packages/game-core/src`. Rules therefore receive randomness only through `RandomSource`. Prettier has separate `format` and non-mutating `format:check` scripts; `npm run check` uses the check-only command after CI formatting.
-
-## Tests and invariants
-
-The game-core suite covers legal moves, exact home arrival, safe-square protection, multiple-token captures, extra turns, three-six forfeits, victory and public-view boundaries. Generated legal-play tests exercise deterministic two-, three- and four-player games. The workspace test command also runs existing browser-prototype Node tests and mobile design-token/navigation tests. GitHub Actions runs the Android Metro export and Chromium end-to-end suite.
+Strict TypeScript and ESLint enforce game-core purity. The repository check runs formatting verification, lint, typecheck, tests and Android Metro export. GitHub Actions also runs Chromium end-to-end tests. Phase 4 adds mobile profile-validation tests and a pgTAP RLS suite with two independent authenticated identities. The RLS assertions were executed against the connected Friendly Clash project inside a rollback-only SQL transaction.
 
 ## Authority and future integration
 
-The game core is deterministic apart from the injected random source. When `apps/server` is introduced, the server must supply the authoritative RNG, own the state and validate every submitted player intent. Clients must not generate authoritative dice results or write match results. The game core itself does not establish networking, persistence, identity or trust boundaries; those are responsibilities of the future server and data layers.
-
-## Phase sequencing note
-
-Phase 1 stabilization is complete. The controller commits legal token positions, captures and turn outcome before visual animation completion; animation callbacks only interpolate presentation and release the input lock. Each showcase starts from a clean mode-specific baseline and clears pending demo work/effects. Focused tests cover immediate state updates, reset safety, exact non-six home arrival and showcase isolation.
+When `apps/server` is introduced, the server must supply the authoritative RNG, own match state and validate every submitted player intent. Clients must not generate authoritative dice results or write match results. Social features after Phase 4 must extend profile access deliberately; current profile rows remain owner-only.

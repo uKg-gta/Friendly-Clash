@@ -45,13 +45,13 @@ Acceptance criteria:
 - Add focused regression tests, including exact non-six home arrival and showcase isolation.
 - Existing PWA and all current tests remain green.
 
-## Current implementation status (2026-12-03)
+## Current implementation status (2026-12-04)
 
-- Phase 1 stabilization is complete: token positions, captures and turn outcomes are committed before visual completion; showcase runs reset to an isolated baseline and clear pending demo work/effects; and `game-controller.js` has consistent formatting. Regression tests cover immediate state updates, exact non-six home arrival, showcase isolation and timer cleanup.
+- Phase 1 stabilization is complete: token positions, captures and turn outcomes are committed before visual completion; showcase runs reset to an isolated baseline and clear pending demo work/effects; regression tests cover immediate state updates, exact non-six home arrival, showcase isolation and timer cleanup.
 - Phase 2 implementation is complete: npm workspaces, a strict TypeScript game-core package, the shared game interface, Classic Ludo rules for 2–4 players, unit/property-style tests, reproducible lockfile installs, ESLint purity restrictions and non-mutating Prettier verification are in place.
-- Phase 3 mobile shell is implemented on main with Expo SDK 56, Android package ID `com.umang.friendlyclash`, Manrope, Midnight & Gold tokens, reusable UI primitives, four placeholder tabs, haptics/reduced-motion support and a development-only style gallery.
-- Repository checks now include strict mobile TypeScript, design-token/navigation tests and a real Android Metro export. The EAS project is linked to owner `friendly-clash` (project ID `8a91bf0e-791c-40e6-acf5-cc72feb29a66`) and the `uKg-gta/Friendly-Clash` GitHub repository. The Android `preview` APK build (`6f8615c5-a391-4633-977f-65b8082790c1`) is queued; artifact delivery and install instructions remain pending.
-- The existing Pages deployment remains unchanged.
+- Phase 3 is complete: Expo SDK 56 Android shell, package ID `com.umang.friendlyclash`, Manrope, Midnight & Gold, reusable components, four tabs, haptics, reduced motion, CI checks and the preview APK are delivered. Physical-device installation remains unverified.
+- Phase 4 is in progress: Supabase profiles/RLS migration and authenticated account-deletion Edge Function are deployed; the two-user RLS assertions passed in a rollback-only transaction. Native Google sign-in, secure session persistence, onboarding, profile editing/avatar upload and sign-out are implemented in source. Repository CI, native build and physical-device OAuth/avatar/deletion checks are still pending.
+- Existing GitHub Pages deployment remains unchanged.
 
 ## Phase 2 — Monorepo and shared game core
 
@@ -75,7 +75,7 @@ Acceptance criteria:
 - Implement Home, Games, Friends and Profile tabs with placeholder content.
 - Add haptic and motion presets, including reduced-motion support.
 - Add a development-only style gallery.
-- Produce an EAS preview APK and document exact installation steps. **Delivered:** [Friendly Clash 0.1.0 preview APK](https://expo.dev/artifacts/eas/gGjqHWqx4l-y1v5sVQvEkYQnfnQCswtphAv11yJ_k80.apk). On Android, open the link, download the APK, and approve browser-based installation if prompted.
+- Produce an EAS preview APK and document exact installation steps. **Delivered:** [Friendly Clash 0.1.0 preview APK](https://expo.dev/artifacts/eas/gGjqHWqx4l-y1v5sVQvEkYQnfnQCswtphAv11yJ_k80.apk).
 
 ## Phase 4 — Accounts and profiles
 
@@ -167,7 +167,7 @@ Acceptance criteria:
 
 ## Phase 14 — Game 4: Hide and Seek
 
-**Owner decision required before implementation:** approve real-time design; assess whether the owner's existing Chhupan Chhupai prototype can be reused.
+**Owner decision required before implementation:** approve real-time design; assess whether the Chhupan Chhupai prototype can be reused.
 
 Acceptance criteria:
 - Approve the real-time rules, visibility model and privacy boundaries.
