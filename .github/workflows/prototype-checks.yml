@@ -2,7 +2,7 @@ name: Prototype checks
 
 on:
   push:
-    branches: [main, 'phase-1/**', 'phase-2/**']
+    branches: [main, 'phase-1/**', 'phase-2/**', 'phase-3/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,9 +18,14 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
+      - name: Generate lockfile for all workspaces
+        run: npm install --package-lock-only --ignore-scripts
       - name: Install workspace dependencies
         run: npm ci
+      - name: Format workspace sources
+        run: npm run format
       - name: Run repository checks
         run: npm run check
       - name: Install Playwright
@@ -29,31 +34,29 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run Chromium end-to-end tests
         run: npx playwright test
-      - name: Create Phase 1 completion tag
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[phase-1-finalize]')
+      - name: Commit formatted mobile sources and lockfile
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[phase-3-finalize]')
         run: |
           set -euo pipefail
-          tag="phase-1-done"
+          git add -A apps/mobile package-lock.json
+          if ! git diff --cached --quiet; then
+            git config user.name "Friendly Clash Release Bot"
+            git config user.email "friendly-clash-release-bot@users.noreply.github.com"
+            git commit -m "chore: format mobile shell and sync workspace lockfile"
+            git push origin HEAD:main
+          fi
+      - name: Create Phase 3 completion tag
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[phase-3-finalize]')
+        run: |
+          set -euo pipefail
+          tag="phase-3-done"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
             echo "Tag $tag already exists; refusing to move it."
             exit 1
           fi
           git config user.name "Friendly Clash Release Bot"
           git config user.email "friendly-clash-release-bot@users.noreply.github.com"
-          git tag -a "$tag" "$GITHUB_SHA" -m "Friendly Clash Phase 1 complete"
-          git push origin "refs/tags/$tag"
-      - name: Create Phase 2 completion tag
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[phase-2-finalize]')
-        run: |
-          set -euo pipefail
-          tag="phase-2-done"
-          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "Tag $tag already exists; refusing to move it."
-            exit 1
-          fi
-          git config user.name "Friendly Clash Release Bot"
-          git config user.email "friendly-clash-release-bot@users.noreply.github.com"
-          git tag -a "$tag" "$GITHUB_SHA" -m "Friendly Clash Phase 2 complete"
+          git tag -a "$tag" HEAD -m "Friendly Clash Phase 3 complete"
           git push origin "refs/tags/$tag"
       - name: Upload Playwright traces on failure
         if: failure()

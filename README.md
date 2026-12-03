@@ -1,16 +1,17 @@
 # Friendly Clash
 
-Friendly Clash is an Android-first private social gaming project for invited friends. The repository is now an npm-workspaces monorepo. The existing browser PWA remains a reference prototype; the shared TypeScript game core is the first production-oriented package.
+Friendly Clash is an Android-first private social gaming project for invited friends. The repository is an npm-workspaces monorepo.
 
 ## Workspaces
 
-- `apps/web` — the existing browser PWA and Ludo prototype. It remains a reference app and continues to deploy through GitHub Pages.
-- `packages/game-core` — pure TypeScript game contracts and Classic Ludo rules. This package is shared by future mobile and authoritative server work.
-- `apps/mobile` and `apps/server` — intentionally not scaffolded in this phase; they belong to later approved phases.
+- `apps/mobile` — Expo/React Native Android-first client shell.
+- `apps/web` — existing browser PWA and Ludo prototype, retained as a reference and deployed through GitHub Pages.
+- `packages/game-core` — pure TypeScript game contracts and Classic Ludo rules shared by future mobile/server work.
+- `apps/server` — future authoritative Colyseus server; not scaffolded yet.
 
 ## Setup and checks
 
-Use Node.js 20 or newer and npm. The check command verifies Prettier formatting, then runs ESLint, strict TypeScript type-checking, the game-core unit/property-style tests, and the existing browser-prototype tests:
+Use Node.js 20.19+ and npm:
 
 ```bash
 npm ci
@@ -18,7 +19,7 @@ npm run check
 npm run build
 ```
 
-`npm run check` verifies formatting without modifying files, then runs ESLint, strict TypeScript type-checking, the game-core unit/property-style tests, and the existing browser-prototype tests. Use `npm run format` to apply Prettier formatting. GitHub Actions also runs the existing Playwright Chromium end-to-end suite.
+`npm run check` verifies formatting, lint, strict type checks, workspace tests and an Android Metro export of the mobile app. GitHub Actions also runs the existing Playwright Chromium end-to-end suite.
 
 To view the existing PWA locally, start a static server from the repository root:
 
@@ -30,23 +31,8 @@ Then open `http://localhost:8000/apps/web/ludo/`.
 
 ## Shared game core
 
-Every game module follows the common `GameModule` contract in `packages/game-core/src/types.ts`:
-
-- `id`, `minPlayers`, and `maxPlayers`
-- `createInitialState(options)`
-- `getLegalActions(state, playerId)`
-- `applyAction(state, action, rng) -> { state, events }`
-- `getPublicView(state, playerId)`
-- `isFinished(state)` and `getResult(state)`
-
-Randomness is supplied through the `rng` argument. The rules package does not use ambient randomness, timers, DOM APIs, canvas, network access or UI code. State transitions return a new state and typed events.
-
-Classic Ludo supports 2–4 players, four tokens per player, six-to-enter, exact home arrival, safe-square protection, captures, the three-consecutive-sixes forfeiture rule, six/capture extra turns and a terminal winner result. The existing Duo screen remains a provisional visual preview; it is not certified or exported as a separate production game mode.
-
-## Environment configuration
-
-Phase 2 has no runtime environment variables; `.env.example` intentionally contains comments only. Future phases must add only approved variable names and must never commit credentials.
+Every game module follows the common `GameModule` contract in `packages/game-core/src/types.ts`. Randomness is injected; rules do not use ambient randomness, timers, DOM APIs or UI code. Classic Ludo supports 2–4 players, four tokens each, six-to-enter, exact home arrival, safe squares, captures, extra turns and terminal victory.
 
 ## Current boundaries
 
-There is not yet an Expo mobile app, Colyseus server, authentication, friend service, online multiplayer or persistent match history. Those belong to later phases. Until the authoritative server exists, the browser prototype is local-only and must not be described as server-authoritative.
+The mobile app is currently a shell. Authentication, online friends, rooms, multiplayer and match history are not implemented yet. The browser prototype remains local-only; it is not server-authoritative.

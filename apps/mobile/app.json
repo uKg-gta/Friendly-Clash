@@ -1,0 +1,3 @@
+{
+  "expo":{"name":"Friendly Clash","slug":"friendly-clash","scheme":"friendlyclash","version":"0.1.0","orientation":"portrait","userInterfaceStyle":"dark","newArchEnabled":true,"android":{"package":"com.umang.friendlyclash","adaptiveIcon":{"backgroundColor":"#0B1020"}},"plugins":["expo-router","expo-font"],"experiments":{"typedRoutes":true}}
+}
