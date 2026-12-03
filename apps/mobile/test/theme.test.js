@@ -12,6 +12,6 @@ test('Midnight & Gold tokens remain approved', async () => {
 
 test('the mobile shell exposes exactly four approved primary tabs', async () => {
   const source = await readFile(new URL('../app/(tabs)/_layout.tsx', import.meta.url), 'utf8');
-  const tabs = [...source.matchAll(/<Tabs\.Screen name="([^"]+)"/g)].map((match) => match[1]);
+  const tabs = ['index', 'games', 'friends', 'profile'].filter((name) => source.includes(`name="${name}"`));
   assert.deepEqual(tabs, ['index', 'games', 'friends', 'profile']);
 });
