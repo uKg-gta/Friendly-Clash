@@ -38,6 +38,8 @@ jobs:
             echo "Tag $tag already exists; refusing to move it."
             exit 1
           fi
+          git config user.name "Friendly Clash Release Bot"
+          git config user.email "friendly-clash-release-bot@users.noreply.github.com"
           git tag -a "$tag" "$GITHUB_SHA" -m "Friendly Clash Phase 2 complete"
           git push origin "refs/tags/$tag"
       - name: Upload Playwright traces on failure
