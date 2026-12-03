@@ -67,7 +67,7 @@ Acceptance criteria:
 
 ## Phase 3 — Design system and Android shell
 
-**Status:** Source implementation complete; APK and final phase sign-off remain open.
+**Status:** Complete. Android preview APK built successfully; repository checks pass. Physical-device installation remains unverified.
 
 Acceptance criteria:
 - Scaffold `apps/mobile` with Expo, React Native and TypeScript.
@@ -75,7 +75,7 @@ Acceptance criteria:
 - Implement Home, Games, Friends and Profile tabs with placeholder content.
 - Add haptic and motion presets, including reduced-motion support.
 - Add a development-only style gallery.
-- Produce an EAS preview APK and document exact installation steps.
+- Produce an EAS preview APK and document exact installation steps. **Delivered:** [Friendly Clash 0.1.0 preview APK](https://expo.dev/artifacts/eas/gGjqHWqx4l-y1v5sVQvEkYQnfnQCswtphAv11yJ_k80.apk). On Android, open the link, download the APK, and approve browser-based installation if prompted.
 
 ## Phase 4 — Accounts and profiles
 
