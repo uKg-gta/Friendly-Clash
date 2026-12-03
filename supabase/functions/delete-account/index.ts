@@ -35,14 +35,19 @@ Deno.serve(async (request: Request) => {
   const userId = data.user.id;
 
   // Re-list from offset zero after each delete so shifting rows are never skipped.
-  for (let pass = 0; pass < 10; pass += 1) {
+  // More than 1,000 files aborts deletion rather than leaving orphaned objects.
+  for (let pass = 0; pass < 11; pass += 1) {
     const { data: files, error } = await admin.storage.from("avatars").list(userId, { limit: 100, offset: 0 });
     if (error) return reply(500, { error: "Could not prepare avatar files for deletion." });
+
     const paths = (files ?? []).filter((file) => Boolean(file.id)).map((file) => `${userId}/${file.name}`);
     if (paths.length === 0) break;
+    if (pass === 10) {
+      return reply(500, { error: "Too many avatar files to clean safely. Your account was not deleted." });
+    }
+
     const { error: removeError } = await admin.storage.from("avatars").remove(paths);
     if (removeError) return reply(500, { error: "Avatar cleanup failed. Your account was not deleted." });
-    if (pass === 9) return reply(500, { error: "Too many avatar files to clean safely. Your account was not deleted." });
   }
 
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId, false);

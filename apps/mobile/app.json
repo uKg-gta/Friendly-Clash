@@ -10,6 +10,7 @@
     "newArchEnabled": true,
     "android": {
       "package": "com.umang.friendlyclash",
+      "versionCode": 2,
       "adaptiveIcon": { "backgroundColor": "#0B1020" }
     },
     "plugins": [
