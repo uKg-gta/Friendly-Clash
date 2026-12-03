@@ -61,3 +61,14 @@
 2. **Sign-in:** confirm Google-only, or Google plus phone OTP. Phone OTP introduces SMS provider costs in India; the app should not add phone OTP unless explicitly approved. Google-only is my simpler default recommendation.
 3. **App display name:** confirm **Friendly Clash** as the final Play Store/app display name.
 4. **Android application ID/package ID:** confirm a reverse-DNS ID. Suggested: `com.umang.friendlyclash`; it is only a proposal and has not been configured or reserved.
+
+
+## Phase 1 close-out (2026-12-03)
+
+The remaining Phase 1 stabilization gaps are closed:
+
+- **Animation-independent logic:** legal moves synchronously commit token progress, captures, capture statistics and turn outcome. Animation callbacks interpolate render coordinates and release the visual input lock only; they do not decide the result.
+- **Showcase isolation and cleanup:** each supported demo begins with a clean state baseline for the selected mode, clears effects and stale dice/turn/modal/demo callbacks, and then applies only its scenario setup. Regression tests exercise consecutive demos and timer cancellation.
+- **Controller formatting:** apps/web/ludo/scripts/controller/game-controller.js now uses consistent two-space indentation.
+
+The earlier completed Phase 1 items remain in place: pure rules separated from DOM, injected dice randomness, reset invalidation for stale callbacks and the exact non-six home-arrival controller regression.

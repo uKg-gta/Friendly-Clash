@@ -46,4 +46,4 @@ The game core is deterministic apart from the injected random source. When `apps
 
 ## Phase sequencing note
 
-At the owner's direction, Phase 2 was completed before closing three Phase 1 stabilization items: animation-independent logical token state, clean showcase isolation and consistent controller formatting. Phase 1 remains open. Those items must be resolved before dependent production-client work unless the owner changes the sequence.
+Phase 1 stabilization is complete. The controller commits legal token positions, captures and turn outcome before visual animation completion; animation callbacks only interpolate presentation and release the input lock. Each showcase starts from a clean mode-specific baseline and clears pending demo work/effects. Focused tests cover immediate state updates, reset safety, exact non-six arrival and showcase isolation.

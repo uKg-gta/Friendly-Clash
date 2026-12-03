@@ -40,7 +40,14 @@ function makeHarness(steps, activePlayerIndices, random = Math.random) {
   };
   let captureDone = null;
   const controller = createGameController({
-    state, currentPlayerIndex, initTokens() {}, sound, random,
+    state, currentPlayerIndex,
+    initTokens() {
+      state.tokens = allInYard().map((player, pIdx) => player.map((value, tokenIdx) => {
+        const pos = getLogicalCoords(pIdx, tokenIdx, value);
+        return { steps: value, renderX: pos.x, renderY: pos.y, renderZ: 0, scale: 1 };
+      }));
+    },
+    sound, random,
     clearEventLog() {}, logGameEvent() {}, updateUI() {}, drawDice() {},
     setControlsEnabled() {}, showToast() {}, triggerAvatarReaction() {},
     animateSingleArc(_p, _t, _from, _to, _duration, _peak, done) { entryDone = done; },
@@ -59,9 +66,6 @@ function makeHarness(steps, activePlayerIndices, random = Math.random) {
       assert.ok(captureDone);
       const done = captureDone;
       captureDone = null;
-      captured.forEach(item => {
-        state.tokens[item.pIdx][item.tokenIdx].steps = -1;
-      });
       done();
     },
     get captured() { return captured; }
@@ -90,15 +94,27 @@ test('finished tokens cannot move again', () => {
   assert.deepEqual(computeLegalMoves(state, 0, 6), [1, 2, 3]);
 });
 
+test('a non-six turn change is committed before the visual move completes', () => {
+  const h = makeHarness([[2, -1, -1, -1], ...allInYard().slice(1)]);
+  h.state.phase = 'awaiting_move';
+  h.state.diceValue = 3;
+  h.state.legalTokenIndices = [0];
+  h.controller.executeMove(0, 0);
+  assert.equal(h.state.tokens[0][0].steps, 5);
+  assert.equal(h.state.turnCursor, 1);
+  assert.equal(h.state.phase, 'animating');
+});
+
 test('rolling a six grants an extra turn after a legal move', () => {
   const h = makeHarness([[0, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]]);
   h.state.phase = 'awaiting_move';
   h.state.diceValue = 6;
   h.state.legalTokenIndices = [0];
   h.controller.executeMove(0, 0);
-  h.finishMoveAnimation();
   assert.equal(h.state.tokens[0][0].steps, 6);
   assert.equal(h.state.turnCursor, 0);
+  h.finishMoveAnimation();
+  assert.equal(h.state.tokens[0][0].steps, 6);
   assert.equal(h.state.phase, 'awaiting_roll');
 });
 
@@ -175,6 +191,9 @@ test('a capture on a non-safe main-track square sends the opposing token to the 
   h.state.diceValue = 3;
   h.state.legalTokenIndices = [0];
   h.controller.executeMove(0, 0);
+  assert.equal(h.state.tokens[0][0].steps, 6);
+  assert.equal(h.state.tokens[2][0].steps, -1);
+  assert.equal(h.state.stats.captures, 1);
   h.finishMoveAnimation();
   assert.equal(h.captured.length, 1);
   h.finishCaptureAnimation();

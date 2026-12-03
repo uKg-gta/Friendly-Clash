@@ -149,3 +149,67 @@ test('reset during capture-return animation invalidates the turn completion', ()
   assert.equal(h.state.phase, 'awaiting_roll');
   assert.equal(h.state.turnCursor, 0);
 }));
+
+
+test('showcases start from isolated token, turn, statistics, and effects state', () => withDocument(() => {
+  const initial = yard();
+  initial[1][2] = 17;
+  initial[3][3] = 51;
+  const h = makeHarness(initial);
+  h.state.stats = { rolls: 8, captures: 4, sixes: 3 };
+  h.state.effects = [{ type: 'ring', startTime: 0, duration: 1000 }];
+  h.state.tokenAnim = { type: 'hop' };
+
+  h.controller.runShowcase('capture');
+
+  assert.deepEqual(h.state.tokens[0].map(token => token.steps), [3, -1, -1, -1]);
+  assert.deepEqual(h.state.tokens[2].map(token => token.steps), [32, -1, -1, -1]);
+  assert.deepEqual(h.state.tokens[1].map(token => token.steps), [-1, -1, -1, -1]);
+  assert.deepEqual(h.state.tokens[3].map(token => token.steps), [-1, -1, -1, -1]);
+  assert.deepEqual(h.state.stats, { rolls: 1, captures: 0, sixes: 0 });
+  assert.deepEqual(h.state.effects, []);
+  assert.equal(h.state.tokenAnim, null);
+  assert.equal(h.state.phase, 'rolling');
+
+  const staleRollCompletion = h.state.diceAnim.onComplete;
+  h.controller.runShowcase('entry');
+  staleRollCompletion();
+
+  assert.equal(h.state.tokens[0][0].steps, -1);
+  assert.deepEqual(h.state.tokens.slice(1).flat().map(token => token.steps), Array(12).fill(-1));
+  assert.deepEqual(h.state.stats, { rolls: 1, captures: 0, sixes: 1 });
+  assert.equal(h.state.diceAnim.targetValue, 6);
+  assert.equal(h.state.phase, 'rolling');
+}));
+
+test('starting a new showcase cancels pending demo timers and clears prior visual effects', () => withDocument(() => {
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  const scheduled = [];
+  const cleared = [];
+  globalThis.setTimeout = (callback, delay) => {
+    const id = scheduled.length + 1;
+    scheduled.push({ id, callback, delay });
+    return id;
+  };
+  globalThis.clearTimeout = id => cleared.push(id);
+
+  try {
+    const h = makeHarness(yard());
+    h.controller.runShowcase('entry');
+    h.state.diceAnim.onComplete();
+    const demoTimer = scheduled.find(item => item.delay === 260);
+    assert.ok(demoTimer);
+
+    h.state.effects.push({ type: 'sparkle', startTime: 0, duration: 1000 });
+    h.controller.runShowcase('move');
+
+    assert.ok(cleared.includes(demoTimer.id));
+    assert.deepEqual(h.state.effects, []);
+    assert.equal(h.state.tokens[0][0].steps, 2);
+    assert.equal(h.state.phase, 'rolling');
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+}));

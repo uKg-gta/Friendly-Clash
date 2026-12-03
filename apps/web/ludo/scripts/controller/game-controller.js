@@ -74,6 +74,7 @@ function resetGame(mode = state.mode) {
         state.tokenAnim = null;
         state.diceAnim.active = false;
         state.diceAnim.displayFace = 6;
+        state.diceAnim.onComplete = null;
         initTokens();
 
         document.getElementById('provisionalBanner').classList.toggle('visible', mode === 'duo');
@@ -171,10 +172,25 @@ function resetGame(mode = state.mode) {
         const movePlan = planMove(state, pIdx, tokenIdx, roll);
         const token = state.tokens[pIdx][tokenIdx];
 
-        state.phase = 'animating';
+        // Commit logical progress and turn outcome before visual interpolation begins.
+        token.steps = movePlan.toSteps;
+        movePlan.capturedTokens.forEach(({ pIdx: capturedPlayerIndex, tokenIdx: capturedTokenIndex }) => {
+          state.tokens[capturedPlayerIndex][capturedTokenIndex].steps = -1;
+        });
+        state.stats.captures += movePlan.capturedTokens.length;
+        const turnResolution = resolveMoveTurn(roll, movePlan.didCapture);
+        if (!turnResolution.extraTurn && !movePlan.wouldWin) {
+          state.consecutiveSixes = 0;
+          state.turnCursor = getNextTurnCursor(state.activePlayerIndices, state.turnCursor);
+        } else if (turnResolution.extraTurn) {
+          showToast(PLAYERS[pIdx].name + ' gets an extra turn (' + turnResolution.reason + ')!');
+        }
+
+        state.phase = movePlan.wouldWin ? 'victory' : 'animating';
         state.legalTokenIndices = [];
         state.keyboardSelectedTokenIndex = null;
         updateUI();
+        if (movePlan.wouldWin) triggerVictory(pIdx);
 
         if (movePlan.enteredFromYard) {
           const startPos = getLogicalCoords(pIdx, tokenIdx, -1);
@@ -183,9 +199,8 @@ function resetGame(mode = state.mode) {
           logGameEvent('ENTRY', PLAYERS[pIdx].name + ' token #' + (tokenIdx + 1) + ' entered board (pop & settle).');
           animateSingleArc(pIdx, tokenIdx, startPos, endPos, 360, 0.85, () => {
             if (!isCurrentMove()) return;
-            token.steps = movePlan.toSteps;
             syncTokenToLogical(pIdx, tokenIdx);
-            finishMoveResolution(pIdx, roll, false);
+            finishMovePresentation();
           });
           return;
         }
@@ -197,7 +212,6 @@ function resetGame(mode = state.mode) {
 
         animateWaypoints(pIdx, tokenIdx, waypoints, () => {
           if (!isCurrentMove()) return;
-          token.steps = movePlan.toSteps;
           syncTokenToLogical(pIdx, tokenIdx);
 
           if (movePlan.reachedHome) {
@@ -206,16 +220,11 @@ function resetGame(mode = state.mode) {
             spawnHomeSparkle(pos.x, pos.y);
             triggerAvatarReaction(pIdx, '✨');
             logGameEvent('HOME', PLAYERS[pIdx].name + ' token #' + (tokenIdx + 1) + ' reached home!', 'home');
-            if (movePlan.wouldWin) {
-              triggerVictory(pIdx);
-              return;
-            }
-            finishMoveResolution(pIdx, roll, false);
+            finishMovePresentation();
             return;
           }
 
           if (movePlan.didCapture) {
-            state.stats.captures += movePlan.capturedTokens.length;
             sound.playCapture();
             const impactPos = getLogicalCoords(pIdx, tokenIdx, movePlan.toSteps);
             spawnCaptureImpact(impactPos.x, impactPos.y, PLAYERS[pIdx].color);
@@ -226,24 +235,30 @@ function resetGame(mode = state.mode) {
             showToast(PLAYERS[pIdx].name + ' captured ' + names + '! Extra turn granted.');
             animateCapturedTokensHome(movePlan.capturedTokens, () => {
               if (!isCurrentMove()) return;
-              finishMoveResolution(pIdx, roll, true);
+              finishMovePresentation();
             });
           } else {
             logGameEvent('MOVE', PLAYERS[pIdx].name + ' token #' + (tokenIdx + 1) + ' moved ' + roll + ' square' + (roll > 1 ? 's' : '') + '.');
-            finishMoveResolution(pIdx, roll, false);
+            finishMovePresentation();
           }
         });
       }
 
+      function finishMovePresentation() {
+        if (state.phase === 'victory') return;
+        state.phase = 'awaiting_roll';
+        updateUI();
+      }
+
       function finishMoveResolution(pIdx, roll, didCapture) {
         const resolution = resolveMoveTurn(roll, didCapture);
-        if (resolution.extraTurn) {
-          state.phase = 'awaiting_roll';
-          showToast(PLAYERS[pIdx].name + ' gets an extra turn (' + resolution.reason + ')!');
-          updateUI();
-        } else {
-          advanceTurn();
+        if (!resolution.extraTurn) {
+          state.consecutiveSixes = 0;
+          state.turnCursor = getNextTurnCursor(state.activePlayerIndices, state.turnCursor);
         }
+        state.phase = state.phase === 'victory' ? 'victory' : 'awaiting_roll';
+        updateUI();
+        return resolution;
       }
 
       function advanceTurn() {
@@ -287,75 +302,76 @@ function resetGame(mode = state.mode) {
         t.scale = 1;
       }
 
-function runShowcase(kind) {
-        if (state.phase === 'rolling' || state.phase === 'animating') return;
+      function resetShowcaseState() {
+        state.activePlayerIndices = state.mode === 'duo' ? [0, 2] : [0, 1, 2, 3];
+        state.turnCursor = 0;
+        state.phase = 'awaiting_roll';
+        state.diceValue = 6;
+        state.consecutiveSixes = 0;
+        state.legalTokenIndices = [];
+        state.keyboardSelectedTokenIndex = null;
+        state.stats = { rolls: 0, captures: 0, sixes: 0 };
+        state.effects = [];
+        state.tokenAnim = null;
+        state.diceAnim = {
+          active: false,
+          startTime: 0,
+          duration: 1000,
+          targetValue: 6,
+          displayFace: 6,
+          onComplete: null
+        };
+        initTokens();
+        updateUI();
+        drawDice(state.diceAnim.displayFace, 0, 0);
+      }
+
+      function runShowcase(kind) {
+        const showcases = ['entry', 'move', 'capture', 'threeSixes', 'homeArrival', 'victory'];
+        if (!showcases.includes(kind)) return;
+
         generation += 1;
         clearDemoTimers();
         clearPendingTurnTimer();
         clearVictoryModalTimer();
         closeVictoryModal();
+        resetShowcaseState();
+        clearEventLog();
+        logGameEvent('SHOWCASE', `Starting isolated ${kind} showcase.`);
 
         if (kind === 'entry') {
-          state.turnCursor = 0;          state.phase = 'awaiting_roll';
-          state.consecutiveSixes = 0;
-          state.tokens[0][0].steps = -1;
-          syncTokenToLogical(0, 0);
           showToast('Showcase: Board Entry (rolling 6)');
-          requestRoll(6, () => {
-            scheduleDemoAction(() => executeMove(0, 0), 260);
-          });
+          requestRoll(6, () => scheduleDemoAction(() => executeMove(0, 0), 260));
         } else if (kind === 'move') {
-          state.turnCursor = 0;
-          state.phase = 'awaiting_roll';
-          state.consecutiveSixes = 0;
           state.tokens[0][0].steps = 2;
           syncTokenToLogical(0, 0);
           showToast('Showcase: Smooth Square-by-Square Bounce (rolling 5)');
-          requestRoll(5, () => {
-            scheduleDemoAction(() => executeMove(0, 0), 260);
-          });
+          requestRoll(5, () => scheduleDemoAction(() => executeMove(0, 0), 260));
         } else if (kind === 'capture') {
-          state.turnCursor = 0;
-          state.phase = 'awaiting_roll';
-          state.consecutiveSixes = 0;
           state.tokens[0][0].steps = 3;
           state.tokens[2][0].steps = 32;
           syncTokenToLogical(0, 0);
           syncTokenToLogical(2, 0);
           showToast('Showcase: Capture Impact (Red rolling 3 to land on Yellow)');
-          requestRoll(3, () => {
-            scheduleDemoAction(() => executeMove(0, 0), 260);
-          });
+          requestRoll(3, () => scheduleDemoAction(() => executeMove(0, 0), 260));
         } else if (kind === 'threeSixes') {
-          state.turnCursor = 0;
-          state.phase = 'awaiting_roll';
           state.consecutiveSixes = 2;
           updateUI();
           showToast('Showcase: 3rd Consecutive 6 (turn forfeit, no move)');
           requestRoll(6);
         } else if (kind === 'homeArrival') {
-          state.turnCursor = 0;
-          state.phase = 'awaiting_roll';
-          state.consecutiveSixes = 0;
           state.tokens[0][0].steps = 53;
           syncTokenToLogical(0, 0);
           showToast('Showcase: Exact-Roll Home Arrival (sparkle & glow)');
-          requestRoll(3, () => {
-            scheduleDemoAction(() => executeMove(0, 0), 260);
-          });
+          requestRoll(3, () => scheduleDemoAction(() => executeMove(0, 0), 260));
         } else if (kind === 'victory') {
-          state.turnCursor = 0;
-          state.phase = 'awaiting_roll';
-          state.consecutiveSixes = 0;
           state.tokens[0][0].steps = 56;
           state.tokens[0][1].steps = 56;
           state.tokens[0][2].steps = 56;
           state.tokens[0][3].steps = 54;
-          for (let i = 0; i < 4; i++) syncTokenToLogical(0, i);
+          for (let i = 0; i < 4; i += 1) syncTokenToLogical(0, i);
           showToast('Showcase: Final Token Home → Victory Celebration!');
-          requestRoll(2, () => {
-            scheduleDemoAction(() => executeMove(0, 3), 260);
-          });
+          requestRoll(2, () => scheduleDemoAction(() => executeMove(0, 3), 260));
         }
       }
 
