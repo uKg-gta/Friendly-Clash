@@ -13,7 +13,7 @@ The repository uses npm workspaces (`apps/*` and `packages/*`):
 
 The mobile app uses Expo SDK 56, React Native 0.85, Expo Router and Manrope. The Android package ID is `com.umang.friendlyclash`. Midnight & Gold tokens are centralized in `apps/mobile/src/theme/tokens.ts`; reusable UI includes Button, Card, Avatar, Sheet, Chip, Toast and TabBar. The four primary routes are Home, Games, Friends and Profile. Games/Friends/Profile are placeholders only.
 
-Haptic helpers are best-effort and never block interactions. Motion durations and a reduced-motion accessibility hook are centralized; animated UI and modal transitions respect the system reduced-motion preference. A development-only style gallery is not linked from the production tab bar. The EAS preview profile is configured for an installable Android APK; Expo project linking and the preview build remain required before APK delivery.
+Haptic helpers are best-effort and never block interactions. Motion durations and a reduced-motion accessibility hook are centralized; animated UI and modal transitions respect the system reduced-motion preference. A development-only style gallery is not linked from the production tab bar. The EAS preview profile is configured for an installable Android APK. The project is linked to Expo owner `friendly-clash` with project ID `8a91bf0e-791c-40e6-acf5-cc72feb29a66`; the Android preview build is queued as `6f8615c5-a391-4633-977f-65b8082790c1`. APK delivery and install instructions are pending build completion.
 
 ## Shared game contract
 

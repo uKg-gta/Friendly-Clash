@@ -50,7 +50,7 @@ Acceptance criteria:
 - Phase 1 stabilization is complete: token positions, captures and turn outcomes are committed before visual completion; showcase runs reset to an isolated baseline and clear pending demo work/effects; and `game-controller.js` has consistent formatting. Regression tests cover immediate state updates, exact non-six home arrival, showcase isolation and timer cleanup.
 - Phase 2 implementation is complete: npm workspaces, a strict TypeScript game-core package, the shared game interface, Classic Ludo rules for 2–4 players, unit/property-style tests, reproducible lockfile installs, ESLint purity restrictions and non-mutating Prettier verification are in place.
 - Phase 3 mobile shell is implemented on main with Expo SDK 56, Android package ID `com.umang.friendlyclash`, Manrope, Midnight & Gold tokens, reusable UI primitives, four placeholder tabs, haptics/reduced-motion support and a development-only style gallery.
-- Repository checks now include strict mobile TypeScript, design-token/navigation tests and a real Android Metro export. The remaining Phase 3 deliverable is an EAS preview APK, which requires linking the new Expo project to the connected account and GitHub repository.
+- Repository checks now include strict mobile TypeScript, design-token/navigation tests and a real Android Metro export. The EAS project is linked to owner `friendly-clash` (project ID `8a91bf0e-791c-40e6-acf5-cc72feb29a66`) and the `uKg-gta/Friendly-Clash` GitHub repository. The Android `preview` APK build (`6f8615c5-a391-4633-977f-65b8082790c1`) is queued; artifact delivery and install instructions remain pending.
 - The existing Pages deployment remains unchanged.
 
 ## Phase 2 — Monorepo and shared game core
