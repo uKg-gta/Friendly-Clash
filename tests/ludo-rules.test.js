@@ -256,6 +256,9 @@ test('tokens on every home-path step and at step 56 cannot be captured', () => {
 
 test('capture-return animation resets every captured token and completes exactly once', () => {
   const state = makeState([[-1, -1, -1, -1], [-1, -1, -1, -1], [32, 33, -1, -1], [-1, -1, -1, -1]]);
+  // The controller commits capture results before the return animation begins.
+  state.tokens[2][0].steps = -1;
+  state.tokens[2][1].steps = -1;
   const sound = { playHop() {} };
   const animations = createAnimations({ state, sound, getLogicalCoords, PLAYERS });
   let completions = 0;
