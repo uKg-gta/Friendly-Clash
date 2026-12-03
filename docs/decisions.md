@@ -41,6 +41,14 @@
 - Generated legal-play tests exercise state/token/stat invariants over multiple deterministic seeds. Terminal states expose no further legal actions.
 - The owner explicitly requested Phase 2 work before closing the three Phase 1 items above. Phase 2 implementation does not mark Phase 1 complete; those items remain open.
 
+### Phase 2 verification (2026-12-03)
+
+- Final implementation commit: `ca95273b1c24148b4a9b0c3c11e371ab0f8f815f`.
+- Prototype checks run #91 passed the workspace install, automatic Prettier formatting, ESLint 10, strict TypeScript type-check, game-core unit/property tests, existing Node test suite and Playwright Chromium E2E.
+- Pages deployment run #38 completed successfully for the first Phase 2 implementation commit; no existing `apps/web` runtime source was changed.
+- ESLint was updated to the supported v10 line, with `@eslint/js` 10.0.1 and `typescript-eslint` 8.74.0.
+- The required `phase-2-done` Git tag remains pending because the GitHub actions exposed in this session provide branch-ref updates but no tag creation action. The code and CI acceptance checks are complete; formal tag closure is not claimed.
+
 ## Owner decisions required before Phase 3/4/6
 
 1. **Colyseus hosting:** choose one of these low-cost starting options (prices are current published USD list prices; usage, tax and currency conversion can change the bill):

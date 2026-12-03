@@ -48,8 +48,11 @@ Acceptance criteria:
 ## Current implementation status (2026-12-03)
 
 - Phase 1 is still open: animation-independent logical state, showcase isolation and controller formatting remain outstanding.
-- Phase 2 implementation is now in the repository: npm workspaces, strict TypeScript config, ESLint/Prettier, the shared game-core contract, Classic Ludo rules and unit/property-style tests.
-- Phase 2 is not marked complete until the new GitHub Actions run confirms the workspace checks and existing Chromium suite.
+- Phase 2 implementation acceptance criteria are complete at commit `ca95273b1c24148b4a9b0c3c11e371ab0f8f815f`.
+- GitHub Actions Prototype checks run [#91](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47065178421) passed workspace installation, Prettier formatting, ESLint, strict TypeScript, game-core/property tests, existing Node tests and Playwright Chromium E2E.
+- GitHub Pages deployment run [#38](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47064053038) passed, preserving the existing `apps/web` deployment.
+- The required `phase-2-done` tag has not been created. The connected GitHub actions available in this session do not expose tag/ref creation; no tag is being claimed.
+- Full repository checks were not run in the local shell; GitHub Actions is the verification source for the complete suite.
 
 ## Phase 2 — Monorepo and shared game core
 
