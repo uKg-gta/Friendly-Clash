@@ -12,8 +12,9 @@
     "test": "npm run test --workspace @friendly-clash/game-core && node --test tests/*.test.js",
     "lint": "eslint packages/game-core/src",
     "typecheck": "npm run typecheck --workspace @friendly-clash/game-core",
-    "format": "prettier --write \"packages/game-core/src/**/*.ts\" \"packages/game-core/test/**/*.js\" \"packages/game-core/package.json\" \"eslint.config.js\" .prettierrc.json tsconfig.json package.json",
-    "check": "npm run format && npm run lint && npm run typecheck && npm test"
+    "format": "prettier --write \"packages/game-core/src/**/*.ts\" \"packages/game-core/test/**/*.js\" \"packages/game-core/package.json\" \"packages/game-core/tsconfig.json\" \"apps/web/package.json\" \"eslint.config.js\" .prettierrc.json tsconfig.json package.json",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "format:check": "prettier --check \"packages/game-core/src/**/*.ts\" \"packages/game-core/test/**/*.js\" \"packages/game-core/package.json\" \"packages/game-core/tsconfig.json\" \"apps/web/package.json\" \"eslint.config.js\" .prettierrc.json tsconfig.json package.json"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
