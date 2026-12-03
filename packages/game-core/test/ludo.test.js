@@ -220,16 +220,17 @@ test('generated legal play preserves token counts, positions, statistics and ter
       assert.ok(actions.length > 0, 'seed ' + seed + ': non-terminal state must expose an action');
       const action = actions[Math.floor(rng() * actions.length)];
       const previousState = state;
+      const previousSnapshot = structuredClone(previousState);
       state = ludoGame.applyAction(previousState, action, rng).state;
       assert.notEqual(state, previousState, 'transitions must return a new state');
+      assert.deepEqual(previousState, previousSnapshot, 'transitions must not mutate the previous state');
       assertStateInvariants(state);
     }
 
-    if (ludoGame.isFinished(state)) {
-      for (const player of state.players) {
-        assert.deepEqual(ludoGame.getLegalActions(state, player.id), []);
-      }
-      assert.ok(ludoGame.getResult(state));
+    assert.equal(ludoGame.isFinished(state), true, 'seed ' + seed + ': a generated game must terminate');
+    for (const player of state.players) {
+      assert.deepEqual(ludoGame.getLegalActions(state, player.id), []);
     }
+    assert.ok(ludoGame.getResult(state));
   }
 });
