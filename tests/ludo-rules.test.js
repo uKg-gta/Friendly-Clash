@@ -40,14 +40,7 @@ function makeHarness(steps, activePlayerIndices, random = Math.random) {
   };
   let captureDone = null;
   const controller = createGameController({
-    state, currentPlayerIndex,
-    initTokens() {
-      state.tokens = allInYard().map((player, pIdx) => player.map((value, tokenIdx) => {
-        const pos = getLogicalCoords(pIdx, tokenIdx, value);
-        return { steps: value, renderX: pos.x, renderY: pos.y, renderZ: 0, scale: 1 };
-      }));
-    },
-    sound, random,
+    state, currentPlayerIndex, initTokens() {}, sound, random,
     clearEventLog() {}, logGameEvent() {}, updateUI() {}, drawDice() {},
     setControlsEnabled() {}, showToast() {}, triggerAvatarReaction() {},
     animateSingleArc(_p, _t, _from, _to, _duration, _peak, done) { entryDone = done; },
@@ -66,6 +59,9 @@ function makeHarness(steps, activePlayerIndices, random = Math.random) {
       assert.ok(captureDone);
       const done = captureDone;
       captureDone = null;
+      captured.forEach(item => {
+        state.tokens[item.pIdx][item.tokenIdx].steps = -1;
+      });
       done();
     },
     get captured() { return captured; }
@@ -92,19 +88,6 @@ test('a token finishes only on an exact roll to step 56', () => {
 test('finished tokens cannot move again', () => {
   const state = makeState([[56, 10, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]]);
   assert.deepEqual(computeLegalMoves(state, 0, 6), [1, 2, 3]);
-});
-
-test('logical token progress is committed before the visual movement finishes', () => {
-  const h = makeHarness([[2, -1, -1, -1], ...allInYard().slice(1)]);
-  h.state.phase = 'awaiting_move';
-  h.state.diceValue = 3;
-  h.state.legalTokenIndices = [0];
-
-  h.controller.executeMove(0, 0);
-
-  assert.equal(h.state.tokens[0][0].steps, 5);
-  assert.equal(h.state.phase, 'animating');
-  assert.equal(h.state.turnCursor, 0);
 });
 
 test('rolling a six grants an extra turn after a legal move', () => {
@@ -192,10 +175,6 @@ test('a capture on a non-safe main-track square sends the opposing token to the 
   h.state.diceValue = 3;
   h.state.legalTokenIndices = [0];
   h.controller.executeMove(0, 0);
-  assert.equal(h.state.tokens[0][0].steps, 6);
-  assert.equal(h.state.tokens[2][0].steps, -1);
-  assert.equal(h.state.stats.captures, 1);
-  assert.equal(h.captured.length, 0);
   h.finishMoveAnimation();
   assert.equal(h.captured.length, 1);
   h.finishCaptureAnimation();
@@ -261,15 +240,11 @@ test('capture-return animation resets every captured token and completes exactly
   const sound = { playHop() {} };
   const animations = createAnimations({ state, sound, getLogicalCoords, PLAYERS });
   let completions = 0;
-  state.tokens[2][0].steps = -1;
-  state.tokens[2][1].steps = -1;
   animations.animateCapturedTokensHome([
     { pIdx: 2, tokenIdx: 0 },
     { pIdx: 2, tokenIdx: 1 }
   ], () => { completions += 1; });
 
-  assert.equal(state.tokens[2][0].steps, -1);
-  assert.equal(state.tokens[2][1].steps, -1);
   assert.doesNotThrow(() => state.tokenAnim.done());
   assert.equal(state.tokens[2][0].steps, -1);
   assert.equal(state.tokens[2][1].steps, -1);

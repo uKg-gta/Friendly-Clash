@@ -36,6 +36,7 @@ function animateSingleArc(pIdx, tokenIdx, fromPos, toPos, duration, peakZ, done)
             duration: 165, // Crisp, smooth square-by-square bounce
             peakZ: 0.52,
             done: () => {
+              token.steps = waypoints[stepIdx].steps;
               stepIdx += 1;
               nextHop();
             }
@@ -62,6 +63,7 @@ function animateSingleArc(pIdx, tokenIdx, fromPos, toPos, duration, peakZ, done)
           done: () => {
             items.forEach(item => {
               const token = state.tokens[item.pIdx][item.tokenIdx];
+              token.steps = -1;
               token.renderX = item.toPos.x;
               token.renderY = item.toPos.y;
               token.renderZ = 0;

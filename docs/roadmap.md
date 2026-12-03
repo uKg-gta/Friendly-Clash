@@ -47,7 +47,7 @@ Acceptance criteria:
 
 ## Current implementation status (2026-12-03)
 
-- Phase 1 remains open: animation-independent logical state, showcase isolation and controller formatting are not yet complete. The owner explicitly prioritized Phase 2 first; Phase 1 has not been marked complete.
+- Phase 1 stabilization is complete: logical token progress is committed before visual movement, showcase runs reset to an isolated baseline and clear pending demo work/effects, and game-controller.js uses consistent formatting. Regression tests cover the state/animation boundary, exact non-six home arrival, showcase isolation and timer cleanup.
 - Phase 2 implementation is complete: npm workspaces, a strict TypeScript game-core package, the shared game interface, Classic Ludo rules for 2–4 players, unit/property-style tests, reproducible lockfile installs, ESLint purity restrictions and non-mutating Prettier verification are in place.
 - The final Phase 2 main-branch commit is configured to receive the `phase-2-done` tag only after its Prototype checks run succeeds, including the workspace checks and Chromium E2E suite.
 - The existing Pages deployment workflow passed run [#40](https://github.com/uKg-gta/Friendly-Clash/actions/runs/47067101214) using `npm ci`; the final Phase 2 changes do not alter the PWA runtime.

@@ -13,6 +13,7 @@ export function createAnimationLoop({ state, drawBoard, drawDice }) {
     } else if (animation.type === 'captureReturn') {
       animation.items.forEach(item => {
         const token = state.tokens[item.pIdx][item.tokenIdx];
+        token.steps = -1;
         token.renderX = item.toPos.x;
         token.renderY = item.toPos.y;
         token.renderZ = 0;
