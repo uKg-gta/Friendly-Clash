@@ -11,4 +11,4 @@ export function useReducedMotion(): boolean {
   },[]);
   return reduced;
 }
-export function motionDuration(reduced:boolean,duration=motion.standard):number { return reduced?0:duration; }
+export function motionDuration(reduced:boolean,duration:number=motion.standard):number { return reduced?0:duration; }
