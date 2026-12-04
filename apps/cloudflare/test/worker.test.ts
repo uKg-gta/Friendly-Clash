@@ -48,6 +48,9 @@ describe("Friendly Clash Cloudflare room Worker", () => {
       { headers: { Upgrade: "websocket" } },
     );
     expect(socketResponse.status).toBe(101);
+    const clientSocket = (socketResponse as Response & { webSocket?: WebSocket }).webSocket;
+    expect(clientSocket).toBeDefined();
+    clientSocket?.close(1000, "Test complete");
   });
 
   it("requires a WebSocket upgrade for a room connection", async () => {
