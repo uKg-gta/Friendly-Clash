@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => ({
     name: "friendly-clash-room-server",
     entrypoint,
     compatibilityDate: "2026-12-04",
+    compatibilityFlags: ["enable_ctx_exports"],
     exports: {
       LudoRoom: exports.durableObject({ storage: "sqlite" }),
     },
