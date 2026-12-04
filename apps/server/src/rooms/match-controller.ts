@@ -168,6 +168,9 @@ export class LudoMatchController {
   autoPlayCurrentTurn(): readonly LudoEvent[] {
     this.requirePlaying();
     const initialPlayerId = this.getCurrentPlayerId();
+    if (!initialPlayerId) {
+      throw new RoomRuleError('MATCH_NOT_STARTED', 'The Ludo match has no active player.');
+    }
     const events: LudoEvent[] = [];
 
     for (let attempt = 0; attempt < 8; attempt += 1) {

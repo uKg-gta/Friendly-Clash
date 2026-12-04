@@ -156,10 +156,4 @@ const styles = StyleSheet.create({
   },
   friends: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   avatars: { flexDirection: 'row', gap: 6 },
-  sheetCopy: {
-    color: colors.textMuted,
-    fontSize: typography.size.body,
-    lineHeight: 24,
-    fontFamily: 'Manrope_400Regular',
-  },
 });
