@@ -62,8 +62,14 @@ export default {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
         return json({ error: "A WebSocket upgrade is required." }, 426);
       }
+      const identity = await authenticateSupabaseToken(env, bearerToken(request));
+      if (!identity) {
+        return json({ error: "Sign in with a valid Friendly Clash account before joining a room." }, 401);
+      }
       const room = context.exports.LudoRoom.getByName(connectMatch[1]!);
-      return room.fetch(request);
+      const headers = new Headers(request.headers);
+      headers.set("X-FC-Identity", JSON.stringify(identity));
+      return room.fetch(new Request(request, { headers }));
     }
 
     return json({ error: "Not found." }, 404);
