@@ -89,13 +89,20 @@ export class CloudflareRoom {
 
       const endpoint = this.serverUrl.replace(/\/$/, "");
       const webSocketBase = endpoint.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
-      const socket = new WebSocket(`${webSocketBase}/api/rooms/${encodeURIComponent(this.roomId)}/connect`);
+      const WebSocketWithHeaders = WebSocket as unknown as new (
+        url: string,
+        protocols?: string | string[],
+        options?: { headers: Record<string, string> },
+      ) => WebSocket;
+      const socket = new WebSocketWithHeaders(
+        `${webSocketBase}/api/rooms/${encodeURIComponent(this.roomId)}/connect`,
+        [],
+        { headers: { Authorization: `Bearer ${this.accessToken()}` } },
+      );
       this.socket = socket;
       let settled = false;
 
-      socket.onopen = () => {
-        socket.send(JSON.stringify({ type: "authenticate", accessToken: this.accessToken() }));
-      };
+      socket.onopen = () => {};
 
       socket.onmessage = (event) => {
         let envelope: SocketEnvelope;
