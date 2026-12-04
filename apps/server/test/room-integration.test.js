@@ -111,4 +111,24 @@ test('two authenticated clients join a private room and only receive their own l
   const forgedTurnError = waitForMessage(roomB, 'room_error');
   roomB.send('game_action', { type: 'roll', playerId: 'user-a', diceValue: 6 });
   assert.equal((await forgedTurnError).code, 'NOT_YOUR_TURN');
+
+  // Exercise the same manual-rejoin flow used after an app process restart.
+  const oldReconnectionToken = roomB.reconnectionToken;
+  roomB.reconnection.enabled = false;
+  const droppedLobby = waitForMessage(roomA, 'lobby_state');
+  await roomB.leave(false);
+  const droppedSnapshot = await droppedLobby;
+  assert.equal(droppedSnapshot.players.find((player) => player.userId === 'user-b').connected, false);
+
+  const rejoinedRoom = await clientB.reconnect(oldReconnectionToken);
+  rooms.push(rejoinedRoom);
+  assert.equal(rejoinedRoom.roomId, roomA.roomId);
+  assert.notEqual(rejoinedRoom.reconnectionToken, oldReconnectionToken);
+
+  const restoredLobby = waitForMessage(rejoinedRoom, 'lobby_state');
+  rejoinedRoom.send('sync');
+  const restoredSnapshot = await restoredLobby;
+  const restoredPlayer = restoredSnapshot.players.find((player) => player.userId === 'user-b');
+  assert.equal(restoredPlayer.connected, true);
+  assert.equal(restoredPlayer.color, droppedSnapshot.players.find((player) => player.userId === 'user-b').color);
 });
