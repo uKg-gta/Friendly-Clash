@@ -52,16 +52,19 @@
 - The `phase-2-done` annotated tag is created by the closing Prototype checks workflow only after all checks pass on the final main push.
 - The complete repository suite was not run locally in this session; GitHub Actions is the full-suite verification.
 
-## Owner decisions required before Phase 3/4/6
+## Owner decision required before Phase 6
 
-1. **Colyseus hosting:** choose one of these low-cost starting options (prices are current published USD list prices; usage, tax and currency conversion can change the bill):
-   - **Railway Hobby:** $5/month minimum, including $5 of monthly resource usage; extra usage is billed above that credit. Good low-friction first deployment. Source: https://railway.com/pricing
-   - **Render Starter web service:** $7/month for 0.5 CPU / 512 MB RAM. More predictable baseline cost, but modest resources; free tier has limitations and is not recommended for a persistent production game server. Source: https://render.com/pricing
-   - My initial preference is Railway Hobby for early development, with a spending alert/usage cap discipline and a later load test before production commitment.
-2. **Sign-in:** confirm Google-only, or Google plus phone OTP. Phone OTP introduces SMS provider costs in India; the app should not add phone OTP unless explicitly approved. Google-only is my simpler default recommendation.
-3. **App display name:** confirm **Friendly Clash** as the final Play Store/app display name.
-4. **Android application ID/package ID:** confirm a reverse-DNS ID. Suggested: `com.umang.friendlyclash`; it is only a proposal and has not been configured or reserved.
+- The Colyseus server hosting provider is not selected or provisioned. Keep the first implementation within a zero-cost or owner-approved spending limit. Do not provision a paid server without explicit approval.
+- Google-only sign-in, Friendly Clash app display name and Android package ID `com.umang.friendlyclash` were confirmed during Phase 3/4.
+- Phase 5 uses Supabase Auth/Postgres for private friendships and Supabase Realtime Presence for friends-only online status. Presence channels are private and use topic-level RLS.
 
+## Phase 5 implementation decisions (2026-12-04)
+
+- Friend discovery is exact-match only by username or generated 16-character friend code. Friend codes are immutable after profile creation.
+- Friendship state is stored once per canonical user pair, with the requester stored separately; blocked relationships are stored directionally and suppress discovery in both directions.
+- Client writes to relationship tables are denied. All supported friend actions go through authenticated SECURITY INVOKER RPC wrappers, which call search/action helpers in the non-exposed `private` schema.
+- Current profile rows stay private. Friend search returns only the minimal display fields needed by the Friends screen.
+- Presence uses private `fc-presence:<user UUID>` channels. Users can publish only to their own topic; only the user and accepted friends can read it. Supabase Realtime's **Allow public access** setting must be disabled in the Dashboard for private-channel authorization to be enforced.
 
 ## Phase 1 close-out (2026-12-03)
 
