@@ -1,33 +1,36 @@
 # Friendly Clash game server
 
-The authoritative multiplayer service uses Node.js, TypeScript and Colyseus. The browser PWA remains a separate local-only prototype and is not used as the multiplayer server.
+The authoritative multiplayer service uses Node.js 22+, TypeScript and Colyseus 0.18. The browser PWA remains a separate local-only prototype and is not used as the multiplayer server.
 
 ## Local development
 
-Requirements: Node.js 22 and npm.
+Requirements: Node.js 22+ and npm. Set server-only values in the repository-root `.env`:
+
+```bash
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
+GAME_SERVER_PORT=2567
+GAME_SERVER_HOST=0.0.0.0
+```
+
+Then run:
 
 ```bash
 npm ci
 npm run dev --workspace @friendly-clash/server
 ```
 
-The server listens on port 2567 by default. `GET /health` returns a basic health status. Set the following server-only environment variables before starting it:
-
-- `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY`
-- `PORT` (optional; defaults to 2567)
-- `GAME_SERVER_HOST` (optional; defaults to 0.0.0.0)
-
-The server verifies room-join access tokens with Supabase Auth, then reads the caller's own profile using that caller's JWT and normal profile RLS. It does not use a service-role key.
+The server listens on port 2567 by default. `GET /health` returns a basic health status. No service-role credential is required.
 
 ## Rooms and game authority
 
-- A player creates a private `ludo` room; its eight-character room ID is the invite code. Friends join by ID.
+- A player creates a private `ludo` room; the unique Colyseus room ID is the invite code. Friends join by that ID.
 - Classic Ludo supports 2–4 seats. The host chooses the seat limit and turn timer (off, 30, 45, 60 or 90 seconds).
 - The host starts only after at least two connected players are ready.
 - The server owns the random source, dice rolls, Ludo state, legal-action validation and timeout autoplay. Clients send only `roll` or `move_token` intents; client-supplied player IDs and dice results are never trusted.
 - Every client receives its own `LudoPublicView`; legal token choices are included only for the active player.
-- Unexpected disconnects retain the seat for up to 120 seconds. A player who fails to reconnect remains in the game as disconnected, and timeout autoplay advances their turns.
+- Unexpected disconnects retain the seat for up to 120 seconds. The mobile app stores the opaque reconnection token in SecureStore and attempts to resume the room after an app restart.
+- Duplicate live sessions for the same account are rejected. Disconnected players can reclaim their original seat while the reconnection grace period is open.
 
 ## Messages
 
@@ -42,6 +45,6 @@ Server to client:
 
 The mobile development screen uses `EXPO_PUBLIC_GAME_SERVER_URL`. Use `http://10.0.2.2:2567` for the Android emulator, or your computer's LAN IP for a phone on the same Wi-Fi network.
 
-## Deployment
+## Deployment and scaling
 
-No hosting provider is configured or provisioned. Deploy only after the owner selects a provider that meets the zero-cost requirement or explicitly approves a price. The current server is a single-process implementation; horizontal scaling requires a shared Colyseus presence/driver configuration before using multiple instances.
+No hosting provider is configured or provisioned. Deploy only after selecting a verified no-cost option or receiving explicit owner approval for a price. This initial server is single-process; horizontal scaling requires shared Colyseus presence/driver configuration before using multiple instances.

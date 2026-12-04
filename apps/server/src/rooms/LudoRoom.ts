@@ -10,8 +10,6 @@ import {
   type PlayerIdentity,
 } from './match-controller.js';
 
-const ROOM_CODE_CHANNEL = '$friendly-clash:ludo-room-codes';
-const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const RECONNECT_GRACE_SECONDS = 120;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -24,14 +22,8 @@ function asIdentity(value: unknown): AuthenticatedPlayer | null {
     typeof value.userId !== 'string' ||
     typeof value.username !== 'string' ||
     typeof value.displayName !== 'string'
-  ) {
-    return null;
-  }
+  ) return null;
   return { userId: value.userId, username: value.username, displayName: value.displayName };
-}
-
-function makeRoomCode(): string {
-  return Array.from({ length: 8 }, () => ROOM_CODE_ALPHABET[Math.floor(secureRandom() * ROOM_CODE_ALPHABET.length)]).join('');
 }
 
 function parseAction(value: unknown): ClientLudoAction {
@@ -39,13 +31,8 @@ function parseAction(value: unknown): ClientLudoAction {
     throw new RoomRuleError('INVALID_ACTION', 'Send a supported Ludo action.');
   }
   if (value.type === 'roll') return { type: 'roll' };
-  if (
-    value.type === 'move_token' &&
-    typeof value.tokenIndex === 'number' &&
-    Number.isInteger(value.tokenIndex) &&
-    value.tokenIndex >= 0 &&
-    value.tokenIndex <= 3
-  ) {
+  if (value.type === 'move_token' && typeof value.tokenIndex === 'number' &&
+      Number.isInteger(value.tokenIndex) && value.tokenIndex >= 0 && value.tokenIndex <= 3) {
     return { type: 'move_token', tokenIndex: value.tokenIndex };
   }
   throw new RoomRuleError('INVALID_ACTION', 'Send a supported Ludo action.');
@@ -54,17 +41,15 @@ function parseAction(value: unknown): ClientLudoAction {
 export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
   return class LudoRoom extends Room {
     maxClients = 4;
+    maxMessagesPerSecond = 12;
     private readonly controller = new LudoMatchController(secureRandom);
     private readonly authBySession = new Map<string, AuthenticatedPlayer>();
     private roomCode = '';
     private turnTimer: NodeJS.Timeout | null = null;
-    private turnDeadline: number | null = null;
 
     async onCreate(): Promise<void> {
-      this.setPrivate();
-      this.maxClients = 4;
-      this.roomCode = await this.reserveRoomCode();
-      this.roomId = this.roomCode;
+      await this.setPrivate();
+      this.roomCode = this.roomId;
 
       this.onMessage('ready', (client, payload: unknown) => {
         this.runForClient(client, () => {
@@ -133,7 +118,7 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
         this.controller.setConnected(player.userId, false);
         this.publishLobby();
       }
-      void this.allowReconnection(client, RECONNECT_GRACE_SECONDS);
+      this.allowReconnection(client, RECONNECT_GRACE_SECONDS);
     }
 
     onReconnect(client: Client): void {
@@ -155,22 +140,7 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
       }
     }
 
-    async onDispose(): Promise<void> {
-      this.clearTurnTimer();
-      if (this.roomCode) await this.presence.srem(ROOM_CODE_CHANNEL, this.roomCode);
-    }
-
-    private async reserveRoomCode(): Promise<string> {
-      const reservedCodes = new Set(await this.presence.smembers(ROOM_CODE_CHANNEL));
-      for (let attempt = 0; attempt < 12; attempt += 1) {
-        const candidate = makeRoomCode();
-        if (!reservedCodes.has(candidate)) {
-          await this.presence.sadd(ROOM_CODE_CHANNEL, candidate);
-          return candidate;
-        }
-      }
-      throw new Error('Could not allocate a unique Ludo room code. Please retry.');
-    }
+    onDispose(): void { this.clearTurnTimer(); }
 
     private playerFor(client: Client): AuthenticatedPlayer {
       const player = this.authBySession.get(client.sessionId);
@@ -216,19 +186,15 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
       const previousPlayerId = this.controller.getCurrentPlayerId();
       const previousPhase = this.controller.getGamePhase();
       const events = this.controller.applyAction(player.userId, action);
-
       this.broadcast('game_events', { events });
       this.publishGameStates();
 
-      if (this.controller.isFinished()) {
-        this.clearTurnTimer();
-      } else if (
+      if (this.controller.isFinished()) this.clearTurnTimer();
+      else if (
         this.controller.getCurrentPlayerId() !== previousPlayerId ||
         previousPhase === 'awaiting_move' ||
         events.some((event: LudoEvent) => event.type === 'extra_turn')
-      ) {
-        this.startTurnTimer();
-      }
+      ) this.startTurnTimer();
     }
 
     private startTurnTimer(): void {
@@ -240,14 +206,12 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
         return;
       }
 
-      this.turnDeadline = Date.now() + seconds * 1000;
-      this.broadcast('turn_timer', { enabled: true, playerId, expiresAt: this.turnDeadline });
       this.turnTimer = setTimeout(() => this.expireTurn(playerId), seconds * 1000);
+      this.broadcast('turn_timer', { enabled: true, playerId, expiresAt: Date.now() + seconds * 1000 });
     }
 
     private expireTurn(expectedPlayerId: string): void {
       this.turnTimer = null;
-      this.turnDeadline = null;
       if (this.controller.getPhase() !== 'playing' || this.controller.getCurrentPlayerId() !== expectedPlayerId) return;
 
       try {
@@ -271,7 +235,6 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
     private clearTurnTimer(): void {
       if (this.turnTimer) clearTimeout(this.turnTimer);
       this.turnTimer = null;
-      this.turnDeadline = null;
     }
   };
 }

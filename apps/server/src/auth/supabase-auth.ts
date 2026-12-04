@@ -14,21 +14,17 @@ const authOptions = {
   detectSessionInUrl: false,
 };
 
-export function createSupabaseAuthenticator(
-  supabaseUrl: string,
-  publishableKey: string,
-): PlayerAuthenticator {
+export function createSupabaseAuthenticator(supabaseUrl: string, publishableKey: string): PlayerAuthenticator {
   const authClient = createClient(supabaseUrl, publishableKey, { auth: authOptions });
 
   return async (accessToken: string) => {
     if (!accessToken.trim()) return null;
 
-    // getUser() verifies the supplied access token with Supabase Auth.
+    // Ask Supabase Auth to verify the presented access token.
     const { data, error } = await authClient.auth.getUser(accessToken);
     if (error || !data.user) return null;
 
-    // Use the caller's own JWT so profile RLS remains in force. The server
-    // never needs a service-role key to identify a room participant.
+    // Read the caller's own profile with the caller's JWT so profile RLS remains in force.
     const userClient = createClient(supabaseUrl, publishableKey, {
       auth: authOptions,
       global: { headers: { Authorization: `Bearer ${accessToken}` } },

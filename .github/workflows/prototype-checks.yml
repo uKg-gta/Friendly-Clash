@@ -2,7 +2,7 @@ name: Prototype checks
 
 on:
   push:
-    branches: [main, 'phase-1/**', 'phase-2/**', 'phase-3/**', 'phase-4/**', 'phase-5/**']
+    branches: [main, 'phase-1/**', 'phase-2/**', 'phase-3/**', 'phase-4/**', 'phase-5/**', 'phase-6/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -34,15 +34,15 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run Chromium end-to-end tests
         run: npx playwright test
-      - name: Commit formatted mobile sources and lockfile
+      - name: Commit formatted workspace sources and lockfile
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
-          git add -A apps/mobile package-lock.json
+          git add -A apps/mobile apps/server package-lock.json
           if ! git diff --cached --quiet; then
             git config user.name "Friendly Clash Release Bot"
             git config user.email "friendly-clash-release-bot@users.noreply.github.com"
-            git commit -m "chore: format mobile shell and sync workspace lockfile"
+            git commit -m "chore: format workspace sources and sync lockfile"
             git push origin HEAD:main
           fi
       - name: Create Phase 4 completion tag
@@ -70,6 +70,19 @@ jobs:
           git config user.name "Friendly Clash Release Bot"
           git config user.email "friendly-clash-release-bot@users.noreply.github.com"
           git tag -a "$tag" HEAD -m "Friendly Clash Phase 5 complete"
+          git push origin "refs/tags/$tag"
+      - name: Create Phase 6 completion tag
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[phase-6-finalize]')
+        run: |
+          set -euo pipefail
+          tag="phase-6-done"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists; refusing to move it."
+            exit 1
+          fi
+          git config user.name "Friendly Clash Release Bot"
+          git config user.email "friendly-clash-release-bot@users.noreply.github.com"
+          git tag -a "$tag" HEAD -m "Friendly Clash Phase 6 complete"
           git push origin "refs/tags/$tag"
       - name: Upload Playwright traces on failure
         if: failure()

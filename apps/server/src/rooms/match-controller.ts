@@ -1,5 +1,6 @@
 import {
   LUDO_PLAYER_COLORS,
+  LudoRuleError,
   ludoGame,
   type LudoAction,
   type LudoEvent,
@@ -40,10 +41,7 @@ export type ClientLudoAction =
   | { readonly type: 'move_token'; readonly tokenIndex: number };
 
 export class RoomRuleError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
+  constructor(readonly code: string, message: string) {
     super(message);
     this.name = 'RoomRuleError';
   }
@@ -65,6 +63,9 @@ export class LudoMatchController {
   addPlayer(identity: PlayerIdentity): LobbyPlayer {
     const existing = this.players.find((player) => player.userId === identity.userId);
     if (existing) {
+      if (existing.connected) {
+        throw new RoomRuleError('PLAYER_ALREADY_CONNECTED', 'This account is already connected to the room.');
+      }
       const reconnected = { ...existing, connected: true };
       this.players = this.players.map((player) => (player.userId === identity.userId ? reconnected : player));
       return reconnected;
@@ -77,17 +78,10 @@ export class LudoMatchController {
       throw new RoomRuleError('ROOM_FULL', 'This room has no free seats.');
     }
 
-    const color = LUDO_PLAYER_COLORS[this.players.length];
-    if (!color) {
-      throw new RoomRuleError('ROOM_FULL', 'This Ludo room has no free seats.');
-    }
+    const color = LUDO_PLAYER_COLORS.find((candidate) => !this.players.some((player) => player.color === candidate));
+    if (!color) throw new RoomRuleError('ROOM_FULL', 'This Ludo room has no free seats.');
 
-    const player: LobbyPlayer = {
-      ...identity,
-      color,
-      ready: false,
-      connected: true,
-    };
+    const player: LobbyPlayer = { ...identity, color, ready: false, connected: true };
     this.players = [...this.players, player];
     if (this.hostUserId === null) this.hostUserId = identity.userId;
     return player;
@@ -100,7 +94,6 @@ export class LudoMatchController {
 
   removePlayer(userId: string): void {
     if (!this.players.some((player) => player.userId === userId)) return;
-
     if (this.phase === 'lobby') {
       this.players = this.players.filter((player) => player.userId !== userId);
       if (this.hostUserId === userId) this.hostUserId = this.players[0]?.userId ?? null;
@@ -112,9 +105,7 @@ export class LudoMatchController {
   setReady(userId: string, ready: boolean): void {
     this.requireLobby();
     this.requirePlayer(userId);
-    if (typeof ready !== 'boolean') {
-      throw new RoomRuleError('INVALID_READY_STATE', 'Ready state must be true or false.');
-    }
+    if (typeof ready !== 'boolean') throw new RoomRuleError('INVALID_READY_STATE', 'Ready state must be true or false.');
     this.players = this.players.map((player) => (player.userId === userId ? { ...player, ready } : player));
   }
 
@@ -130,10 +121,7 @@ export class LudoMatchController {
     ) {
       throw new RoomRuleError('INVALID_PLAYER_LIMIT', 'Choose a room size from 2–4 that fits current players.');
     }
-    if (
-      typeof options.turnTimerSeconds !== 'number' ||
-      !TURN_TIMER_OPTIONS.has(options.turnTimerSeconds)
-    ) {
+    if (typeof options.turnTimerSeconds !== 'number' || !TURN_TIMER_OPTIONS.has(options.turnTimerSeconds)) {
       throw new RoomRuleError('INVALID_TURN_TIMER', 'Choose a turn timer of 0, 30, 45, 60 or 90 seconds.');
     }
 
@@ -160,26 +148,28 @@ export class LudoMatchController {
   applyAction(userId: string, action: ClientLudoAction): readonly LudoEvent[] {
     this.requirePlaying();
     this.requirePlayer(userId);
-
     const authoritativeAction: LudoAction =
       action.type === 'roll'
         ? { type: 'roll', playerId: userId }
         : { type: 'move_token', playerId: userId, tokenIndex: action.tokenIndex };
 
-    const transition = ludoGame.applyAction(this.gameState!, authoritativeAction, this.rng);
-    this.gameState = transition.state;
-    if (ludoGame.isFinished(this.gameState)) this.phase = 'finished';
-    return transition.events;
+    try {
+      const transition = ludoGame.applyAction(this.gameState!, authoritativeAction, this.rng);
+      this.gameState = transition.state;
+      if (ludoGame.isFinished(this.gameState)) this.phase = 'finished';
+      return transition.events;
+    } catch (error) {
+      if (error instanceof LudoRuleError) throw new RoomRuleError(error.code, error.message);
+      throw error;
+    }
   }
 
-  /** Resolves a missed turn entirely on the server, using the injected RNG. */
+  /** Resolves a missed turn on the server using the injected RNG. */
   autoPlayCurrentTurn(): readonly LudoEvent[] {
     this.requirePlaying();
     const initialPlayerId = this.getCurrentPlayerId();
     const events: LudoEvent[] = [];
 
-    // A six may grant another roll. Three consecutive sixes ends the turn,
-    // so this loop is deliberately bounded as a defensive invariant.
     for (let attempt = 0; attempt < 8; attempt += 1) {
       if (this.phase !== 'playing' || this.getCurrentPlayerId() !== initialPlayerId) break;
       const legalActions = ludoGame.getLegalActions(this.gameState!, initialPlayerId);
@@ -198,7 +188,6 @@ export class LudoMatchController {
         break;
       }
     }
-
     return events;
   }
 
@@ -219,26 +208,14 @@ export class LudoMatchController {
     return ludoGame.getPublicView(this.gameState, userId);
   }
 
-  getPhase(): RoomPhase {
-    return this.phase;
-  }
-
-  getGamePhase(): LudoPhase | null {
-    return this.gameState?.phase ?? null;
-  }
-
+  getPhase(): RoomPhase { return this.phase; }
+  getGamePhase(): LudoPhase | null { return this.gameState?.phase ?? null; }
   getCurrentPlayerId(): string | null {
     if (!this.gameState) return null;
     return this.gameState.players[this.gameState.currentPlayerIndex]?.id ?? null;
   }
-
-  getTurnTimerSeconds(): TurnTimerSeconds {
-    return this.turnTimerSeconds;
-  }
-
-  isFinished(): boolean {
-    return this.phase === 'finished';
-  }
+  getTurnTimerSeconds(): TurnTimerSeconds { return this.turnTimerSeconds; }
+  isFinished(): boolean { return this.phase === 'finished'; }
 
   private requirePlayer(userId: string): LobbyPlayer {
     const player = this.players.find((item) => item.userId === userId);
@@ -248,9 +225,7 @@ export class LudoMatchController {
 
   private requireHost(userId: string): void {
     this.requirePlayer(userId);
-    if (this.hostUserId !== userId) {
-      throw new RoomRuleError('HOST_ONLY', 'Only the room host can change room options or start the match.');
-    }
+    if (this.hostUserId !== userId) throw new RoomRuleError('HOST_ONLY', 'Only the room host can change room options or start the match.');
   }
 
   private requireLobby(): void {
@@ -258,8 +233,6 @@ export class LudoMatchController {
   }
 
   private requirePlaying(): void {
-    if (this.phase !== 'playing' || !this.gameState) {
-      throw new RoomRuleError('MATCH_NOT_STARTED', 'The Ludo match has not started.');
-    }
+    if (this.phase !== 'playing' || !this.gameState) throw new RoomRuleError('MATCH_NOT_STARTED', 'The Ludo match has not been started.');
   }
 }
