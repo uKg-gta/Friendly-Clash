@@ -51,6 +51,7 @@ Acceptance criteria:
 - Phase 2 implementation is complete: npm workspaces, a strict TypeScript game-core package, the shared game interface, Classic Ludo rules for 2–4 players, unit/property-style tests, reproducible lockfile installs, ESLint purity restrictions and non-mutating Prettier verification are in place.
 - Phase 3 is complete: Expo SDK 56 Android shell, package ID `com.umang.friendlyclash`, Manrope, Midnight & Gold, reusable components, four tabs, haptics, reduced motion, CI checks and the preview APK are delivered. Physical-device installation remains unverified.
 - Phase 4 is complete (owner-confirmed Android verification, 2026-12-04): Supabase profiles/RLS migration and authenticated account-deletion Edge Function are deployed; the two-user RLS assertions passed in a rollback-only transaction. Native Google sign-in, secure session persistence, onboarding, profile editing/avatar upload, sign-out and account deletion passed the owner's device checks. Repository CI and the Android preview build passed.
+- Phase 5 is in implementation: Supabase friend/share-code schema and private Realtime authorization are deployed; the Friends tab is being upgraded with lookup, requests, blocking, invites and presence. Database authorization tests and physical two-account Realtime verification are tracked before closure.
 - Existing GitHub Pages deployment remains unchanged.
 
 ## Phase 2 — Monorepo and shared game core
@@ -87,6 +88,8 @@ Acceptance criteria:
 - Keep secrets out of Git; provide `.env.example` and setup instructions.
 
 ## Phase 5 — Friends and presence
+
+**Status (2026-12-04):** Database implementation is deployed to the Friendly Clash Supabase project and authorization tests are passing. Mobile integration and CI are in progress. Completion additionally requires private-channel mode to be enforced in Supabase Realtime settings and an owner-run two-account device test of online/offline presence and friend request flows.
 
 Acceptance criteria:
 - Add friendships for pending requests, accepted relationships and blocks.
