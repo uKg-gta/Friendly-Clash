@@ -1,5 +1,5 @@
 import { createServer as createHttpServer } from 'node:http';
-import { Server } from '@colyseus/core';
+import { createEndpoint, createRouter, Server } from '@colyseus/core';
 import type { RandomSource } from '@friendly-clash/game-core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import type { PlayerAuthenticator } from './auth/supabase-auth.js';
@@ -14,11 +14,12 @@ export function createGameServer(authenticate: PlayerAuthenticator, rng: RandomS
       pingInterval: 10_000,
       pingMaxRetries: 3,
     }),
-    express: (app) => {
-      app.get('/health', (_request, response) => {
-        response.status(200).json({ status: 'ok', service: 'friendly-clash-game-server' });
-      });
-    },
+  });
+  server.router = createRouter({
+    health: createEndpoint('/health', { method: 'GET' }, async () => ({
+      status: 'ok',
+      service: 'friendly-clash-game-server',
+    })),
   });
   server.define('ludo', createLudoRoomClass(authenticate, rng));
   return server;
