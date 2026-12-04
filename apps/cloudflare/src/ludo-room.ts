@@ -283,6 +283,7 @@ export class LudoRoom extends DurableObject<Env> {
       this.publishLobby();
       this.publishGameStates();
       if (next.phase === "finished") this.broadcastTurnTimerDisabled();
+      else this.publishTurnTimer(next);
     }
     await this.scheduleNextAlarm();
   }
