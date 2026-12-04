@@ -18,11 +18,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function asIdentity(value: unknown): AuthenticatedPlayer | null {
   if (!isRecord(value)) return null;
-  if (
-    typeof value.userId !== 'string' ||
-    typeof value.username !== 'string' ||
-    typeof value.displayName !== 'string'
-  ) return null;
+  if (typeof value.userId !== 'string' || typeof value.username !== 'string' || typeof value.displayName !== 'string')
+    return null;
   return { userId: value.userId, username: value.username, displayName: value.displayName };
 }
 
@@ -31,8 +28,13 @@ function parseAction(value: unknown): ClientLudoAction {
     throw new RoomRuleError('INVALID_ACTION', 'Send a supported Ludo action.');
   }
   if (value.type === 'roll') return { type: 'roll' };
-  if (value.type === 'move_token' && typeof value.tokenIndex === 'number' &&
-      Number.isInteger(value.tokenIndex) && value.tokenIndex >= 0 && value.tokenIndex <= 3) {
+  if (
+    value.type === 'move_token' &&
+    typeof value.tokenIndex === 'number' &&
+    Number.isInteger(value.tokenIndex) &&
+    value.tokenIndex >= 0 &&
+    value.tokenIndex <= 3
+  ) {
     return { type: 'move_token', tokenIndex: value.tokenIndex };
   }
   throw new RoomRuleError('INVALID_ACTION', 'Send a supported Ludo action.');
@@ -149,7 +151,9 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: Rand
       }
     }
 
-    override onDispose(): void { this.clearTurnTimer(); }
+    override onDispose(): void {
+      this.clearTurnTimer();
+    }
 
     private playerFor(client: Client): AuthenticatedPlayer {
       const player = this.authBySession.get(client.sessionId);
@@ -203,7 +207,8 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: Rand
         this.controller.getCurrentPlayerId() !== previousPlayerId ||
         previousPhase === 'awaiting_move' ||
         events.some((event: LudoEvent) => event.type === 'extra_turn')
-      ) this.startTurnTimer();
+      )
+        this.startTurnTimer();
     }
 
     private startTurnTimer(): void {

@@ -21,7 +21,7 @@ async function getFreePort() {
         return;
       }
       const { port } = address;
-      probe.close((error) => error ? reject(error) : resolve(port));
+      probe.close((error) => (error ? reject(error) : resolve(port)));
     });
   });
 }
@@ -38,7 +38,10 @@ function waitForMessage(room, type, timeoutMs = 5_000) {
 
 test('two authenticated clients join a private room and only receive their own legal actions', async (t) => {
   const port = await getFreePort();
-  const server = createGameServer(async (token) => identities.get(token) ?? null, () => 0.999999);
+  const server = createGameServer(
+    async (token) => identities.get(token) ?? null,
+    () => 0.999999,
+  );
   const rooms = [];
   await server.listen(port, '127.0.0.1');
 

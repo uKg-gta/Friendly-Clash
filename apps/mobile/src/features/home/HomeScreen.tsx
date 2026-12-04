@@ -30,7 +30,7 @@ export default function HomeScreen() {
           </View>
           <Text style={styles.heroTitle}>Game night{'\n'}starts here.</Text>
           <Text style={styles.heroBody}>Bring your friends together for a quick clash.</Text>
-          <Button onPress={() => router.push("/(tabs)/games")}>Create a room</Button>
+          <Button onPress={() => router.push('/(tabs)/games')}>Create a room</Button>
           <View style={styles.orbit} />
         </Card>
       </Animated.View>
@@ -65,7 +65,6 @@ export default function HomeScreen() {
           <Avatar initials="S" size={36} />
         </View>
       </Card>
-
     </Screen>
   );
 }
