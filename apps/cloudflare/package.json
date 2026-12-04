@@ -15,12 +15,12 @@
     "@friendly-clash/game-core": "0.1.0"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.0.0",
+    "@cloudflare/vitest-plugin": "1.10.2",
     "cf": "1.0.0-rc.4",
     "typescript": "~5.9.3",
-    "vitest": "4.1.0",
+    "vitest": "5.1.0",
     "@cloudflare/vite-plugin": "2.0.0-rc.5",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.6.0",
-    "vite-plus": "1.6.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vite-plus": "1.8.0"
   }
 }
