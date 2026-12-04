@@ -6,12 +6,13 @@ This roadmap follows the approved Android-first product mission. Work proceeds o
 
 A private social gaming app for invited friends. Players sign in, create profiles, add friends, create private game rooms and play small multiplayer games. Ludo is first; UNO, Carrom and Hide & Seek follow. The platform supports games with per-game limits within an overall 2–10 player range. Match results are saved over time. The experience should feel personal through chat, voice, reactions and small interactions. Android is the primary client.
 
-## Target architecture (owner-approved)
+## Target architecture (owner-approved, with Phase 6 Cloudflare migration underway)
 
 - npm workspaces monorepo.
 - `apps/mobile`: Expo + React Native + TypeScript; Android first; Skia, Reanimated, Gesture Handler, Expo Haptics, Fonts and Notifications.
-- `apps/server`: Node + TypeScript + Colyseus authoritative rooms.
-- `packages/game-core`: pure TypeScript game modules, shared by mobile and server; injected RNG; no DOM, timers or ambient randomness in rules.
+- `apps/cloudflare`: Cloudflare Worker + SQLite-backed Durable Objects for private authoritative multiplayer rooms.
+- `apps/server`: original Colyseus implementation retained unchanged as Phase 6 rollback/reference until Cloudflare verification is complete.
+- `packages/game-core`: pure TypeScript game modules, shared by mobile and authoritative server; injected RNG; no DOM, timers or ambient randomness in rules.
 - `apps/web`: existing PWA/Ludo prototype retained as a working reference; do not extend it.
 - Supabase: Auth, Postgres, RLS, profiles, friendships and match history.
 - LiveKit: hosted WebRTC voice, introduced late.
@@ -20,31 +21,6 @@ A private social gaming app for invited friends. Players sign in, create profile
 Every game module implements:
 `id, minPlayers, maxPlayers, createInitialState(options), getLegalActions(state, playerId), applyAction(state, action, rng) -> { state, events }, getPublicView(state, playerId), isFinished(state), getResult(state)`.
 
-## Phase 0 — Audit and plan
-
-**Scope:** repository inspection and documentation only; no application-code changes.
-
-Acceptance criteria:
-- Inspect source, tests, CI, deployment workflow and existing docs.
-- Record test status and clearly distinguish local test execution from GitHub Actions results.
-- Audit the requested Ludo stabilization checklist: pure rules/no DOM, animation-independent logical state, injected dice RNG, stale-callback protection after reset, isolated showcase starts, controller formatting, and a real non-six exact-home-arrival test.
-- Document current architecture, gaps, risks and decisions.
-- Add this roadmap and update `docs/decisions.md`.
-- Ask the owner to decide server hosting, sign-in methods, final app display name and Android package ID.
-
-## Phase 1 — Finish existing Ludo stabilization
-
-**Scope:** behaviour-preserving fixes only; no new gameplay features.
-
-Acceptance criteria:
-- Complete every unfinished stabilization item recorded in Phase 0.
-- Keep logical game state independent from visual animation completion; animation may interpolate presentation only.
-- Keep dice RNG injectable and stale callbacks harmless after reset.
-- Make each showcase begin from a known, isolated state and clean up its timers/effects.
-- Format `game-controller.js` consistently.
-- Add focused regression tests, including exact non-six home arrival and showcase isolation.
-- Existing PWA and all current tests remain green.
-
 ## Current implementation status (2026-12-04)
 
 - Phase 1 stabilization is complete: token positions, captures and turn outcomes are committed before visual completion; showcase runs reset to an isolated baseline and clear pending demo work/effects; regression tests cover immediate state updates, exact non-six home arrival, showcase isolation and timer cleanup.
@@ -52,7 +28,7 @@ Acceptance criteria:
 - Phase 3 is complete: Expo SDK 56 Android shell, package ID `com.umang.friendlyclash`, Manrope, Midnight & Gold, reusable components, four tabs, haptics, reduced motion, CI checks and the preview APK are delivered. Physical-device installation remains unverified.
 - Phase 4 is complete (owner-confirmed Android verification, 2026-12-04): Supabase profiles/RLS migration and authenticated account-deletion Edge Function are deployed; the two-user RLS assertions passed in a rollback-only transaction. Native Google sign-in, secure session persistence, onboarding, profile editing/avatar upload, sign-out and account deletion passed the owner's device checks. Repository CI and the Android preview build passed.
 - Phase 5 implementation is complete: exact username/friend-code lookup, requests, blocks, invites and private Realtime presence are integrated; the 23-assertion database authorization suite passed and the owner confirmed public Realtime access is disabled. Under the approved no-routine-APK workflow, two-account native presence verification is deferred to final Android QA and is not claimed as passed.
-- Phase 6 is in implementation: the Colyseus room server and mobile Games screen are connected in the `phase-6/rooms-authoritative-ludo` branch; CI and live integration tests are in progress. Database authorization tests and physical two-account Realtime verification are tracked before closure.
+- Phase 6 Colyseus implementation remains intact in `apps/server`. A replacement Cloudflare Durable Objects server is being developed additively in `apps/cloudflare`; the mobile Games screen is being switched through a transport adapter. Deployment, complete automated verification, and live two-account Android testing remain open. No Cloudflare Worker has been deployed and no paid service has been provisioned.
 - Existing GitHub Pages deployment remains unchanged.
 
 ## Phase 2 — Monorepo and shared game core
@@ -101,15 +77,17 @@ Acceptance criteria:
 
 ## Phase 6 — Rooms and authoritative Ludo server
 
-**Status (2026-12-04):** Implementation is present on `phase-6/rooms-authoritative-ludo`: Supabase-token verification, private Colyseus room creation/join, lobby rules, host-only options, ready state, authoritative game actions, per-player public game views, turn timers, 120-second reconnect grace, client state resync and mobile Games-tab room flow. Automated SDK integration and deterministic bot-soak tests are included. Final closure still requires CI verification, an owner-selected host, deployment, and live Android connectivity validation. No hosting service has been selected or provisioned.
+**Status (2026-12-04):** Original Colyseus implementation is preserved in `apps/server`. The additive Cloudflare migration is underway on `phase-6/cloudflare-durable-objects`. The new Worker uses one SQLite-backed Durable Object per invite room, Supabase JWT/profile verification, hibernatable WebSockets, server-owned Ludo state, timers and reconnection. The mobile room screen uses a transport adapter to the new backend. Automated Worker/DO checks, the full repository checks, deployment and live Android validation remain to be completed. No paid service has been provisioned.
 
 Acceptance criteria:
-- Create `apps/server` using Colyseus and TypeScript.
+- Preserve the original Colyseus Phase 6 implementation unchanged until the replacement is verified.
+- Use a Cloudflare Worker and one SQLite-backed Durable Object per private invite room.
+- Verify Supabase identity and read the player's profile under the player's own JWT; do not use the service-role key.
 - Support room creation/join by code, lobby seats, ready states, host-only options, player limits, start, reconnect, turn timers and rejoin.
 - Run Ludo through `packages/game-core`; server generates dice and owns all match state.
 - Clients send intents only; validate every action server-side.
-- Add tests for turn/rule enforcement, reconnects, hidden/private data boundaries and simulated-bot load/soak behaviour.
-- Deploy only to a verified zero-cost host or after the owner explicitly approves a price; connect via the mobile development screen first. Do not provision paid services without approval.
+- Add tests for turn/rule enforcement, reconnects, hidden/private data boundaries, Durable Object storage and WebSocket hibernation.
+- Deploy only after the Worker passes CI and the user has a live Android build for verification; do not provision paid services or exceed the Cloudflare free allowance.
 
 ## Phase 7 — Ludo on mobile
 
@@ -205,5 +183,5 @@ Acceptance criteria:
 - Do not modify application code during Phase 0.
 - Preserve the existing GitHub Pages deployment of `apps/web` until the owner explicitly approves otherwise.
 - Never force-push, rewrite history or delete branches/tags.
-- Never commit secrets or claim tests/device checks that were not actually run.
+- Never commit secrets or claim tests/device checks that were not run.
 - Record out-of-scope ideas in `docs/backlog.md` rather than implementing them.

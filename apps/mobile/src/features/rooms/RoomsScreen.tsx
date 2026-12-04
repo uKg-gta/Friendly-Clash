@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Client, type Room } from '@colyseus/sdk';
+import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
 import { Button, Card, Chip, Screen } from '@/components';
@@ -28,9 +28,9 @@ const RECONNECTION_KEY = 'friendlyclash.room.reconnection-token';
 
 export function RoomsScreen() {
   const { session, profile } = useAuth();
-  const client = useMemo(() => (runtimeConfig.gameServerUrl ? new Client(runtimeConfig.gameServerUrl) : null), []);
-  const roomRef = useRef<Room | null>(null);
-  const [room, setRoom] = useState<Room | null>(null);
+  const client = useMemo(() => (runtimeConfig.gameServerUrl ? new CloudflareClient(runtimeConfig.gameServerUrl) : null), []);
+  const roomRef = useRef<CloudflareRoom | null>(null);
+  const [room, setRoom] = useState<CloudflareRoom | null>(null);
   const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
   const [game, setGame] = useState<LudoPublicView | null>(null);
   const [code, setCode] = useState('');
@@ -38,7 +38,7 @@ export function RoomsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const attach = useCallback((joined: Room) => {
+  const attach = useCallback((joined: CloudflareRoom) => {
     roomRef.current = joined;
     setRoom(joined);
     setLobby(null);
@@ -173,8 +173,7 @@ export function RoomsScreen() {
         <Card>
           <Text style={styles.heading}>Server address needed</Text>
           <Text style={styles.muted}>
-            Set EXPO_PUBLIC_GAME_SERVER_URL. Use http://10.0.2.2:2567 for an Android emulator, or your computer's LAN IP
-            for a phone on the same Wi-Fi network.
+            Set EXPO_PUBLIC_GAME_SERVER_URL to the deployed Friendly Clash Cloudflare Worker URL (https://your-worker.workers.dev).
           </Text>
         </Card>
       ) : null}

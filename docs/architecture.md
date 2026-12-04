@@ -7,7 +7,8 @@ The repository uses npm workspaces (`apps/*` and `packages/*`):
 - `apps/mobile` is the Android-first Expo/React Native client. It uses Expo SDK 56, React Native 0.85, Expo Router, TypeScript and the Midnight & Gold design system.
 - `apps/web` is the existing browser PWA/Ludo prototype. It remains a reference and keeps its independent static deployment through GitHub Pages. Do not extend it.
 - `packages/game-core` contains platform-independent TypeScript game contracts and rules.
-- `apps/server` is the Node.js 22+ TypeScript/Colyseus 0.18 authoritative room server (Phase 6 implementation; hosted deployment pending).
+- `apps/cloudflare` is the new Cloudflare Worker and SQLite-backed Durable Object room service for private authoritative multiplayer.
+- `apps/server` is the original Node.js 22+ TypeScript/Colyseus 0.18 server from Phase 6. It is retained unchanged as a rollback/reference implementation until Cloudflare passes integrated verification.
 
 ## Mobile shell and Phase 4 accounts
 
@@ -45,21 +46,19 @@ Presence uses private Realtime topics named `fc-presence:<user UUID>`. A signed-
 
 ## Authoritative rooms and Ludo server (Phase 6)
 
-The initial server workspace is `apps/server`, using Node.js 22+, TypeScript, Colyseus 0.18 and its WebSocket transport. The `ludo` room type is private and uses the unique Colyseus room ID as its invite code.
+The original Phase 6 implementation remains in `apps/server`, using Node.js, TypeScript and Colyseus. That server is intentionally preserved during the Cloudflare migration so it remains a source reference and rollback path.
 
-Room authentication verifies the supplied Supabase access token with Auth `getUser(token)`, then reads only the caller's own username and display name through a Supabase client carrying that caller's JWT. The game server does not use a Supabase service-role key. Invalid tokens, missing profiles and duplicate live sessions fail closed.
+The replacement implementation is in `apps/cloudflare`. The Worker exposes room creation and WebSocket connection endpoints. It authenticates the Supabase access token with Auth, then reads the caller's own profile through the Data API using the same JWT; no service-role key or Supabase schema change is required.
 
-`LudoMatchController` owns lobby rules and calls the shared `ludoGame` module. The first player is host; players receive distinct board colors; the host alone changes the 2–4 seat limit and timer. Two or more connected, ready players are required to start. Client messages contain intents only (`roll`, `move_token`); the server supplies the authenticated player ID and a Node crypto-backed random source. Every player receives a separate public view, and legal token choices are omitted for non-active players.
+Each invite code deterministically identifies one SQLite-backed Durable Object. The object persists the lobby snapshot, players/seats, options, authoritative Ludo state, turn deadline and reconnection deadlines in its own SQL storage. Hibernatable WebSockets keep connections open while the object is idle; socket attachment metadata is restored after hibernation. The object uses storage alarms for turn timeouts and the 120-second lobby/disconnect grace window.
 
-Unexpected disconnects retain a seat for 120 seconds through Colyseus reconnection. The mobile client stores the opaque reconnection token in SecureStore and attempts to resume a previous room. A server timer can advance a missed turn without accepting client-generated dice or state. The mobile client registers message handlers before requesting a `sync` snapshot, so it cannot miss the initial `onJoin` lobby broadcast. It repeats the request after reconnection. The current mobile screen exposes room/lobby/game-action controls; the interactive board is Phase 7.
-
-The first server is single-process and local-development/CI oriented. Multi-instance deployment would require shared Colyseus presence/driver configuration. No hosting provider is selected or provisioned; any paid deployment remains blocked on owner approval.
+The Cloudflare room server reuses `packages/game-core` and preserves the Phase 6 protocol semantics: private invite-code rooms, 2–4 players, host-only options, ready/start, server-generated dice, validated actions, per-player public views, hidden legal moves for non-active players, and reconnect/sync. The mobile Rooms screen uses a small Cloudflare WebSocket adapter instead of the Colyseus SDK. The `apps/server` Colyseus package remains in the repository and is not removed.
 
 ## Shared game contract
 
 `packages/game-core/src/types.ts` defines `GameModule` with player limits, initial state creation, legal-action lookup, injected randomness, player-scoped public views, terminal-state detection and results.
 
-Rules consume intents and return state/events without side effects. The core does not establish network trust or persistence; the future authoritative server must own state and validate every intent.
+Rules consume intents and return state/events without side effects. The core does not establish network trust or persistence; the authoritative room server owns state and validates every intent.
 
 ## Classic Ludo core
 
@@ -67,8 +66,4 @@ Rules consume intents and return state/events without side effects. The core doe
 
 ## Purity, checks and tests
 
-Strict TypeScript and ESLint enforce game-core purity. The server test suite includes a two-client Colyseus integration test using test identities and a deterministic four-bot simulation soak. These validate room protocol, host/turn authority and player-scoped legal moves without needing production Supabase user tokens. A live two-account Supabase/Android test remains separate. The repository check runs formatting verification, lint, typecheck, tests and Android Metro export. GitHub Actions also runs Chromium end-to-end tests. Phase 4 adds mobile profile-validation tests and a pgTAP RLS suite with two independent authenticated identities. The RLS assertions were executed against the connected Friendly Clash project inside a rollback-only SQL transaction.
-
-## Authority and future integration
-
-The server supplies the authoritative RNG, owns match state and validates every submitted player intent. Clients must not generate authoritative dice results or write match results. Social features after Phase 4 must extend profile access deliberately; current profile rows remain owner-only.
+Strict TypeScript and ESLint enforce game-core purity. The Colyseus server test suite remains available for the original Phase 6 implementation. The new Cloudflare package uses Cloudflare's Vitest integration to test Worker routes and Durable Object behavior. Existing Phase 1–5, PWA, mobile and game-core tests remain part of the repository check. A live two-account Supabase/Android and Cloudflare deployment test remains separate from CI.

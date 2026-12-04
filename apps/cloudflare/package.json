@@ -1,0 +1,23 @@
+{
+  "name": "@friendly-clash/cloudflare",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "types": "cf types",
+    "typecheck": "cf types && tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
+    "test": "vitest run",
+    "deploy": "cf deploy --secrets-file .dev.vars"
+  },
+  "dependencies": {
+    "@friendly-clash/game-core": "0.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.0.0",
+    "cf": "1.0.0-rc.4",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.0"
+  }
+}

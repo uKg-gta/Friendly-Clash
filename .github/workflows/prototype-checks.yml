@@ -38,7 +38,7 @@ jobs:
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
-          git add -A apps/mobile apps/server package-lock.json
+          git add -A apps/mobile apps/server apps/cloudflare package-lock.json
           if ! git diff --cached --quiet; then
             git config user.name "Friendly Clash Release Bot"
             git config user.email "friendly-clash-release-bot@users.noreply.github.com"
