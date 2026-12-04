@@ -53,6 +53,7 @@ export class DurableRoomConnection {
   private resumeToken: string;
   private intentional = false;
   private reconnecting = false;
+  private hasConnected = false;
   private reconnectDeadline = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly messageHandlers = new Map<string, Set<MessageHandler>>();
@@ -187,6 +188,7 @@ export class DurableRoomConnection {
           this.resumeToken = message.payload.reconnectionToken;
           if (!sessionReceived) {
             sessionReceived = true;
+            this.hasConnected = true;
             if (!settled) {
               settled = true;
               clearTimeout(timeout);
@@ -238,6 +240,7 @@ export class DurableRoomConnection {
       this.notifyLeave();
       return;
     }
+    if (!this.hasConnected) return;
     if (code === 1000 || code === 1001) {
       this.notifyLeave();
       return;

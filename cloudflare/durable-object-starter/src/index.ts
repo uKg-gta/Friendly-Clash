@@ -286,6 +286,7 @@ export class LudoRoom extends DurableObject<Env> {
         activeConnectionId: null,
       };
       state.players.push(player);
+      if (state.hostUserId === null) state.hostUserId = identity.userId;
     }
 
     const connectionId = crypto.randomUUID();
@@ -356,6 +357,11 @@ export class LudoRoom extends DurableObject<Env> {
         code: "RATE_LIMITED",
         message: "Please slow down and try again.",
       });
+      return;
+    }
+
+    if (typeof message === "string" && message.length > 8_192) {
+      this.send(ws, "room_error", { code: "MESSAGE_TOO_LARGE", message: "Room messages must be under 8 KB." });
       return;
     }
 
@@ -771,7 +777,18 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
-    if (request.method === "OPTIONS") return jsonResponse(request, {}, 204);
+    if (request.method === "OPTIONS") {
+      const origin = request.headers.get("Origin") ?? "*";
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": origin,
+          "access-control-allow-methods": "GET, POST, OPTIONS",
+          "access-control-allow-headers": "Authorization, Content-Type",
+          "vary": "Origin",
+        },
+      });
+    }
 
     if (url.pathname === "/health" && request.method === "GET") {
       return jsonResponse(request, {
