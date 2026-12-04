@@ -20,6 +20,12 @@ npm ci
 npm run dev --workspace @friendly-clash/server
 ```
 
+Run the server tests, including two simulated authenticated clients and four-bot match soak coverage:
+
+```bash
+npm run test --workspace @friendly-clash/server
+```
+
 The server listens on port 2567 by default. `GET /health` returns a basic health status. No service-role credential is required.
 
 ## Rooms and game authority
@@ -47,4 +53,4 @@ The mobile development screen uses `EXPO_PUBLIC_GAME_SERVER_URL`. Use `http://10
 
 ## Deployment and scaling
 
-No hosting provider is configured or provisioned. Deploy only after selecting a verified no-cost option or receiving explicit owner approval for a price. This initial server is single-process; horizontal scaling requires shared Colyseus presence/driver configuration before using multiple instances.
+No hosting provider is configured or provisioned. The automated room integration tests use an injected test authenticator and do not replace a live two-account Supabase/Android test. Deploy only after selecting a host; do not provision paid compute without explicit owner approval. This initial server is single-process; horizontal scaling requires shared Colyseus presence/driver configuration before using multiple instances.
