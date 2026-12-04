@@ -137,6 +137,10 @@ export class CloudflareRoom {
           ) {
             this.intentionalLeave = true;
             this.reconnecting = false;
+            if (!settled) {
+              settled = true;
+              reject(new Error(messagePayload(envelope.payload).message ?? "The room session has ended."));
+            }
             const activeSocket = this.socket;
             this.socket = null;
             activeSocket?.close(1000, "Room session ended");
