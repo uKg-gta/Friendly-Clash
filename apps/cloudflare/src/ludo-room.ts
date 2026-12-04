@@ -306,6 +306,8 @@ export class LudoRoom extends DurableObject<Env> {
     if (expired && this.snapshot.phase === "lobby") {
       this.commit(this.removeLobbyPlayer(this.snapshot, identity.userId));
     } else if (expired && current) {
+      attachment.left = true;
+      socket.serializeAttachment(attachment);
       this.sendError(socket, "RECONNECT_EXPIRED", "Your room reconnection window has expired.");
       socket.close(4408, "Reconnection expired");
       return;
