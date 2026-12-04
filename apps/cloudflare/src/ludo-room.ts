@@ -7,7 +7,6 @@ import {
   type LudoPublicView,
   type LudoState,
 } from "@friendly-clash/game-core";
-import { authenticateSupabaseToken } from "./auth.js";
 import type { ClientMessage, LobbyPlayer, PlayerIdentity, RoomSnapshot, ServerMessage } from "./types.js";
 
 const RECONNECT_GRACE_MS = 120_000;
@@ -34,9 +33,6 @@ function secureRandom(): number {
 
 function parseClientMessage(value: unknown): ClientMessage | null {
   if (!isRecord(value) || typeof value.type !== "string") return null;
-  if (value.type === "authenticate" && typeof value.accessToken === "string") {
-    return { type: "authenticate", accessToken: value.accessToken };
-  }
   if (value.type === "sync") return { type: "sync" };
   if (value.type === "ready" && typeof value.ready === "boolean") return { type: "ready", ready: value.ready };
   if (value.type === "set_options" && typeof value.maxPlayers === "number" && typeof value.turnTimerSeconds === "number") {
@@ -123,19 +119,39 @@ export class LudoRoom extends DurableObject<Env> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected a WebSocket upgrade.", { status: 426 });
     }
+    const identityValue = request.headers.get("X-FC-Identity");
+    if (!identityValue) return new Response("Authentication required.", { status: 401 });
+    let identity: PlayerIdentity;
+    try {
+      const parsed = JSON.parse(identityValue) as unknown;
+      if (
+        !isRecord(parsed) ||
+        typeof parsed.userId !== "string" ||
+        typeof parsed.username !== "string" ||
+        typeof parsed.displayName !== "string"
+      ) return new Response("Invalid room identity.", { status: 401 });
+      identity = {
+        userId: parsed.userId,
+        username: parsed.username,
+        displayName: parsed.displayName,
+      };
+    } catch {
+      return new Response("Invalid room identity.", { status: 401 });
+    }
     if (!this.snapshot) return new Response("Room not found.", { status: 404 });
 
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     const attachment: SessionAttachment = {
-      userId: null,
+      userId: identity.userId,
       windowStartedAt: Date.now(),
       messageCount: 0,
     };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(attachment);
     this.sessions.set(server, attachment);
+    await this.authenticateSocket(server, attachment, identity);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -165,19 +181,6 @@ export class LudoRoom extends DurableObject<Env> {
     const command = parseClientMessage(parsed);
     if (!command) {
       this.sendError(socket, "INVALID_MESSAGE", "Send a supported room message.");
-      return;
-    }
-
-    if (!attachment.userId) {
-      if (command.type !== "authenticate") {
-        this.sendError(socket, "AUTH_REQUIRED", "Authenticate before sending room actions.");
-        return;
-      }
-      await this.authenticateSocket(socket, attachment, command.accessToken);
-      return;
-    }
-    if (command.type === "authenticate") {
-      this.sendError(socket, "ALREADY_AUTHENTICATED", "This connection is already authenticated.");
       return;
     }
 
@@ -288,11 +291,10 @@ export class LudoRoom extends DurableObject<Env> {
     await this.scheduleNextAlarm();
   }
 
-  private async authenticateSocket(socket: WebSocket, attachment: SessionAttachment, token: string): Promise<void> {
-    const identity = await authenticateSupabaseToken(this.env, token);
-    if (!identity || !this.snapshot) {
-      this.sendError(socket, "AUTH_FAILED", "Sign in with a valid Friendly Clash account before joining.");
-      socket.close(4401, "Authentication failed");
+  private async authenticateSocket(socket: WebSocket, attachment: SessionAttachment, identity: PlayerIdentity): Promise<void> {
+    if (!this.snapshot) {
+      this.sendError(socket, "ROOM_NOT_FOUND", "This room is no longer available.");
+      socket.close(4404, "Room not found");
       return;
     }
 
