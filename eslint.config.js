@@ -7,6 +7,10 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   { files: ['apps/mobile/babel.config.cjs'], languageOptions: { globals: { module: 'readonly' } } },
   {
+    files: ['apps/mobile/metro.config.js'],
+    languageOptions: { globals: { require: 'readonly', __dirname: 'readonly', module: 'readonly' } },
+  },
+  {
     files: ['packages/game-core/src/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
