@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "tsx": "^4.20.0"
+    "tsx": "^4.20.0",
+    "@colyseus/sdk": "^0.18.10"
   }
 }
