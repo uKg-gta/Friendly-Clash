@@ -227,11 +227,11 @@ export class CloudflareClient {
   }
 
   async joinById(roomCode: string): Promise<CloudflareRoom> {
-    return this.connect(roomCode);
+    return this.connect(roomCode.trim().toLowerCase());
   }
 
   async reconnect(roomCode: string): Promise<CloudflareRoom> {
-    return this.connect(roomCode);
+    return this.connect(roomCode.trim().toLowerCase());
   }
 
   private async connect(roomCode: string): Promise<CloudflareRoom> {
