@@ -75,3 +75,20 @@ The remaining Phase 1 stabilization gaps are closed:
 - **Controller formatting:** apps/web/ludo/scripts/controller/game-controller.js now uses consistent two-space indentation.
 
 The earlier completed Phase 1 items remain in place: pure rules separated from DOM, injected dice randomness, reset invalidation for stale callbacks and the exact non-six home-arrival controller regression.
+
+
+## Phase 5 verification workflow adjustment (2026-12-04)
+
+- The owner confirmed that Supabase Realtime **Allow public access** is disabled for the Friendly Clash project.
+- The 23-assertion friendship/block/presence authorization test suite passed in a rollback-only transaction.
+- The owner approved minimizing EAS APK builds: implementation and browser/automated checks should be used continuously; installable APKs are reserved for major native verification and the final release.
+- The two-account native presence/friend-request test is deferred to final integrated Android QA. This is a documented unverified item, not a passed test.
+
+## Phase 6 implementation decisions (2026-12-04)
+
+- The authoritative server is a Node.js 22+ TypeScript workspace using Colyseus 0.18. Server dice and game randomness use Node's cryptographic random source.
+- A private Colyseus room uses its assigned room ID as the invite code, avoiding a second, non-atomic room-code registry.
+- Supabase Auth verifies each access token. The server reads the player's own profile through the JWT-scoped Data API client; it does not require a service-role key.
+- The server accepts only action intents and binds every action to the authenticated room participant. It owns the game-core state and emits a player-scoped public view.
+- The client uses the Colyseus SDK and stores its reconnection token in SecureStore for rejoin within the room's 120-second grace period.
+- Hosting remains unselected. Local development and CI implementation proceed without provisioning paid resources; deployment needs a verified no-cost option or explicit owner approval.

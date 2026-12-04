@@ -51,7 +51,8 @@ Acceptance criteria:
 - Phase 2 implementation is complete: npm workspaces, a strict TypeScript game-core package, the shared game interface, Classic Ludo rules for 2–4 players, unit/property-style tests, reproducible lockfile installs, ESLint purity restrictions and non-mutating Prettier verification are in place.
 - Phase 3 is complete: Expo SDK 56 Android shell, package ID `com.umang.friendlyclash`, Manrope, Midnight & Gold, reusable components, four tabs, haptics, reduced motion, CI checks and the preview APK are delivered. Physical-device installation remains unverified.
 - Phase 4 is complete (owner-confirmed Android verification, 2026-12-04): Supabase profiles/RLS migration and authenticated account-deletion Edge Function are deployed; the two-user RLS assertions passed in a rollback-only transaction. Native Google sign-in, secure session persistence, onboarding, profile editing/avatar upload, sign-out and account deletion passed the owner's device checks. Repository CI and the Android preview build passed.
-- Phase 5 is in implementation: Supabase friend/share-code schema and private Realtime authorization are deployed; the Friends tab is being upgraded with lookup, requests, blocking, invites and presence. Database authorization tests and physical two-account Realtime verification are tracked before closure.
+- Phase 5 implementation is complete: exact username/friend-code lookup, requests, blocks, invites and private Realtime presence are integrated; the 23-assertion database authorization suite passed and the owner confirmed public Realtime access is disabled. Under the approved no-routine-APK workflow, two-account native presence verification is deferred to final Android QA and is not claimed as passed.
+- Phase 6 is in implementation: the Colyseus room server and mobile Games screen are connected in the `phase-6/rooms-authoritative-ludo` branch; CI and live integration tests are in progress. Database authorization tests and physical two-account Realtime verification are tracked before closure.
 - Existing GitHub Pages deployment remains unchanged.
 
 ## Phase 2 — Monorepo and shared game core
@@ -89,7 +90,7 @@ Acceptance criteria:
 
 ## Phase 5 — Friends and presence
 
-**Status (2026-12-04):** Database implementation is deployed to the Friendly Clash Supabase project and authorization tests are passing. Mobile integration and CI are in progress. Completion additionally requires private-channel mode to be enforced in Supabase Realtime settings and an owner-run two-account device test of online/offline presence and friend request flows.
+**Status (2026-12-04):** Implementation and database authorization testing are complete. The owner confirmed **Allow public access** is disabled in Supabase Realtime settings. Two-account native online/offline and friend-flow testing is deferred to final integrated Android QA under the approved no-routine-APK workflow; this verification is not represented as passed.
 
 Acceptance criteria:
 - Add friendships for pending requests, accepted relationships and blocks.
@@ -100,13 +101,15 @@ Acceptance criteria:
 
 ## Phase 6 — Rooms and authoritative Ludo server
 
+**Status (2026-12-04):** Initial implementation is in progress on `phase-6/rooms-authoritative-ludo`. The server workspace contains Supabase-token verification, private Colyseus room creation/join, lobby rules, host-only options, ready state, authoritative game actions, per-player public game views, turn timers and a 120-second reconnect window. The mobile Games tab now has a create/join/lobby/action development screen. CI and live two-client integration/soak tests remain outstanding. No hosting service has been selected or provisioned.
+
 Acceptance criteria:
 - Create `apps/server` using Colyseus and TypeScript.
 - Support room creation/join by code, lobby seats, ready states, host-only options, player limits, start, reconnect, turn timers and rejoin.
 - Run Ludo through `packages/game-core`; server generates dice and owns all match state.
 - Clients send intents only; validate every action server-side.
 - Add tests for turn/rule enforcement, reconnects, hidden/private data boundaries and simulated-bot load/soak behaviour.
-- Deploy to the hosting provider selected by the owner; connect via a simple mobile development screen first.
+- Deploy only to a verified zero-cost host or after the owner explicitly approves a price; connect via the mobile development screen first. Do not provision paid services without approval.
 
 ## Phase 7 — Ludo on mobile
 

@@ -7,7 +7,7 @@ The repository uses npm workspaces (`apps/*` and `packages/*`):
 - `apps/mobile` is the Android-first Expo/React Native client. It uses Expo SDK 56, React Native 0.85, Expo Router, TypeScript and the Midnight & Gold design system.
 - `apps/web` is the existing browser PWA/Ludo prototype. It remains a reference and keeps its independent static deployment through GitHub Pages. Do not extend it.
 - `packages/game-core` contains platform-independent TypeScript game contracts and rules.
-- `apps/server` is deferred. The approved future multiplayer server is Node/TypeScript with Colyseus.
+- `apps/server` is the Node.js 22+ TypeScript/Colyseus 0.18 authoritative room server (Phase 6 in progress).
 
 ## Mobile shell and Phase 4 accounts
 
@@ -43,6 +43,18 @@ Presence uses private Realtime topics named `fc-presence:<user UUID>`. A signed-
 
 **Required project setting:** Supabase Dashboard → Realtime → Settings → disable **Allow public access** so public channels cannot bypass the private-channel authorization model. The app always creates channels with `config.private: true`. The dashboard setting is separate from the checked-in SQL policies.
 
+## Authoritative rooms and Ludo server (Phase 6)
+
+The initial server workspace is `apps/server`, using Node.js 22+, TypeScript, Colyseus 0.18 and its WebSocket transport. The `ludo` room type is private and uses the unique Colyseus room ID as its invite code.
+
+Room authentication verifies the supplied Supabase access token with Auth `getUser(token)`, then reads only the caller's own username and display name through a Supabase client carrying that caller's JWT. The game server does not use a Supabase service-role key. Invalid tokens, missing profiles and duplicate live sessions fail closed.
+
+`LudoMatchController` owns lobby rules and calls the shared `ludoGame` module. The first player is host; players receive distinct board colors; the host alone changes the 2–4 seat limit and timer. Two or more connected, ready players are required to start. Client messages contain intents only (`roll`, `move_token`); the server supplies the authenticated player ID and a Node crypto-backed random source. Every player receives a separate public view, and legal token choices are omitted for non-active players.
+
+Unexpected disconnects retain a seat for 120 seconds through Colyseus reconnection. The mobile client stores the opaque reconnection token in SecureStore and attempts to resume a previous room. A server timer can advance a missed turn without accepting client-generated dice or state. The current mobile screen exposes room/lobby/game-action controls; the interactive board is Phase 7.
+
+The first server is single-process and local-development/CI oriented. Multi-instance deployment would require shared Colyseus presence/driver configuration. No hosting provider is selected or provisioned; any paid deployment remains blocked on owner approval.
+
 ## Shared game contract
 
 `packages/game-core/src/types.ts` defines `GameModule` with player limits, initial state creation, legal-action lookup, injected randomness, player-scoped public views, terminal-state detection and results.
@@ -59,4 +71,4 @@ Strict TypeScript and ESLint enforce game-core purity. The repository check runs
 
 ## Authority and future integration
 
-When `apps/server` is introduced, the server must supply the authoritative RNG, own match state and validate every submitted player intent. Clients must not generate authoritative dice results or write match results. Social features after Phase 4 must extend profile access deliberately; current profile rows remain owner-only.
+The server supplies the authoritative RNG, owns match state and validates every submitted player intent. Clients must not generate authoritative dice results or write match results. Social features after Phase 4 must extend profile access deliberately; current profile rows remain owner-only.

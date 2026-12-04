@@ -11,7 +11,7 @@ Friendly Clash is an Android-first private social gaming project for invited fri
 
 ## Setup and checks
 
-Use Node.js 20.19+ and npm:
+Use Node.js 22+ and npm:
 
 ```bash
 npm ci

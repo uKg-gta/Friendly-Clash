@@ -4,21 +4,14 @@ Android-first Expo + React Native application. Uses Expo SDK 56, Expo Router, Ty
 
 ## Local development
 
-Requirements: Node.js 20.19+ and npm.
+Requirements: Node.js 22+ and npm.
 
 ```bash
 npm ci
 npm run start --workspace @friendly-clash/mobile
 ```
 
-Google Sign-In and SecureStore require a native development/preview build; they are not available in Expo Go. Use an Android device or emulator with a freshly built APK:
-
-```bash
-cd apps/mobile
-npx eas-cli@latest build --platform android --profile preview
-```
-
-The `preview` profile creates an installable APK. Open the EAS artifact URL on Android, download the APK, and approve installation from the browser when prompted.
+Google Sign-In and SecureStore require a native development/preview build; they are not available in Expo Go. To avoid repeated EAS build waits, keep using the currently installed preview build during feature implementation and rely on unit/CI checks for code changes. Generate another APK only when a native configuration change requires it or for the final integrated release.
 
 ## Authentication and profiles
 
@@ -43,6 +36,18 @@ Presence is scoped to private topics named `fc-presence:<user UUID>`. The app pu
 
 **Required Dashboard setting:** open Supabase Dashboard → Realtime → Settings and turn **Allow public access** off. Private-channel RLS will not be enforced while public access is allowed. This is a project-level setting, not a database migration.
 
+## Local room-server connection
+
+Set `EXPO_PUBLIC_GAME_SERVER_URL` in the repository-root `.env` before starting Expo. For the Android emulator use `http://10.0.2.2:2567`; for a physical phone use the development computer's LAN IP on the same Wi-Fi network.
+
+Start the server in another terminal after setting `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`:
+
+```bash
+npm run dev --workspace @friendly-clash/server
+```
+
+The Games tab supports room creation, room-code joining, host lobby options, ready state, turn intents and a reconnect token stored in SecureStore. The interactive Ludo board arrives in Phase 7.
+
 ## Tests and checks
 
 From the repository root:
@@ -58,4 +63,4 @@ Physical-device Google sign-in, avatar picker and account-deletion verification 
 
 ## Scope boundary
 
-Home and Games remain shell-level screens. Phase 4 adds Google sign-in, persistent sessions, onboarding, player-card editing, avatar upload, sign-out and account deletion. Phase 5 adds friend discovery and requests, blocks and online presence. Private game rooms, multiplayer Ludo and match history remain later phases.
+Home links into the Games tab. The Games tab connects to the Phase 6 Colyseus server to create a private Ludo room, join by room code, change host options, mark ready, start and send test roll/token actions. The interactive Ludo board arrives in Phase 7. Phase 4 adds Google sign-in, persistent sessions, onboarding, player-card editing, avatar upload, sign-out and account deletion. Phase 5 adds friend discovery and requests, blocks and online presence.
