@@ -89,13 +89,10 @@ test('two authenticated clients join a private room and only receive their own l
 
   const startedA = waitForMessage(roomA, 'game_started');
   const startedB = waitForMessage(roomB, 'game_started');
-  roomA.send('start');
-  await Promise.all([startedA, startedB]);
-
   const stateA = waitForMessage(roomA, 'game_state');
   const stateB = waitForMessage(roomB, 'game_state');
-  roomA.send('sync');
-  const [hostView, guestView] = await Promise.all([stateA, stateB]);
+  roomA.send('start');
+  const [, , hostView, guestView] = await Promise.all([startedA, startedB, stateA, stateB]);
   assert.equal(hostView.currentPlayerId, 'user-a');
   assert.deepEqual(hostView.legalTokenIndices, []);
   assert.deepEqual(guestView.legalTokenIndices, []);
