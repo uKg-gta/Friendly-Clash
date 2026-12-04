@@ -4,6 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [cloudflareTest({
       config: true,
+      remoteBindings: false,
       miniflare: {
         bindings: {
           SUPABASE_URL: "https://friendly-clash.test",
