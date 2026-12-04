@@ -102,7 +102,6 @@ export class CloudflareRoom {
       this.socket = socket;
       let settled = false;
 
-      socket.onopen = () => {};
 
       socket.onmessage = (event) => {
         let envelope: SocketEnvelope;
