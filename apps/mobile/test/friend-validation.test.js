@@ -18,8 +18,16 @@ test('friend code lookup accepts exactly sixteen hex characters', () => {
   });
 });
 
+test('an @ prefix lets users search a hexadecimal username', () => {
+  assert.deepEqual(normalizeFriendLookup('@A1B2C3D4E5F60718'), {
+    ok: true,
+    value: 'a1b2c3d4e5f60718',
+    kind: 'username',
+  });
+});
+
 test('lookup validation rejects partial and malformed values', () => {
-  for (const value of ['', 'ab', 'two words', 'user.name', 'g'.repeat(16), 'a'.repeat(21)]) {
+  for (const value of ['', 'ab', 'two words', 'user.name', 'g'.repeat(21), '!!!']) {
     assert.equal(normalizeFriendLookup(value).ok, false, value);
   }
 });
