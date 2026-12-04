@@ -40,14 +40,14 @@ function parseAction(value: unknown): ClientLudoAction {
 
 export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
   return class LudoRoom extends Room {
-    maxClients = 4;
-    maxMessagesPerSecond = 12;
+    override maxClients = 4;
+    override maxMessagesPerSecond = 12;
     private readonly controller = new LudoMatchController(secureRandom);
     private readonly authBySession = new Map<string, AuthenticatedPlayer>();
     private roomCode = '';
     private turnTimer: NodeJS.Timeout | null = null;
 
-    async onCreate(): Promise<void> {
+    override async onCreate(): Promise<void> {
       await this.setPrivate();
       this.roomCode = this.roomId;
 
@@ -89,14 +89,14 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
       });
     }
 
-    async onAuth(_client: Client, _options: unknown, context: { token?: unknown }): Promise<PlayerIdentity> {
+    override async onAuth(_client: Client, _options: unknown, context: { token?: unknown }): Promise<PlayerIdentity> {
       const token = typeof context?.token === 'string' ? context.token : '';
       const player = await authenticate(token);
       if (!player) throw new Error('Sign in with a valid Friendly Clash account before joining a room.');
       return player;
     }
 
-    onJoin(client: Client, _options: unknown, auth: unknown): void {
+    override onJoin(client: Client, _options: unknown, auth: unknown): void {
       const player = asIdentity(auth);
       if (!player) {
         client.leave(4001, 'Room authentication failed.');
@@ -112,7 +112,7 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
       }
     }
 
-    onDrop(client: Client): void {
+    override onDrop(client: Client): void {
       const player = this.authBySession.get(client.sessionId);
       if (player) {
         this.controller.setConnected(player.userId, false);
@@ -121,7 +121,7 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
       this.allowReconnection(client, RECONNECT_GRACE_SECONDS);
     }
 
-    onReconnect(client: Client): void {
+    override onReconnect(client: Client): void {
       const player = this.authBySession.get(client.sessionId);
       if (player) {
         this.controller.setConnected(player.userId, true);
@@ -130,7 +130,7 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
       }
     }
 
-    onLeave(client: Client): void {
+    override onLeave(client: Client): void {
       const player = this.authBySession.get(client.sessionId);
       if (player) {
         this.controller.removePlayer(player.userId);
@@ -140,7 +140,7 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
       }
     }
 
-    onDispose(): void { this.clearTurnTimer(); }
+    override onDispose(): void { this.clearTurnTimer(); }
 
     private playerFor(client: Client): AuthenticatedPlayer {
       const player = this.authBySession.get(client.sessionId);
