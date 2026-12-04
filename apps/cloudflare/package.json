@@ -8,7 +8,7 @@
     "build": "cf build",
     "types": "cf types",
     "typecheck": "cf workers types && tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=1 --no-isolate",
     "deploy": "cf deploy --secrets-file .dev.vars"
   },
   "dependencies": {
