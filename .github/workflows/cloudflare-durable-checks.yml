@@ -1,0 +1,62 @@
+name: Cloudflare Durable Objects checks
+
+on:
+  push:
+    branches: [feature/durable-objects-multiplayer]
+    paths:
+      - "cloudflare/durable-object-starter/**"
+      - "packages/game-core/**"
+      - "apps/mobile/src/lib/durable-room-client.ts"
+      - "apps/mobile/src/features/rooms/RoomsScreen.tsx"
+      - "apps/mobile/src/lib/runtime-config.ts"
+  pull_request:
+    branches: [main]
+    paths:
+      - "cloudflare/durable-object-starter/**"
+      - "packages/game-core/**"
+      - "apps/mobile/src/lib/durable-room-client.ts"
+      - "apps/mobile/src/features/rooms/RoomsScreen.tsx"
+      - "apps/mobile/src/lib/runtime-config.ts"
+
+permissions:
+  contents: read
+
+jobs:
+  durable-object:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/durable-object-starter
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cloudflare/durable-object-starter/package.json
+      - name: Install Worker dependencies
+        run: npm install
+      - name: Generate Cloudflare binding types and typecheck
+        run: npm run typecheck
+      - name: Run Durable Objects integration tests
+        run: npm test
+      - name: Start wrangler dev and verify health
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler dev --ip 127.0.0.1 --port 8787 > /tmp/friendly-clash-wrangler.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8787/health; then
+              echo
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/friendly-clash-wrangler.log
+          exit 1
+      - name: Validate production Worker bundle
+        run: npx wrangler deploy --dry-run
