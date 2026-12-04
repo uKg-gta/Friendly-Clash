@@ -44,7 +44,8 @@ export function RoomsScreen() {
     joined.onMessage('lobby_state', (snapshot: LobbySnapshot) => setLobby(snapshot));
     joined.onMessage('game_state', (snapshot: LudoPublicView) => setGame(snapshot));
     joined.onMessage('room_error', (payload: { message: string }) => setError(payload.message));
-    joined.onReconnect(() => { saveToken(); setNotice('Room connection restored.'); });
+    joined.onDrop(() => setNotice('Connection lost. Reconnecting…'));
+    joined.onReconnect(() => { saveToken(); setNotice('Room connection restored.'); joined.send('sync'); });
     joined.onLeave(() => {
       if (roomRef.current !== joined) return;
       roomRef.current = null;
@@ -53,6 +54,9 @@ export function RoomsScreen() {
       setGame(null);
       void SecureStore.deleteItemAsync(RECONNECTION_KEY);
     });
+    // The server's onJoin broadcast may arrive before these listeners are registered.
+    // Request a fresh per-player snapshot after all listeners are attached.
+    joined.send('sync');
   }, []);
 
   useEffect(() => {
@@ -146,7 +150,7 @@ export function RoomsScreen() {
           <Card style={styles.card}>
             <Text style={styles.heading}>Join a friend's room</Text>
             <Text style={styles.muted}>Enter the room code your friend shared with you.</Text>
-            <TextInput value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false}
+            <TextInput value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false}
               maxLength={16} placeholder="ROOM CODE" placeholderTextColor={colors.textMuted}
               style={styles.codeInput} accessibilityLabel="Room code" />
             <Button variant="secondary" onPress={() => void joinRoom()} disabled={busy || !client || !session}>Join room</Button>
