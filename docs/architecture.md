@@ -7,7 +7,7 @@ The repository uses npm workspaces (`apps/*` and `packages/*`):
 - `apps/mobile` is the Android-first Expo/React Native client. It uses Expo SDK 56, React Native 0.85, Expo Router, TypeScript and the Midnight & Gold design system.
 - `apps/web` is the existing browser PWA/Ludo prototype. It remains a reference and keeps its independent static deployment through GitHub Pages. Do not extend it.
 - `packages/game-core` contains platform-independent TypeScript game contracts and rules.
-- `apps/server` is the Node.js 22+ TypeScript/Colyseus 0.18 authoritative room server (Phase 6 in progress).
+- `apps/server` is the Node.js 22+ TypeScript/Colyseus 0.18 authoritative room server (Phase 6 implementation; hosted deployment pending).
 
 ## Mobile shell and Phase 4 accounts
 
@@ -51,7 +51,7 @@ Room authentication verifies the supplied Supabase access token with Auth `getUs
 
 `LudoMatchController` owns lobby rules and calls the shared `ludoGame` module. The first player is host; players receive distinct board colors; the host alone changes the 2–4 seat limit and timer. Two or more connected, ready players are required to start. Client messages contain intents only (`roll`, `move_token`); the server supplies the authenticated player ID and a Node crypto-backed random source. Every player receives a separate public view, and legal token choices are omitted for non-active players.
 
-Unexpected disconnects retain a seat for 120 seconds through Colyseus reconnection. The mobile client stores the opaque reconnection token in SecureStore and attempts to resume a previous room. A server timer can advance a missed turn without accepting client-generated dice or state. The current mobile screen exposes room/lobby/game-action controls; the interactive board is Phase 7.
+Unexpected disconnects retain a seat for 120 seconds through Colyseus reconnection. The mobile client stores the opaque reconnection token in SecureStore and attempts to resume a previous room. A server timer can advance a missed turn without accepting client-generated dice or state. The mobile client registers message handlers before requesting a `sync` snapshot, so it cannot miss the initial `onJoin` lobby broadcast. It repeats the request after reconnection. The current mobile screen exposes room/lobby/game-action controls; the interactive board is Phase 7.
 
 The first server is single-process and local-development/CI oriented. Multi-instance deployment would require shared Colyseus presence/driver configuration. No hosting provider is selected or provisioned; any paid deployment remains blocked on owner approval.
 
@@ -67,7 +67,7 @@ Rules consume intents and return state/events without side effects. The core doe
 
 ## Purity, checks and tests
 
-Strict TypeScript and ESLint enforce game-core purity. The repository check runs formatting verification, lint, typecheck, tests and Android Metro export. GitHub Actions also runs Chromium end-to-end tests. Phase 4 adds mobile profile-validation tests and a pgTAP RLS suite with two independent authenticated identities. The RLS assertions were executed against the connected Friendly Clash project inside a rollback-only SQL transaction.
+Strict TypeScript and ESLint enforce game-core purity. The server test suite includes a two-client Colyseus integration test using test identities and a deterministic four-bot simulation soak. These validate room protocol, host/turn authority and player-scoped legal moves without needing production Supabase user tokens. A live two-account Supabase/Android test remains separate. The repository check runs formatting verification, lint, typecheck, tests and Android Metro export. GitHub Actions also runs Chromium end-to-end tests. Phase 4 adds mobile profile-validation tests and a pgTAP RLS suite with two independent authenticated identities. The RLS assertions were executed against the connected Friendly Clash project inside a rollback-only SQL transaction.
 
 ## Authority and future integration
 
