@@ -1,0 +1,18 @@
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+revoke all on function private.fc_get_my_friend_code() from public, anon;
+revoke all on function private.fc_search_friend_profiles(text) from public, anon;
+revoke all on function private.fc_get_friend_connections() from public, anon;
+revoke all on function private.fc_send_friend_request(uuid) from public, anon;
+revoke all on function private.fc_respond_friend_request(uuid, boolean) from public, anon;
+revoke all on function private.fc_remove_friend(uuid) from public, anon;
+revoke all on function private.fc_block_user(uuid) from public, anon;
+revoke all on function private.fc_unblock_user(uuid) from public, anon;
+grant execute on function private.fc_get_my_friend_code() to authenticated;
+grant execute on function private.fc_search_friend_profiles(text) to authenticated;
+grant execute on function private.fc_get_friend_connections() to authenticated;
+grant execute on function private.fc_send_friend_request(uuid) to authenticated;
+grant execute on function private.fc_respond_friend_request(uuid, boolean) to authenticated;
+grant execute on function private.fc_remove_friend(uuid) to authenticated;
+grant execute on function private.fc_block_user(uuid) to authenticated;
+grant execute on function private.fc_unblock_user(uuid) to authenticated;
