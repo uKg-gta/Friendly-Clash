@@ -366,6 +366,7 @@ export class LudoRoom extends DurableObject<Env> {
     this.send(socket, { type: "authenticated", roomCode: next.roomCode });
     this.publishLobby();
     this.sendGameState(socket, identity.userId);
+    this.sendTurnTimer(socket, next);
     await this.scheduleNextAlarm();
   }
 
@@ -554,6 +555,18 @@ export class LudoRoom extends DurableObject<Env> {
     for (const [socket, attachment] of this.sessions.entries()) {
       if (attachment.userId) this.sendGameState(socket, attachment.userId);
     }
+  }
+
+  private sendTurnTimer(socket: WebSocket, state: RoomSnapshot): void {
+    const enabled = state.turnDeadlineAt !== null && state.phase === "playing";
+    this.send(socket, {
+      type: "turn_timer",
+      payload: {
+        enabled,
+        playerId: enabled ? currentPlayerId(state.gameState) : null,
+        expiresAt: enabled ? state.turnDeadlineAt : null,
+      },
+    });
   }
 
   private publishTurnTimer(state: RoomSnapshot): void {
