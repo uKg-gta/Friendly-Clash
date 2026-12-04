@@ -114,7 +114,7 @@ export class LudoRoom extends DurableObject<Env> {
     await this.scheduleNextAlarm();
   }
 
-  async fetch(request: Request): Promise<Response> {
+  override async fetch(request: Request): Promise<Response> {
     await this.initialized;
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected a WebSocket upgrade.", { status: 426 });
@@ -155,7 +155,7 @@ export class LudoRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
     await this.initialized;
     const attachment = this.sessions.get(socket) ?? (socket.deserializeAttachment() as SessionAttachment | null);
     if (!attachment || !this.snapshot) {
@@ -217,7 +217,7 @@ export class LudoRoom extends DurableObject<Env> {
     }
   }
 
-  async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean): Promise<void> {
+  override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean): Promise<void> {
     void wasClean;
     if (code !== 1006) {
       try {
@@ -251,7 +251,7 @@ export class LudoRoom extends DurableObject<Env> {
     await this.scheduleNextAlarm();
   }
 
-  async alarm(): Promise<void> {
+  override async alarm(): Promise<void> {
     await this.initialized;
     if (!this.snapshot) return;
     const now = Date.now();
