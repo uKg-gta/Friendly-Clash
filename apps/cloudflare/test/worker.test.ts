@@ -45,7 +45,7 @@ describe("Friendly Clash Cloudflare room Worker", () => {
 
     const socketResponse = await exports.default.fetch(
       `https://friendly-clash.test/api/rooms/${result.roomCode}/connect`,
-      { headers: { Upgrade: "websocket" } },
+      { headers: { Upgrade: "websocket", Authorization: "Bearer integration-test-token" } },
     );
     expect(socketResponse.status).toBe(101);
     const clientSocket = (socketResponse as Response & { webSocket?: WebSocket }).webSocket;
@@ -54,9 +54,18 @@ describe("Friendly Clash Cloudflare room Worker", () => {
     clientSocket?.close(1000, "Test complete");
   });
 
+  it("requires authentication before routing a WebSocket to a Durable Object", async () => {
+    const response = await exports.default.fetch("https://friendly-clash.test/api/rooms/0123456789/connect", {
+      headers: { Upgrade: "websocket" },
+    });
+    expect(response.status).toBe(401);
+    await response.text();
+  });
+
   it("requires a WebSocket upgrade for a room connection", async () => {
     const response = await exports.default.fetch("https://friendly-clash.test/api/rooms/0123456789/connect");
     expect(response.status).toBe(426);
+    await response.text();
   });
 
   it("does not expose unsupported endpoints", async () => {
