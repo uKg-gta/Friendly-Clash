@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Client, type Room } from '@colyseus/sdk';
+import { DurableRoomClient, type DurableRoomConnection } from '@/lib/durable-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
 import { Button, Card, Chip, Screen } from '@/components';
@@ -25,12 +26,16 @@ type LobbySnapshot = {
   turnTimerSeconds: 0 | 30 | 45 | 60 | 90;
 };
 const RECONNECTION_KEY = 'friendlyclash.room.reconnection-token';
+type RoomConnection = Room | DurableRoomConnection;
 
 export function RoomsScreen() {
   const { session, profile } = useAuth();
-  const client = useMemo(() => (runtimeConfig.gameServerUrl ? new Client(runtimeConfig.gameServerUrl) : null), []);
-  const roomRef = useRef<Room | null>(null);
-  const [room, setRoom] = useState<Room | null>(null);
+  const client = useMemo(() => {
+    if (runtimeConfig.durableGameServerUrl) return new DurableRoomClient(runtimeConfig.durableGameServerUrl);
+    return runtimeConfig.gameServerUrl ? new Client(runtimeConfig.gameServerUrl) : null;
+  }, []);
+  const roomRef = useRef<RoomConnection | null>(null);
+  const [room, setRoom] = useState<RoomConnection | null>(null);
   const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
   const [game, setGame] = useState<LudoPublicView | null>(null);
   const [code, setCode] = useState('');
@@ -38,7 +43,7 @@ export function RoomsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const attach = useCallback((joined: Room) => {
+  const attach = useCallback((joined: RoomConnection) => {
     roomRef.current = joined;
     setRoom(joined);
     setLobby(null);
@@ -169,12 +174,12 @@ export function RoomsScreen() {
         <Text style={styles.muted}>Create a room for your circle or join with an invite code.</Text>
       </View>
 
-      {!runtimeConfig.gameServerUrl ? (
+      {!runtimeConfig.durableGameServerUrl && !runtimeConfig.gameServerUrl ? (
         <Card>
           <Text style={styles.heading}>Server address needed</Text>
           <Text style={styles.muted}>
-            Set EXPO_PUBLIC_GAME_SERVER_URL. Use http://10.0.2.2:2567 for an Android emulator, or your computer's LAN IP
-            for a phone on the same Wi-Fi network.
+            Set EXPO_PUBLIC_DURABLE_GAME_SERVER_URL for Cloudflare, or EXPO_PUBLIC_GAME_SERVER_URL for the legacy Colyseus server.
+            Use http://10.0.2.2:8787 for an Android emulator or your computer's LAN IP for a phone.
           </Text>
         </Card>
       ) : null}

@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "friendly-clash-durable-server",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-12-04",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LUDO_ROOMS",
+        "class_name": "LudoRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["LudoRoom"]
+    }
+  ],
+  "vars": {
+    "SUPABASE_URL": "https://owglmltwhgciiivbhvmr.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_AL6Q3RkFq50yDoefqVn2pQ_X4hNk5mg"
+  }
+}
