@@ -4,6 +4,7 @@ on:
   push:
     branches: [feature/durable-objects-multiplayer]
     paths:
+      - ".github/workflows/cloudflare-durable-checks.yml"
       - "cloudflare/durable-object-starter/**"
       - "packages/game-core/**"
       - "apps/mobile/src/lib/durable-room-client.ts"
