@@ -101,7 +101,7 @@ Acceptance criteria:
 
 ## Phase 6 — Rooms and authoritative Ludo server
 
-**Status (2026-12-04):** Initial implementation is in progress on `phase-6/rooms-authoritative-ludo`. The server workspace contains Supabase-token verification, private Colyseus room creation/join, lobby rules, host-only options, ready state, authoritative game actions, per-player public game views, turn timers and a 120-second reconnect window. The mobile Games tab now has a create/join/lobby/action development screen. CI and live two-client integration/soak tests remain outstanding. No hosting service has been selected or provisioned.
+**Status (2026-12-04):** Implementation is present on `phase-6/rooms-authoritative-ludo`: Supabase-token verification, private Colyseus room creation/join, lobby rules, host-only options, ready state, authoritative game actions, per-player public game views, turn timers, 120-second reconnect grace, client state resync and mobile Games-tab room flow. Automated SDK integration and deterministic bot-soak tests are included. Final closure still requires CI verification, an owner-selected host, deployment, and live Android connectivity validation. No hosting service has been selected or provisioned.
 
 Acceptance criteria:
 - Create `apps/server` using Colyseus and TypeScript.
