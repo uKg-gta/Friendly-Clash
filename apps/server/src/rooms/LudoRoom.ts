@@ -1,5 +1,5 @@
 import { Client, Room } from '@colyseus/core';
-import type { LudoEvent } from '@friendly-clash/game-core';
+import type { LudoEvent, RandomSource } from '@friendly-clash/game-core';
 import { secureRandom } from '../lib/random.js';
 import type { AuthenticatedPlayer, PlayerAuthenticator } from '../auth/supabase-auth.js';
 import {
@@ -38,11 +38,11 @@ function parseAction(value: unknown): ClientLudoAction {
   throw new RoomRuleError('INVALID_ACTION', 'Send a supported Ludo action.');
 }
 
-export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
+export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: RandomSource = secureRandom) {
   return class LudoRoom extends Room {
     override maxClients = 4;
     override maxMessagesPerSecond = 12;
-    private readonly controller = new LudoMatchController(secureRandom);
+    private readonly controller = new LudoMatchController(rng);
     private readonly authBySession = new Map<string, AuthenticatedPlayer>();
     private roomCode = '';
     private turnTimer: NodeJS.Timeout | null = null;
