@@ -68,6 +68,7 @@ export default {
       }
       const room = context.exports.LudoRoom.getByName(connectMatch[1]!);
       const headers = new Headers(request.headers);
+      headers.delete("Authorization");
       headers.set("X-FC-Identity", JSON.stringify(identity));
       return room.fetch(new Request(request, { headers }));
     }
