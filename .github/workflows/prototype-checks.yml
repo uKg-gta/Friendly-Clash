@@ -20,6 +20,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Upgrade npm workspace resolver
+        run: npm install --global npm@11.21.2
       - name: Generate lockfile for all workspaces
         run: npm install --package-lock-only --ignore-scripts
       - name: Install workspace dependencies
