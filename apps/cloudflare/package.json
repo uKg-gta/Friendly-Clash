@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "cf dev",
     "build": "cf build",
-    "types": "cf types",
+    "types": "cf workers types",
     "typecheck": "cf workers types && tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
     "test": "vitest run --maxWorkers=1 --no-isolate",
     "deploy": "cf deploy --secrets-file .dev.vars"
