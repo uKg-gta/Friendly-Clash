@@ -50,6 +50,7 @@ describe("Friendly Clash Cloudflare room Worker", () => {
     expect(socketResponse.status).toBe(101);
     const clientSocket = (socketResponse as Response & { webSocket?: WebSocket }).webSocket;
     expect(clientSocket).toBeDefined();
+    clientSocket?.accept();
     clientSocket?.close(1000, "Test complete");
   });
 
