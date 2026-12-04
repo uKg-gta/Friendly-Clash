@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/Button';
 import { LoadingScreen } from '@/features/auth/LoadingScreen';
+import { useOwnPresence } from '@/features/friends/useOwnPresence';
 import { colors, spacing, typography } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -15,6 +16,8 @@ function Navigation() {
   const { session, profile, isLoading, profileLoading, profileError, reloadProfile } = useAuth();
   const router = useRouter();
   const segments = useSegments();
+
+  useOwnPresence(session?.user.id);
 
   useEffect(() => {
     if (isLoading || profileLoading || profileError) return;
