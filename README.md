@@ -4,7 +4,7 @@ Friendly Clash is an Android-first private social gaming project for invited fri
 
 ## Workspaces
 
-- `apps/mobile` — Expo/React Native Android-first client shell.
+- `apps/mobile` — Expo/React Native Android-first app with Google sign-in, profiles, friends and presence.
 - `apps/web` — existing browser PWA and Ludo prototype, retained as a reference and deployed through GitHub Pages.
 - `packages/game-core` — pure TypeScript game contracts and Classic Ludo rules shared by future mobile/server work.
 - `apps/server` — future authoritative Colyseus server; not scaffolded yet.
@@ -35,4 +35,4 @@ Every game module follows the common `GameModule` contract in `packages/game-cor
 
 ## Current boundaries
 
-The mobile app is currently a shell. Authentication, online friends, rooms, multiplayer and match history are not implemented yet. The browser prototype remains local-only; it is not server-authoritative.
+The mobile app includes Google authentication, player profiles, friend requests, blocks and online presence. Private rooms, authoritative multiplayer, match history and the additional games are later phases. The browser prototype remains local-only; it is not server-authoritative.

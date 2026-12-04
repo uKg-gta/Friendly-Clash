@@ -35,6 +35,14 @@ The migration in `supabase/migrations` creates the profile table, row-level secu
 
 Configure Google in Supabase Dashboard > Authentication > Providers > Google. Keep the Web Client Secret only in that dashboard; the Web and Android Client IDs belong in the provider's Client IDs field.
 
+## Friends and presence (Phase 5)
+
+The Friends tab loads the current share code, searches exact usernames (optionally prefixed by `@`) or 16-character share codes, sends requests, and displays incoming/outgoing requests, accepted friends and players you blocked. Requests can be accepted, declined or cancelled; accepted friends can be removed or blocked; blocked players can be unblocked. The native share sheet sends the username and share code to other apps.
+
+Presence is scoped to private topics named `fc-presence:<user UUID>`. The app publishes only the signed-in user's own foreground presence and reads presence for accepted friends. The database enforces these boundaries with RLS policies on `realtime.messages`.
+
+**Required Dashboard setting:** open Supabase Dashboard → Realtime → Settings and turn **Allow public access** off. Private-channel RLS will not be enforced while public access is allowed. This is a project-level setting, not a database migration.
+
 ## Tests and checks
 
 From the repository root:
@@ -44,10 +52,10 @@ npm ci
 npm run check
 ```
 
-This includes mobile unit tests, strict TypeScript checks and Android Metro export. The RLS integration test is in `supabase/tests/profiles_rls.test.sql`; it can be run with the Supabase CLI test database. The two-user RLS assertions were also executed against the connected Friendly Clash project in a rollback-only transaction.
+This includes mobile unit tests, strict TypeScript checks and Android Metro export. The RLS integration tests are in `supabase/tests/profiles_rls.test.sql` and `supabase/tests/friends_rls.test.sql`; they can be run with the Supabase CLI test database. The two-user profile checks and three-user friendship authorization assertions were also executed against the connected Friendly Clash project in rollback-only transactions.
 
 Physical-device Google sign-in, avatar picker and account-deletion verification are separate from CI and must be recorded after testing on Android.
 
 ## Scope boundary
 
-Home, Games and Friends remain shell-level screens. Phase 4 adds Google sign-in, persistent sessions, onboarding, player-card editing, avatar upload, sign-out and account deletion. Friend management, multiplayer rooms and match history remain later phases.
+Home and Games remain shell-level screens. Phase 4 adds Google sign-in, persistent sessions, onboarding, player-card editing, avatar upload, sign-out and account deletion. Phase 5 adds friend discovery and requests, blocks and online presence. Private game rooms, multiplayer Ludo and match history remain later phases.
