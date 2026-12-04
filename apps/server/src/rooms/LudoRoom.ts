@@ -51,6 +51,15 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator) {
       await this.setPrivate();
       this.roomCode = this.roomId;
 
+      this.onMessage('sync', (client) => {
+        this.runForClient(client, () => {
+          const player = this.playerFor(client);
+          client.send('lobby_state', this.controller.getLobbySnapshot(this.roomCode));
+          const gameState = this.controller.getGameView(player.userId);
+          if (gameState) client.send('game_state', gameState);
+        });
+      });
+
       this.onMessage('ready', (client, payload: unknown) => {
         this.runForClient(client, () => {
           if (!isRecord(payload) || typeof payload.ready !== 'boolean') {
