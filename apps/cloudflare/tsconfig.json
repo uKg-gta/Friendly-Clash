@@ -15,5 +15,5 @@
     "noUnusedParameters": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "cloudflare.config.ts", "vitest.config.ts", "worker-configuration.d.ts"]
+  "include": ["src/**/*.ts", "cloudflare.config.ts", "vitest.config.ts", ".cloudflare/types"]
 }
