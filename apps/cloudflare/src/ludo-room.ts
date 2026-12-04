@@ -214,7 +214,8 @@ export class LudoRoom extends DurableObject<Env> {
     }
   }
 
-  async webSocketClose(socket: WebSocket, code: number, reason: string, _wasClean: boolean): Promise<void> {
+  async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean): Promise<void> {
+    void wasClean;
     if (code !== 1006) {
       try {
         socket.close(code, reason);
@@ -484,7 +485,8 @@ export class LudoRoom extends DurableObject<Env> {
   private removeLobbyPlayer(state: RoomSnapshot, userId: string): RoomSnapshot {
     const players = state.players.filter((player) => player.userId !== userId);
     const hostUserId = state.hostUserId === userId ? players[0]?.userId ?? "" : state.hostUserId;
-    const { [userId]: _removed, ...offlineUntil } = state.offlineUntil;
+    const offlineUntil = { ...state.offlineUntil };
+    delete offlineUntil[userId];
     return { ...state, players, hostUserId, offlineUntil };
   }
 
