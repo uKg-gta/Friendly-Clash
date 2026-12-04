@@ -58,7 +58,11 @@ export class CloudflareRoom {
 
   send(type: string, payload?: unknown): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
-    this.socket.send(JSON.stringify(payload === undefined ? { type } : { type, ...payload as object }));
+    const fields =
+      typeof payload === "object" && payload !== null ? (payload as Record<string, unknown>) : {};
+    const message =
+      type === "game_action" ? { type, action: fields } : { type, ...fields };
+    this.socket.send(JSON.stringify(message));
   }
 
   async leave(): Promise<void> {
@@ -144,7 +148,8 @@ export class CloudflareRoom {
           return;
         }
 
-        if (!this.hasConnected || isReconnect) return;
+        if (!this.hasConnected) return;
+        if (isReconnect && this.reconnecting) return;
         this.notify(this.dropListeners);
         this.beginReconnect();
       };
@@ -167,8 +172,11 @@ export class CloudflareRoom {
       this.reconnectAttempts += 1;
       try {
         await this.connect(true);
-        this.reconnecting = false;
-        return;
+        await new Promise<void>((resolve) => setTimeout(resolve, 1_000));
+        if (this.socket?.readyState === WebSocket.OPEN) {
+          this.reconnecting = false;
+          return;
+        }
       } catch {
         // Retry with capped exponential backoff while the server's reconnect window remains open.
       }
