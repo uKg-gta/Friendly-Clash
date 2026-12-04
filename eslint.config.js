@@ -9,6 +9,7 @@ export default tseslint.config(
   {
     files: ['apps/mobile/metro.config.js'],
     languageOptions: { globals: { require: 'readonly', __dirname: 'readonly', module: 'readonly' } },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {
     files: ['packages/game-core/src/**/*.ts'],
