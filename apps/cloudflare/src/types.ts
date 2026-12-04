@@ -29,7 +29,6 @@ export interface RoomSnapshot {
 }
 
 export type ClientMessage =
-  | { readonly type: "authenticate"; readonly accessToken: string }
   | { readonly type: "sync" }
   | { readonly type: "ready"; readonly ready: boolean }
   | { readonly type: "set_options"; readonly maxPlayers: number; readonly turnTimerSeconds: number }
