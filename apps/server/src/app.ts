@@ -1,10 +1,12 @@
 import { createServer as createHttpServer } from 'node:http';
 import { Server } from '@colyseus/core';
+import type { RandomSource } from '@friendly-clash/game-core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import type { PlayerAuthenticator } from './auth/supabase-auth.js';
+import { secureRandom } from './lib/random.js';
 import { createLudoRoomClass } from './rooms/LudoRoom.js';
 
-export function createGameServer(authenticate: PlayerAuthenticator): Server {
+export function createGameServer(authenticate: PlayerAuthenticator, rng: RandomSource = secureRandom): Server {
   const httpServer = createHttpServer((request, response) => {
     if (request.method === 'GET' && request.url === '/health') {
       response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
@@ -22,6 +24,6 @@ export function createGameServer(authenticate: PlayerAuthenticator): Server {
       pingMaxRetries: 3,
     }),
   });
-  server.define('ludo', createLudoRoomClass(authenticate));
+  server.define('ludo', createLudoRoomClass(authenticate, rng));
   return server;
 }
