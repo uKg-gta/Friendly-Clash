@@ -14,7 +14,7 @@ const MAX_MESSAGE_BYTES = 8_192;
 const MAX_MESSAGES_PER_SECOND = 12;
 
 type SessionAttachment = {
-  userId: string | null;
+  userId: string;
   left?: boolean;
   replaced?: boolean;
   windowStartedAt: number;
