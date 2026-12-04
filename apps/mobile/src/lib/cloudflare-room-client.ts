@@ -125,6 +125,24 @@ export class CloudflareRoom {
         if (listeners) {
           for (const listener of listeners) listener(envelope.payload);
         }
+
+        if (envelope.type === "room_error" && this.hasConnected) {
+          const { code } = messagePayload(envelope.payload);
+          if (
+            code === "RECONNECT_EXPIRED" ||
+            code === "ROOM_NOT_FOUND" ||
+            code === "MATCH_ALREADY_STARTED" ||
+            code === "AUTH_FAILED" ||
+            code === "PLAYER_ALREADY_CONNECTED"
+          ) {
+            this.intentionalLeave = true;
+            this.reconnecting = false;
+            const activeSocket = this.socket;
+            this.socket = null;
+            activeSocket?.close(1000, "Room session ended");
+            this.notify(this.leaveListeners);
+          }
+        }
       };
 
       socket.onerror = () => {
