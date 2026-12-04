@@ -1,14 +1,12 @@
-import { useState } from 'react';
+import { useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { Avatar, Button, Card, Chip, Screen, Sheet, Toast } from '@/components';
-import { confirmFeedback } from '@/lib/haptics';
+import { Avatar, Button, Card, Chip, Screen } from '@/components';
 import { motionDuration, useReducedMotion } from '@/lib/motion';
 import { colors, motion, spacing, typography } from '@/theme';
 
 export default function HomeScreen() {
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const router = useRouter();
   const reducedMotion = useReducedMotion();
 
   return (
@@ -32,7 +30,7 @@ export default function HomeScreen() {
           </View>
           <Text style={styles.heroTitle}>Game night{'\n'}starts here.</Text>
           <Text style={styles.heroBody}>Bring your friends together for a quick clash.</Text>
-          <Button onPress={() => setSheetOpen(true)}>Create a room</Button>
+          <Button onPress={() => router.push("/(tabs)/games")}>Create a room</Button>
           <View style={styles.orbit} />
         </Card>
       </Animated.View>
@@ -68,19 +66,6 @@ export default function HomeScreen() {
         </View>
       </Card>
 
-      <Sheet visible={sheetOpen} title="Create a room" onClose={() => setSheetOpen(false)}>
-        <Text style={styles.sheetCopy}>Private rooms and multiplayer invites are coming in a later phase.</Text>
-        <Button
-          onPress={() => {
-            setSheetOpen(false);
-            setToast('Room creation arrives in Phase 6.');
-            void confirmFeedback();
-          }}
-        >
-          Got it
-        </Button>
-      </Sheet>
-      <Toast message={toast} onHide={() => setToast(null)} />
     </Screen>
   );
 }
