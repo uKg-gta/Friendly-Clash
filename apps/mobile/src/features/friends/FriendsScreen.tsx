@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Image, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Button, Card, Screen } from '@/components';
 import { useAuth } from '@/context/AuthContext';
 import { useFriendPresence } from '@/features/friends/useFriendPresence';
@@ -18,7 +9,14 @@ import type { FriendConnection, FriendSearchResult } from '@/lib/database.types'
 import { colors, radii, spacing, typography } from '@/theme';
 
 function initials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') || '?';
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || '?'
+  );
 }
 
 function avatarUrl(path: string | null) {
@@ -134,11 +132,18 @@ export function FriendsScreen() {
   const friends = connections.filter((item) => item.status === 'accepted');
   const blocked = connections.filter((item) => item.status === 'blocked');
 
-  const personRow = (person: Pick<FriendConnection, 'user_id' | 'username' | 'display_name' | 'avatar_path'>, status?: string) => {
+  const personRow = (
+    person: Pick<FriendConnection, 'user_id' | 'username' | 'display_name' | 'avatar_path'>,
+    status?: string,
+  ) => {
     const url = avatarUrl(person.avatar_path);
     return (
       <View style={styles.person} key={person.user_id}>
-        {url ? <Image source={{ uri: url }} style={styles.avatar} /> : <Avatar initials={initials(person.display_name)} size={46} />}
+        {url ? (
+          <Image source={{ uri: url }} style={styles.avatar} />
+        ) : (
+          <Avatar initials={initials(person.display_name)} size={46} />
+        )}
         <View style={styles.personText}>
           <Text style={styles.personName}>{person.display_name}</Text>
           <Text style={styles.personHandle}>@{person.username}</Text>
@@ -155,14 +160,18 @@ export function FriendsScreen() {
           <Text style={styles.eyebrow}>YOUR CIRCLE</Text>
           <Text style={styles.title}>Friends</Text>
         </View>
-        <Button variant="secondary" onPress={() => void refresh()} disabled={loading}>Refresh</Button>
+        <Button variant="secondary" onPress={() => void refresh()} disabled={loading}>
+          Refresh
+        </Button>
       </View>
 
       <Card style={styles.inviteCard}>
         <Text style={styles.sectionTitle}>Your friend code</Text>
         <Text style={styles.code}>{friendCode || '••••••••••••••••'}</Text>
         <Text style={styles.muted}>Share your code so friends can find you.</Text>
-        <Button onPress={() => void shareInvite()} disabled={!friendCode}>Invite friends</Button>
+        <Button onPress={() => void shareInvite()} disabled={!friendCode}>
+          Invite friends
+        </Button>
       </Card>
 
       <Card style={styles.searchCard}>
@@ -196,103 +205,181 @@ export function FriendsScreen() {
               </Text>
             ) : (
               <View style={styles.actions}>
-                <Button style={styles.actionButton} onPress={() => void runAction(
-                  searchResult.user_id,
-                  () => supabase.rpc('send_friend_request', { p_target_user_id: searchResult.user_id }),
-                  'Friend request sent.',
-                )} disabled={busyId === searchResult.user_id}>
+                <Button
+                  style={styles.actionButton}
+                  onPress={() =>
+                    void runAction(
+                      searchResult.user_id,
+                      () => supabase.rpc('send_friend_request', { p_target_user_id: searchResult.user_id }),
+                      'Friend request sent.',
+                    )
+                  }
+                  disabled={busyId === searchResult.user_id}
+                >
                   {busyId === searchResult.user_id ? 'Sending…' : 'Add friend'}
                 </Button>
-                <Button style={styles.actionButton} variant="ghost" onPress={() => confirmAction(
-                  'Block player?',
-                  `Block @${searchResult.username}? They will not be able to send you friend requests.`,
-                  () => void runAction(
-                    searchResult.user_id,
-                    () => supabase.rpc('block_user', { p_target_user_id: searchResult.user_id }),
-                    'Player blocked.',
-                  ),
-                )}>Block</Button>
+                <Button
+                  style={styles.actionButton}
+                  variant="ghost"
+                  onPress={() =>
+                    confirmAction(
+                      'Block player?',
+                      `Block @${searchResult.username}? They will not be able to send you friend requests.`,
+                      () =>
+                        void runAction(
+                          searchResult.user_id,
+                          () => supabase.rpc('block_user', { p_target_user_id: searchResult.user_id }),
+                          'Player blocked.',
+                        ),
+                    )
+                  }
+                >
+                  Block
+                </Button>
               </View>
             )}
           </View>
         ) : null}
       </Card>
 
-      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
       {loading ? <ActivityIndicator color={colors.gold} /> : null}
 
       {!loading ? (
         <>
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Friend requests</Text>
-            {incoming.length === 0 && outgoing.length === 0 ? <Text style={styles.muted}>No pending requests.</Text> : null}
+            {incoming.length === 0 && outgoing.length === 0 ? (
+              <Text style={styles.muted}>No pending requests.</Text>
+            ) : null}
             {incoming.map((item) => (
               <Card key={item.user_id} style={styles.personCard}>
                 {personRow(item, 'Wants to connect')}
                 <View style={styles.actions}>
-                  <Button style={styles.actionButton} onPress={() => void runAction(
-                    item.user_id,
-                    () => supabase.rpc('respond_friend_request', { p_requester_user_id: item.user_id, p_accept: true }),
-                    'Friend request accepted.',
-                  )}>Accept</Button>
-                  <Button style={styles.actionButton} variant="ghost" onPress={() => void runAction(
-                    item.user_id,
-                    () => supabase.rpc('respond_friend_request', { p_requester_user_id: item.user_id, p_accept: false }),
-                    'Friend request declined.',
-                  )}>Decline</Button>
-                  <Button style={styles.actionButton} variant="ghost" onPress={() => confirmAction(
-                    'Block player?',
-                    `Block @${item.username} and remove this request?`,
-                    () => void runAction(
-                      item.user_id,
-                      () => supabase.rpc('block_user', { p_target_user_id: item.user_id }),
-                      'Player blocked.',
-                    ),
-                  )}>Block</Button>
+                  <Button
+                    style={styles.actionButton}
+                    onPress={() =>
+                      void runAction(
+                        item.user_id,
+                        () =>
+                          supabase.rpc('respond_friend_request', { p_requester_user_id: item.user_id, p_accept: true }),
+                        'Friend request accepted.',
+                      )
+                    }
+                  >
+                    Accept
+                  </Button>
+                  <Button
+                    style={styles.actionButton}
+                    variant="ghost"
+                    onPress={() =>
+                      void runAction(
+                        item.user_id,
+                        () =>
+                          supabase.rpc('respond_friend_request', {
+                            p_requester_user_id: item.user_id,
+                            p_accept: false,
+                          }),
+                        'Friend request declined.',
+                      )
+                    }
+                  >
+                    Decline
+                  </Button>
+                  <Button
+                    style={styles.actionButton}
+                    variant="ghost"
+                    onPress={() =>
+                      confirmAction(
+                        'Block player?',
+                        `Block @${item.username} and remove this request?`,
+                        () =>
+                          void runAction(
+                            item.user_id,
+                            () => supabase.rpc('block_user', { p_target_user_id: item.user_id }),
+                            'Player blocked.',
+                          ),
+                      )
+                    }
+                  >
+                    Block
+                  </Button>
                 </View>
               </Card>
             ))}
             {outgoing.map((item) => (
               <Card key={item.user_id} style={styles.personCard}>
                 {personRow(item, 'Request sent')}
-                <Button variant="ghost" onPress={() => confirmAction(
-                  'Cancel request?',
-                  'This friend request will be withdrawn.',
-                  () => void runAction(
-                    item.user_id,
-                    () => supabase.rpc('remove_friend', { p_other_user_id: item.user_id }),
-                    'Friend request cancelled.',
-                  ),
-                )}>Cancel request</Button>
+                <Button
+                  variant="ghost"
+                  onPress={() =>
+                    confirmAction(
+                      'Cancel request?',
+                      'This friend request will be withdrawn.',
+                      () =>
+                        void runAction(
+                          item.user_id,
+                          () => supabase.rpc('remove_friend', { p_other_user_id: item.user_id }),
+                          'Friend request cancelled.',
+                        ),
+                    )
+                  }
+                >
+                  Cancel request
+                </Button>
               </Card>
             ))}
           </View>
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Your friends · {friends.length}</Text>
-            {friends.length === 0 ? <Text style={styles.muted}>Your friends will appear here when they accept your requests.</Text> : null}
+            {friends.length === 0 ? (
+              <Text style={styles.muted}>Your friends will appear here when they accept your requests.</Text>
+            ) : null}
             {friends.map((item) => (
               <Card key={item.user_id} style={styles.personCard}>
                 {personRow(item, onlineIds.has(item.user_id) ? '● Online' : '○ Offline')}
                 <View style={styles.actions}>
-                  <Button style={styles.actionButton} variant="ghost" onPress={() => confirmAction(
-                    'Remove friend?',
-                    `Remove @${item.username} from your friends?`,
-                    () => void runAction(
-                      item.user_id,
-                      () => supabase.rpc('remove_friend', { p_other_user_id: item.user_id }),
-                      'Friend removed.',
-                    ),
-                  )}>Remove</Button>
-                  <Button style={styles.actionButton} variant="ghost" onPress={() => confirmAction(
-                    'Block player?',
-                    `Block @${item.username}? This removes the friendship and prevents new requests.`,
-                    () => void runAction(
-                      item.user_id,
-                      () => supabase.rpc('block_user', { p_target_user_id: item.user_id }),
-                      'Player blocked.',
-                    ),
-                  )}>Block</Button>
+                  <Button
+                    style={styles.actionButton}
+                    variant="ghost"
+                    onPress={() =>
+                      confirmAction(
+                        'Remove friend?',
+                        `Remove @${item.username} from your friends?`,
+                        () =>
+                          void runAction(
+                            item.user_id,
+                            () => supabase.rpc('remove_friend', { p_other_user_id: item.user_id }),
+                            'Friend removed.',
+                          ),
+                      )
+                    }
+                  >
+                    Remove
+                  </Button>
+                  <Button
+                    style={styles.actionButton}
+                    variant="ghost"
+                    onPress={() =>
+                      confirmAction(
+                        'Block player?',
+                        `Block @${item.username}? This removes the friendship and prevents new requests.`,
+                        () =>
+                          void runAction(
+                            item.user_id,
+                            () => supabase.rpc('block_user', { p_target_user_id: item.user_id }),
+                            'Player blocked.',
+                          ),
+                      )
+                    }
+                  >
+                    Block
+                  </Button>
                 </View>
               </Card>
             ))}
@@ -304,15 +391,23 @@ export function FriendsScreen() {
               {blocked.map((item) => (
                 <Card key={item.user_id} style={styles.personCard}>
                   {personRow(item, 'Blocked')}
-                  <Button variant="ghost" onPress={() => confirmAction(
-                    'Unblock player?',
-                    `Allow @${item.username} to send you a friend request again?`,
-                    () => void runAction(
-                      item.user_id,
-                      () => supabase.rpc('unblock_user', { p_target_user_id: item.user_id }),
-                      'Player unblocked.',
-                    ),
-                  )}>Unblock</Button>
+                  <Button
+                    variant="ghost"
+                    onPress={() =>
+                      confirmAction(
+                        'Unblock player?',
+                        `Allow @${item.username} to send you a friend request again?`,
+                        () =>
+                          void runAction(
+                            item.user_id,
+                            () => supabase.rpc('unblock_user', { p_target_user_id: item.user_id }),
+                            'Player unblocked.',
+                          ),
+                      )
+                    }
+                  >
+                    Unblock
+                  </Button>
                 </Card>
               ))}
             </View>
@@ -325,19 +420,50 @@ export function FriendsScreen() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  eyebrow: { color: colors.gold, fontSize: 11, fontWeight: '800', letterSpacing: 2, fontFamily: 'Manrope_800ExtraBold' },
-  title: { color: colors.text, fontSize: typography.size.display, fontWeight: '800', marginTop: spacing[2], fontFamily: 'Manrope_800ExtraBold' },
-  sectionTitle: { color: colors.text, fontSize: typography.size.title, fontWeight: '800', fontFamily: 'Manrope_800ExtraBold' },
+  eyebrow: {
+    color: colors.gold,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 2,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
+  title: {
+    color: colors.text,
+    fontSize: typography.size.display,
+    fontWeight: '800',
+    marginTop: spacing[2],
+    fontFamily: 'Manrope_800ExtraBold',
+  },
+  sectionTitle: {
+    color: colors.text,
+    fontSize: typography.size.title,
+    fontWeight: '800',
+    fontFamily: 'Manrope_800ExtraBold',
+  },
   inviteCard: { gap: spacing[3] },
   searchCard: { gap: spacing[3] },
   code: { color: colors.gold, fontSize: 24, letterSpacing: 2, fontWeight: '800', fontFamily: 'Manrope_800ExtraBold' },
   muted: { color: colors.textMuted, fontSize: typography.size.sm, lineHeight: 21, fontFamily: 'Manrope_400Regular' },
-  input: { minHeight: 50, color: colors.text, backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, borderRadius: radii.control, paddingHorizontal: spacing[4], fontFamily: 'Manrope_400Regular' },
+  input: {
+    minHeight: 50,
+    color: colors.text,
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radii.control,
+    paddingHorizontal: spacing[4],
+    fontFamily: 'Manrope_400Regular',
+  },
   result: { gap: spacing[3], paddingTop: spacing[2] },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing[3], minHeight: 48 },
   avatar: { width: 46, height: 46, borderRadius: 23, borderColor: colors.border, borderWidth: 1 },
   personText: { flex: 1, gap: 2 },
-  personName: { color: colors.text, fontSize: typography.size.body, fontWeight: '700', fontFamily: 'Manrope_800ExtraBold' },
+  personName: {
+    color: colors.text,
+    fontSize: typography.size.body,
+    fontWeight: '700',
+    fontFamily: 'Manrope_800ExtraBold',
+  },
   personHandle: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_400Regular' },
   status: { color: colors.success, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
   error: { color: colors.danger, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
