@@ -52,7 +52,7 @@
 - The `phase-2-done` annotated tag is created by the closing Prototype checks workflow only after all checks pass on the final main push.
 - The complete repository suite was not run locally in this session; GitHub Actions is the full-suite verification.
 
-## Owner decision required before Phase 6
+## Owner decision required to deploy and close Phase 6
 
 - The Colyseus server hosting provider is not selected or provisioned. Keep the first implementation within a zero-cost or owner-approved spending limit. Do not provision a paid server without explicit approval.
 - Google-only sign-in, Friendly Clash app display name and Android package ID `com.umang.friendlyclash` were confirmed during Phase 3/4.
@@ -90,5 +90,7 @@ The earlier completed Phase 1 items remain in place: pure rules separated from D
 - A private Colyseus room uses its assigned room ID as the invite code, avoiding a second, non-atomic room-code registry.
 - Supabase Auth verifies each access token. The server reads the player's own profile through the JWT-scoped Data API client; it does not require a service-role key.
 - The server accepts only action intents and binds every action to the authenticated room participant. It owns the game-core state and emits a player-scoped public view.
-- The client uses the Colyseus SDK and stores its reconnection token in SecureStore for rejoin within the room's 120-second grace period.
-- Hosting remains unselected. Local development and CI implementation proceed without provisioning paid resources; deployment needs a verified no-cost option or explicit owner approval.
+- The client uses the Colyseus SDK and stores its reconnection token in SecureStore for rejoin within the room's 120-second grace period. It requests a fresh lobby/game snapshot after listener registration and after reconnection to close the `onJoin` event timing race.
+- The room factory accepts an injectable `RandomSource` for deterministic tests while defaulting to the server's cryptographically secure RNG in production.
+- Automated coverage includes real local Colyseus SDK clients with two injected test identities, host/ready/start and turn-authority checks, player-scoped legal-move views, plus deterministic four-bot match simulations. These do not certify live Supabase credentials or native Android networking.
+- Hosting remains unselected. Local development and CI implementation proceed without provisioning paid resources; deployment needs owner selection and explicit approval for any nonzero cost.
