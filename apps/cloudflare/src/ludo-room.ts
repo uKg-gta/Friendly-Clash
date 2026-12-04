@@ -219,12 +219,14 @@ export class LudoRoom extends DurableObject<Env> {
 
   override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean): Promise<void> {
     void wasClean;
-    if (code !== 1006) {
-      try {
+    try {
+      if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) {
         socket.close(code, reason);
-      } catch {
-        // The peer may already have closed the transport.
+      } else {
+        socket.close();
       }
+    } catch {
+      // The peer may already have closed the transport.
     }
     await this.initialized;
     const attachment = this.sessions.get(socket) ?? (socket.deserializeAttachment() as SessionAttachment | null);
