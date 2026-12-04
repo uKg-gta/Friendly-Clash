@@ -52,7 +52,7 @@
 - The `phase-2-done` annotated tag is created by the closing Prototype checks workflow only after all checks pass on the final main push.
 - The complete repository suite was not run locally in this session; GitHub Actions is the full-suite verification.
 
-## Owner decision required before Phase 6
+## Owner decision required to deploy and close Phase 6
 
 - The Colyseus server hosting provider is not selected or provisioned. Keep the first implementation within a zero-cost or owner-approved spending limit. Do not provision a paid server without explicit approval.
 - Google-only sign-in, Friendly Clash app display name and Android package ID `com.umang.friendlyclash` were confirmed during Phase 3/4.
@@ -75,3 +75,22 @@ The remaining Phase 1 stabilization gaps are closed:
 - **Controller formatting:** apps/web/ludo/scripts/controller/game-controller.js now uses consistent two-space indentation.
 
 The earlier completed Phase 1 items remain in place: pure rules separated from DOM, injected dice randomness, reset invalidation for stale callbacks and the exact non-six home-arrival controller regression.
+
+
+## Phase 5 verification workflow adjustment (2026-12-04)
+
+- The owner confirmed that Supabase Realtime **Allow public access** is disabled for the Friendly Clash project.
+- The 23-assertion friendship/block/presence authorization test suite passed in a rollback-only transaction.
+- The owner approved minimizing EAS APK builds: implementation and browser/automated checks should be used continuously; installable APKs are reserved for major native verification and the final release.
+- The two-account native presence/friend-request test is deferred to final integrated Android QA. This is a documented unverified item, not a passed test.
+
+## Phase 6 implementation decisions (2026-12-04)
+
+- The authoritative server is a Node.js 22+ TypeScript workspace using Colyseus 0.18. Server dice and game randomness use Node's cryptographic random source.
+- A private Colyseus room uses its assigned room ID as the invite code, avoiding a second, non-atomic room-code registry.
+- Supabase Auth verifies each access token. The server reads the player's own profile through the JWT-scoped Data API client; it does not require a service-role key.
+- The server accepts only action intents and binds every action to the authenticated room participant. It owns the game-core state and emits a player-scoped public view.
+- The client uses the Colyseus SDK and stores its reconnection token in SecureStore for rejoin within the room's 120-second grace period. It requests a fresh lobby/game snapshot after listener registration and after reconnection to close the `onJoin` event timing race.
+- The room factory accepts an injectable `RandomSource` for deterministic tests while defaulting to the server's cryptographically secure RNG in production.
+- Automated coverage includes real local Colyseus SDK clients with two injected test identities, host/ready/start and turn-authority checks, player-scoped legal-move views, plus deterministic four-bot match simulations. These do not certify live Supabase credentials or native Android networking.
+- Hosting remains unselected. Local development and CI implementation proceed without provisioning paid resources; deployment needs owner selection and explicit approval for any nonzero cost.

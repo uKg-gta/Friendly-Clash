@@ -11,7 +11,9 @@
     "android": {
       "package": "com.umang.friendlyclash",
       "versionCode": 3,
-      "adaptiveIcon": { "backgroundColor": "#0B1020" }
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1020"
+      }
     },
     "plugins": [
       [
@@ -22,14 +24,17 @@
       ],
       "expo-secure-store"
     ],
-    "experiments": { "typedRoutes": true },
+    "experiments": {
+      "typedRoutes": true
+    },
     "extra": {
       "supabaseUrl": "https://owglmltwhgciiivbhvmr.supabase.co",
       "supabasePublishableKey": "sb_publishable_AL6Q3RkFq50yDoefqVn2pQ_X4hNk5mg",
       "googleWebClientId": "791333465208-bb89r60kbi0ohr1kbvjvs0f6ribg0djo.apps.googleusercontent.com",
       "eas": {
         "projectId": "8a91bf0e-791c-40e6-acf5-cc72feb29a66"
-      }
+      },
+      "gameServerUrl": ""
     }
   }
 }

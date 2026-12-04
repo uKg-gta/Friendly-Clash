@@ -4,6 +4,7 @@ type PublicAppConfig = {
   supabaseUrl?: unknown;
   supabasePublishableKey?: unknown;
   googleWebClientId?: unknown;
+  gameServerUrl?: unknown;
 };
 
 const extra = (Constants.expoConfig?.extra ?? {}) as PublicAppConfig;
@@ -15,8 +16,14 @@ function required(value: unknown, name: string): string {
   return value;
 }
 
+const envGameServerUrl = process.env.EXPO_PUBLIC_GAME_SERVER_URL;
+
 export const runtimeConfig = {
   supabaseUrl: required(extra.supabaseUrl, 'supabaseUrl'),
   supabasePublishableKey: required(extra.supabasePublishableKey, 'supabasePublishableKey'),
   googleWebClientId: required(extra.googleWebClientId, 'googleWebClientId'),
+  gameServerUrl:
+    (typeof envGameServerUrl === 'string' && envGameServerUrl.trim()) ||
+    (typeof extra.gameServerUrl === 'string' && extra.gameServerUrl.trim()) ||
+    '',
 };
