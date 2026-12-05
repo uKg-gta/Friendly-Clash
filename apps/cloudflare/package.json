@@ -12,7 +12,9 @@
     "deploy": "cf deploy --secrets-file .dev.vars"
   },
   "dependencies": {
-    "@friendly-clash/game-core": "0.1.0"
+    "@friendly-clash/game-core": "0.1.0",
+    "@friendly-clash/protocol": "0.1.0",
+    "@friendly-clash/room-core": "0.1.0"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.2",
