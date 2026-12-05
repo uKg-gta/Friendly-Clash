@@ -59,7 +59,7 @@ function mockSupabaseUsers(): void {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
-    const token = request.headers.get('Authorization')?.replace(/^Bearer\\s+/i, '') ?? '';
+    const token = request.headers.get('Authorization')?.replace(/^Bearer\s+/i, '') ?? '';
     const isGuest = token === 'guest-token';
     const isStress = token.startsWith('stress-');
     const user = isStress
