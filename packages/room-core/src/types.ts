@@ -1,0 +1,71 @@
+import type { LudoEvent, LudoPlayerColor, LudoPublicView, LudoState } from '@friendly-clash/game-core';
+
+export interface PlayerIdentity {
+  readonly userId: string;
+  readonly username: string;
+  readonly displayName: string;
+}
+
+export interface LobbyPlayer extends PlayerIdentity {
+  readonly color: LudoPlayerColor;
+  readonly ready: boolean;
+  readonly connected: boolean;
+}
+
+export type RoomPhase = 'lobby' | 'playing' | 'finished';
+export type PlayerLimit = 2 | 3 | 4;
+export type TurnTimerSeconds = 0 | 30 | 45 | 60 | 90;
+
+export interface RoomSnapshot {
+  readonly roomCode: string;
+  readonly hostUserId: string;
+  readonly phase: RoomPhase;
+  readonly players: readonly LobbyPlayer[];
+  readonly maxPlayers: PlayerLimit;
+  readonly turnTimerSeconds: TurnTimerSeconds;
+  readonly gameState: LudoState | null;
+  readonly offlineUntil: Readonly<Record<string, number>>;
+  readonly turnDeadlineAt: number | null;
+}
+
+export interface LobbyView {
+  readonly roomCode: string;
+  readonly hostUserId: string | null;
+  readonly phase: RoomPhase;
+  readonly players: readonly LobbyPlayer[];
+  readonly maxPlayers: PlayerLimit;
+  readonly turnTimerSeconds: TurnTimerSeconds;
+}
+
+export interface RoomAlarmResult {
+  readonly snapshot: RoomSnapshot;
+  readonly changed: boolean;
+  readonly timedOutPlayerId: string | null;
+  readonly events: readonly LudoEvent[];
+}
+
+export type RoomRuleCode =
+  | 'ROOM_ALREADY_EXISTS'
+  | 'RECONNECT_EXPIRED'
+  | 'PLAYER_ALREADY_CONNECTED'
+  | 'MATCH_ALREADY_STARTED'
+  | 'ROOM_FULL'
+  | 'NOT_IN_LOBBY'
+  | 'NOT_ROOM_PLAYER'
+  | 'NOT_ROOM_HOST'
+  | 'NOT_ENOUGH_PLAYERS'
+  | 'PLAYERS_NOT_READY'
+  | 'INVALID_ROOM_OPTIONS'
+  | 'MATCH_NOT_STARTED';
+
+export class RoomRuleError extends Error {
+  readonly code: RoomRuleCode;
+
+  constructor(code: RoomRuleCode, message: string) {
+    super(message);
+    this.name = 'RoomRuleError';
+    this.code = code;
+  }
+}
+
+export type RoomPublicView = LudoPublicView;

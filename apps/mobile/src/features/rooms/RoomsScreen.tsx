@@ -3,27 +3,13 @@ import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'rea
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
+import type { ClientMessage, LobbyView } from '@friendly-clash/protocol';
 import { Button, Card, Chip, Screen } from '@/components';
 import { useAuth } from '@/context/AuthContext';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
 
-type LobbyPlayer = {
-  userId: string;
-  username: string;
-  displayName: string;
-  color: string;
-  ready: boolean;
-  connected: boolean;
-};
-type LobbySnapshot = {
-  roomCode: string;
-  hostUserId: string | null;
-  phase: 'lobby' | 'playing' | 'finished';
-  players: LobbyPlayer[];
-  maxPlayers: 2 | 3 | 4;
-  turnTimerSeconds: 0 | 30 | 45 | 60 | 90;
-};
+type LobbySnapshot = LobbyView;
 const RECONNECTION_KEY = 'friendlyclash.room.reconnection-token';
 
 export function RoomsScreen() {
@@ -60,7 +46,7 @@ export function RoomsScreen() {
     joined.onReconnect(() => {
       saveToken();
       setNotice('Room connection restored.');
-      joined.send('sync');
+      joined.send({ type: 'sync' });
     });
     joined.onLeave(() => {
       if (roomRef.current !== joined) return;
@@ -72,7 +58,7 @@ export function RoomsScreen() {
     });
     // The server's onJoin broadcast may arrive before these listeners are registered.
     // Request a fresh per-player snapshot after all listeners are attached.
-    joined.send('sync');
+    joined.send({ type: 'sync' });
   }, []);
 
   useEffect(() => {
@@ -157,7 +143,7 @@ export function RoomsScreen() {
     setNotice('You left the room.');
   }, []);
 
-  const send = useCallback((message: string, payload?: unknown) => roomRef.current?.send(message, payload), []);
+  const send = useCallback((message: ClientMessage) => roomRef.current?.send(message), []);
   const isHost = Boolean(session?.user.id && lobby?.hostUserId === session.user.id);
   const self = lobby?.players.find((player) => player.userId === session?.user.id);
   const canStart = Boolean(
@@ -260,38 +246,38 @@ export function RoomsScreen() {
               ))}
               {lobby.phase === 'lobby' ? (
                 <>
-                  <Button variant="secondary" onPress={() => send('ready', { ready: !self?.ready })}>
+                  <Button variant="secondary" onPress={() => send({ type: 'ready', ready: !self?.ready })}>
                     {self?.ready ? 'Cancel ready' : 'I am ready'}
                   </Button>
                   {isHost ? (
                     <View style={styles.options}>
                       <Text style={styles.optionLabel}>Player limit</Text>
                       <View style={styles.chips}>
-                        {[2, 3, 4].map((value) => (
+                        {([2, 3, 4] as const).map((value) => (
                           <Chip
                             key={value}
                             label={String(value)}
                             selected={lobby.maxPlayers === value}
                             onPress={() =>
-                              send('set_options', { maxPlayers: value, turnTimerSeconds: lobby.turnTimerSeconds })
+                              send({ type: 'set_options', maxPlayers: value, turnTimerSeconds: lobby.turnTimerSeconds })
                             }
                           />
                         ))}
                       </View>
                       <Text style={styles.optionLabel}>Turn timer</Text>
                       <View style={styles.chips}>
-                        {[0, 30, 45, 60, 90].map((value) => (
+                        {([0, 30, 45, 60, 90] as const).map((value) => (
                           <Chip
                             key={value}
                             label={value === 0 ? 'Off' : `${value}s`}
                             selected={lobby.turnTimerSeconds === value}
                             onPress={() =>
-                              send('set_options', { maxPlayers: lobby.maxPlayers, turnTimerSeconds: value })
+                              send({ type: 'set_options', maxPlayers: lobby.maxPlayers, turnTimerSeconds: value })
                             }
                           />
                         ))}
                       </View>
-                      <Button onPress={() => send('start')} disabled={!canStart}>
+                      <Button onPress={() => send({ type: 'start' })} disabled={!canStart}>
                         Start Ludo
                       </Button>
                     </View>
@@ -316,7 +302,7 @@ export function RoomsScreen() {
               </Text>
               <Text style={styles.dice}>{game.diceValue === null ? '—' : game.diceValue}</Text>
               {game.phase === 'awaiting_roll' && game.currentPlayerId === session?.user.id ? (
-                <Button onPress={() => send('game_action', { type: 'roll' })}>Roll dice</Button>
+                <Button onPress={() => send({ type: 'game_action', action: { type: 'roll' } })}>Roll dice</Button>
               ) : null}
               {game.phase === 'awaiting_move' && game.currentPlayerId === session?.user.id ? (
                 <View style={styles.chips}>
@@ -324,7 +310,7 @@ export function RoomsScreen() {
                     <Chip
                       key={tokenIndex}
                       label={`Token ${tokenIndex + 1}`}
-                      onPress={() => send('game_action', { type: 'move_token', tokenIndex })}
+                      onPress={() => send({ type: 'game_action', action: { type: 'move_token', tokenIndex } })}
                     />
                   ))}
                 </View>

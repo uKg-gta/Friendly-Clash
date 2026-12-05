@@ -12,7 +12,7 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {
-    files: ['packages/game-core/src/**/*.ts'],
+    files: ['packages/game-core/src/**/*.ts', 'packages/room-core/src/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       'no-restricted-globals': [

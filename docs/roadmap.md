@@ -25,9 +25,7 @@ A private social gaming app for invited friends. Players sign in, create profile
 - Phase 3 is complete: Expo Android shell, package ID `com.umang.friendlyclash`, design system, reusable components, tabs, haptics, reduced motion, CI checks and preview APK are delivered. Physical-device installation remains distinct from CI export.
 - Phase 4 is complete based on the owner's device verification and the documented database authorization checks. No claim is made that a new device test was run as part of the Cloudflare migration.
 - Phase 5 implementation and the 23-assertion database authorization suite are complete. The owner confirmed private Realtime configuration. Two-account native presence/friend-flow verification remains part of final integrated Android QA.
-- Phase 6 Cloudflare migration implementation is now on `main` (commit `55b6acd618b5283f55d56c8deac8e93a079c24bc`). The original Colyseus implementation remains intact in `apps/server` as rollback/reference. The additive Worker uses SQLite-backed Durable Objects, Supabase JWT/profile verification, hibernatable WebSockets, server-authoritative Ludo state, alarms, reconnection records and a mobile transport adapter. GitHub Actions run 269 passed the full scripted check and Chromium E2E suite on the PR head; push run 268 also passed on the same commit. Local commands were not run in this environment.
-- Phase 6 is **not closed**. Required lifecycle tests (reconnect expiry/recovery, host departure, alarm persistence/execution, Durable Object hibernation/restore, rate limits, malformed input and four-player capacity), local validation and live two-account Android verification remain open. No Worker has been deployed and no Cloudflare resource or paid plan has been provisioned.
-- GitHub Actions workflow was changed to validation-only: it uses the committed lockfile, checks formatting without writing, has read-only repository permissions, and no longer commits generated formatting/lockfile changes to `main`.
+- Phase 6 Cloudflare migration code is on `main`. The CI repair was merged in PR [#16](https://github.com/uKg-gta/Friendly-Clash/pull/16); the temporary lockfile repair workflow was then removed in PR [#17](https://github.com/uKg-gta/Friendly-Clash/pull/17). The resulting `main` commit is `7533ebcfc4f5d8e1c23ea002397d6077dc563fd4`, and both Prototype checks and Cloudflare Durable Objects checks passed on that exact commit (push runs 47507610561 and 47507610555). The original Colyseus implementation remains intact in `apps/server` as rollback/reference. No Worker was deployed and no Cloudflare resources or paid services were provisioned.
 - Existing GitHub Pages deployment remains unchanged.
 
 ## Phase 2 — Monorepo and shared game core
@@ -78,18 +76,18 @@ Acceptance criteria:
 
 ## Phase 6 — Rooms and authoritative Ludo server
 
-**Status (2026-12-05):** Cloudflare migration code is on `main`, commit `55b6acd618b5283f55d56c8deac8e93a079c24bc`. CI PR run 269 and push run 268 passed on the same source commit. Local verification, live deployment and live Android verification remain incomplete. Do not call Phase 6 complete yet.
+**Status (2026-12-05):** CI restoration and cleanup are merged. `main` is `7533ebcfc4f5d8e1c23ea002397d6077dc563fd4`; Prototype checks (run 47507610561) and Cloudflare Durable Objects checks (run 47507610555) both passed on that commit. Checkpoint 1B adds platform-independent room transitions in `packages/room-core`, typed and validated messages in `packages/protocol`, and shared tests. Phase 6 remains open: no Worker has been deployed, no live Android multiplayer verification has occurred, and Durable Object hibernation/restore and abuse-boundary coverage are still incomplete.
 
 Architecture and acceptance criteria:
 - Preserve the original Colyseus implementation in `apps/server` until Cloudflare replacement passes integrated verification.
 - Use a Cloudflare Worker and one SQLite-backed Durable Object per private invite room.
 - Verify Supabase identity and read the player's profile under the player's own JWT; never use the service-role key in the Worker.
 - Support room creation/join by code, lobby seats, ready states, host-only options, player limits, start, reconnect, turn timers and rejoin.
-- Run Ludo through `packages/game-core`; server generates dice and owns all match state.
+- Run Ludo through `packages/game-core`; keep platform-independent room transitions in `packages/room-core` and shared client/server wire contracts plus untrusted-input parsing in `packages/protocol`. The Worker owns clocks, randomness, sockets, alarms and persistence; mobile sends typed intents only.
 - Clients send intents only; validate every action server-side.
-- Add tests for turn/rule enforcement, reconnects and expiry, hidden/private data boundaries, host departure, four-player capacity, Durable Object storage restoration, WebSocket hibernation and alarm recovery.
-- Test abuse boundaries including rate limiting, message size and malformed messages/identity.
-- Run local `npm ci`, lint, typecheck, build and all tests; distinguish local from CI results.
+- Test room rules and lifecycle transitions in `packages/room-core`: host permissions/departure, four-player capacity, reconnect grace periods, turn actions, injected timeout handling and alarm scheduling. Test the protocol parser against malformed payloads and the Worker boundary against four-seat rooms and invalid WebSocket intents.
+- Still required before closure: Durable Object hibernation/restore and storage recovery, rate-limit enforcement, malformed identity and oversized-message tests, reconnect edge cases under actual sockets, plus live two-account Android verification.
+- Require green PR CI for formatting, lint, typecheck, build, unit/integration tests and Chromium E2E. No local execution is claimed where no local runtime was used.
 - Deploy only after the Worker passes verification and the owner has a live Android build. Do not provision paid services or exceed Cloudflare free allowances without explicit approval.
 - Confirm rollback to Colyseus before removing it.
 
