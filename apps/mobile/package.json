@@ -32,7 +32,8 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-worklets": "~0.8.0",
-    "@friendly-clash/game-core": "0.1.0"
+    "@friendly-clash/game-core": "0.1.0",
+    "@friendly-clash/protocol": "0.1.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
