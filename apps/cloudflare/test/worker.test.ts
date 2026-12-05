@@ -46,7 +46,8 @@ function mockSupabaseUsers(): void {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
-    const bearer = request.headers.get('Authorization')?.replace(/^Bearer\\s+/i, '') ?? '';
+    const authorization = request.headers.get('Authorization') ?? '';
+    const bearer = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
     const suffix = bearer === 'host-token' ? 'host' : bearer === 'guest-token' ? 'guest' : bearer.replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const user = {
       id: `test-${suffix}-user`,
