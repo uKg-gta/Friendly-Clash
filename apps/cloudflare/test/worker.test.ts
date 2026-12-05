@@ -8,12 +8,21 @@ type RoomEnvelope = {
 
 function waitForAnyMessage(socket: WebSocket, types: readonly string[]): Promise<RoomEnvelope> {
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => { socket.removeEventListener('message', listener); reject(new Error('Timed out waiting for room message.')); }, 5_000);
+    const timeout = setTimeout(() => {
+      socket.removeEventListener('message', listener);
+      reject(new Error('Timed out waiting for room message.'));
+    }, 5_000);
     const listener = (event: MessageEvent) => {
       let envelope: RoomEnvelope;
-      try { envelope = JSON.parse(String(event.data)) as RoomEnvelope; } catch { return; }
+      try {
+        envelope = JSON.parse(String(event.data)) as RoomEnvelope;
+      } catch {
+        return;
+      }
       if (!types.includes(envelope.type)) return;
-      clearTimeout(timeout); socket.removeEventListener('message', listener); resolve(envelope);
+      clearTimeout(timeout);
+      socket.removeEventListener('message', listener);
+      resolve(envelope);
     };
     socket.addEventListener('message', listener);
   });
@@ -177,14 +186,16 @@ describe('Friendly Clash Cloudflare room Worker', () => {
   });
 });
 
-
 describe('versioned protocol and connection admission', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('asks stale clients to resync using the current protocol version', async () => {
     mockSupabaseUsers();
-    const create = await exports.default.fetch('https://friendly-clash.test/api/rooms', { method: 'POST', headers: { Authorization: 'Bearer host-token' } });
-    const { roomCode } = await create.json() as { roomCode: string };
+    const create = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer host-token' },
+    });
+    const { roomCode } = (await create.json()) as { roomCode: string };
     const socket = await connectPlayer(roomCode, 'host-token');
     const response = waitForMessage(socket, 'resync_required');
     socket.send(JSON.stringify({ version: 0, type: 'sync' }));
@@ -195,21 +206,26 @@ describe('versioned protocol and connection admission', () => {
 
   it('admits at most four of ten simultaneous distinct sockets in one Ludo room', async () => {
     mockSupabaseUsers();
-    const create = await exports.default.fetch('https://friendly-clash.test/api/rooms', { method: 'POST', headers: { Authorization: 'Bearer host-token' } });
-    const { roomCode } = await create.json() as { roomCode: string };
+    const create = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer host-token' },
+    });
+    const { roomCode } = (await create.json()) as { roomCode: string };
     const tokens = ['host-token', ...Array.from({ length: 9 }, (_, index) => `stress-${index + 1}`)];
-    const attempts = await Promise.all(tokens.map(async (token) => {
-      const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
-        headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
-      });
-      expect(response.status).toBe(101);
-      const socket = (response as Response & { webSocket?: WebSocket }).webSocket;
-      if (!socket) throw new Error('Expected a WebSocket.');
-      const firstMessage = waitForAnyMessage(socket, ['authenticated', 'room_error']);
-      socket.accept();
-      const message = await firstMessage;
-      return { socket, message };
-    }));
+    const attempts = await Promise.all(
+      tokens.map(async (token) => {
+        const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+          headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+        });
+        expect(response.status).toBe(101);
+        const socket = (response as Response & { webSocket?: WebSocket }).webSocket;
+        if (!socket) throw new Error('Expected a WebSocket.');
+        const firstMessage = waitForAnyMessage(socket, ['authenticated', 'room_error']);
+        socket.accept();
+        const message = await firstMessage;
+        return { socket, message };
+      }),
+    );
     const admitted = attempts.filter((attempt) => attempt.message.type === 'authenticated');
     const rejected = attempts.filter((attempt) => attempt.message.type === 'room_error');
     expect(admitted).toHaveLength(4);
@@ -219,14 +235,16 @@ describe('versioned protocol and connection admission', () => {
   });
 });
 
-
 describe('room persistence and reconnect lifecycle', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('restores the lobby snapshot and readiness when a player reconnects', async () => {
     mockSupabaseUsers();
-    const create = await exports.default.fetch('https://friendly-clash.test/api/rooms', { method: 'POST', headers: { Authorization: 'Bearer host-token' } });
-    const { roomCode } = await create.json() as { roomCode: string };
+    const create = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer host-token' },
+    });
+    const { roomCode } = (await create.json()) as { roomCode: string };
     const hostSocket = await connectPlayer(roomCode, 'host-token');
     const guestSocket = await connectPlayer(roomCode, 'guest-token');
 
@@ -249,9 +267,16 @@ describe('room persistence and reconnect lifecycle', () => {
     const lobbyUpdate = waitForMessage(reconnected, 'lobby_state');
     reconnected.send(JSON.stringify({ version: 1, type: 'sync' }));
     const lobby = await lobbyUpdate;
-    const players = (lobby.payload as { players: Array<{ userId: string; ready: boolean; connected: boolean }> }).players;
-    expect(players.find((player) => player.userId === 'test-host-user')).toMatchObject({ ready: true, connected: true });
-    expect(players.find((player) => player.userId === 'test-guest-user')).toMatchObject({ ready: true, connected: false });
+    const players = (lobby.payload as { players: Array<{ userId: string; ready: boolean; connected: boolean }> })
+      .players;
+    expect(players.find((player) => player.userId === 'test-host-user')).toMatchObject({
+      ready: true,
+      connected: true,
+    });
+    expect(players.find((player) => player.userId === 'test-guest-user')).toMatchObject({
+      ready: true,
+      connected: false,
+    });
     reconnected.close(1000, 'Test complete');
   });
 });

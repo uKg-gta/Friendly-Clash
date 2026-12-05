@@ -95,7 +95,11 @@ export class CloudflareRoom {
 
       socket.onmessage = (event) => {
         let raw: unknown;
-        try { raw = JSON.parse(String(event.data)) as unknown; } catch { return; }
+        try {
+          raw = JSON.parse(String(event.data)) as unknown;
+        } catch {
+          return;
+        }
         const parsed = parseServerMessage(raw);
         if (!parsed.ok) return;
         const envelope = parsed.value;
@@ -115,9 +119,15 @@ export class CloudflareRoom {
           return;
         }
 
-        if (envelope.type === 'resync_required') { this.send('sync'); return; }
+        if (envelope.type === 'resync_required') {
+          this.send('sync');
+          return;
+        }
         const listeners = this.messageListeners.get(envelope.type);
-        if (listeners) { const payload = 'payload' in envelope ? envelope.payload : undefined; for (const listener of listeners) listener(payload); }
+        if (listeners) {
+          const payload = 'payload' in envelope ? envelope.payload : undefined;
+          for (const listener of listeners) listener(payload);
+        }
         if (envelope.type === 'room_error' && this.hasConnected) {
           const { code } = envelope.payload;
           if (

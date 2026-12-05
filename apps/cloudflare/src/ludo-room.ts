@@ -150,7 +150,11 @@ export class LudoRoom extends DurableObject<Env> {
     }
     const parsedCommand = parseClientMessage(parsed);
     if (!parsedCommand.ok) {
-      if (parsedCommand.reason === 'stale_version') this.send(socket, { type: 'resync_required', payload: { expectedVersion: PROTOCOL_VERSION, receivedVersion: parsedCommand.receivedVersion } });
+      if (parsedCommand.reason === 'stale_version')
+        this.send(socket, {
+          type: 'resync_required',
+          payload: { expectedVersion: PROTOCOL_VERSION, receivedVersion: parsedCommand.receivedVersion },
+        });
       else this.sendError(socket, 'INVALID_MESSAGE', 'Send a supported, versioned room message.');
       return;
     }
@@ -235,63 +239,92 @@ export class LudoRoom extends DurableObject<Env> {
     await this.scheduleNextAlarm();
   }
 
-  private async authenticateSocket(socket: WebSocket, attachment: SessionAttachment, identity: PlayerIdentity): Promise<void> {
+  private async authenticateSocket(
+    socket: WebSocket,
+    attachment: SessionAttachment,
+    identity: PlayerIdentity,
+  ): Promise<void> {
     if (!this.snapshot) {
       this.sendError(socket, 'ROOM_NOT_FOUND', 'This room is no longer available.');
       socket.close(4404, 'Room not found');
       return;
     }
-    const hasActiveSession = [...this.sessions.entries()].some(([oldSocket, oldAttachment]) => oldSocket !== socket && oldAttachment.userId === identity.userId);
+    const hasActiveSession = [...this.sessions.entries()].some(
+      ([oldSocket, oldAttachment]) => oldSocket !== socket && oldAttachment.userId === identity.userId,
+    );
     let next: RoomSnapshot;
-    try { next = joinRoom(this.snapshot, identity, Date.now(), hasActiveSession); }
-    catch (error) {
+    try {
+      next = joinRoom(this.snapshot, identity, Date.now(), hasActiveSession);
+    } catch (error) {
       const code = error instanceof RoomRuleError ? error.code : 'ROOM_ACTION_FAILED';
       const closeCode = code === 'ROOM_FULL' ? 4429 : code === 'RECONNECT_EXPIRED' ? 4408 : 4409;
       this.sendError(socket, code, error instanceof Error ? error.message : 'Could not join this room.');
       socket.close(closeCode, code);
       return;
     }
-    attachment.userId = identity.userId; attachment.left = false; attachment.replaced = false;
-    socket.serializeAttachment(attachment); this.sessions.set(socket, attachment); this.commit(next);
+    attachment.userId = identity.userId;
+    attachment.left = false;
+    attachment.replaced = false;
+    socket.serializeAttachment(attachment);
+    this.sessions.set(socket, attachment);
+    this.commit(next);
     this.send(socket, { type: 'authenticated', roomCode: next.roomCode });
-    this.publishLobby(); this.sendGameState(socket, identity.userId); this.sendTurnTimer(socket, next);
+    this.publishLobby();
+    this.sendGameState(socket, identity.userId);
+    this.sendTurnTimer(socket, next);
     await this.scheduleNextAlarm();
   }
 
   private setReady(userId: string, ready: boolean): void {
     const state = this.snapshot;
     if (!state) throw new RoomRuleError('ROOM_NOT_FOUND', 'This room is no longer available.');
-    this.commit(setPlayerReady(state, userId, ready)); this.publishLobby();
+    this.commit(setPlayerReady(state, userId, ready));
+    this.publishLobby();
   }
 
   private setOptions(userId: string, maxPlayers: number, turnTimerSeconds: number): void {
     const state = this.snapshot;
     if (!state) throw new RoomRuleError('ROOM_NOT_FOUND', 'This room is no longer available.');
-    this.commit(setRoomOptions(state, userId, maxPlayers, turnTimerSeconds)); this.publishLobby();
+    this.commit(setRoomOptions(state, userId, maxPlayers, turnTimerSeconds));
+    this.publishLobby();
   }
 
   private startMatch(userId: string): void {
     const state = this.snapshot;
     if (!state) throw new RoomRuleError('ROOM_NOT_FOUND', 'This room is no longer available.');
     const next = startRoom(state, userId, Date.now());
-    this.commit(next); this.broadcast({ type: 'game_started', payload: { roomCode: state.roomCode } });
-    this.publishLobby(); this.publishGameStates(); this.publishTurnTimer(next);
+    this.commit(next);
+    this.broadcast({ type: 'game_started', payload: { roomCode: state.roomCode } });
+    this.publishLobby();
+    this.publishGameStates();
+    this.publishTurnTimer(next);
   }
 
-  private async applyPlayerAction(userId: string, action: { type: 'roll' } | { type: 'move_token'; tokenIndex: number }): Promise<void> {
+  private async applyPlayerAction(
+    userId: string,
+    action: { type: 'roll' } | { type: 'move_token'; tokenIndex: number },
+  ): Promise<void> {
     const state = this.snapshot;
     if (!state) throw new RoomRuleError('ROOM_NOT_FOUND', 'This room is no longer available.');
     const transition = applyRoomAction(state, userId, action, secureRandom, Date.now());
-    this.commit(transition.state); this.broadcast({ type: 'game_events', payload: { events: transition.events } });
-    this.publishGameStates(); this.publishTurnTimer(transition.state); await this.scheduleNextAlarm();
+    this.commit(transition.state);
+    this.broadcast({ type: 'game_events', payload: { events: transition.events } });
+    this.publishGameStates();
+    this.publishTurnTimer(transition.state);
+    await this.scheduleNextAlarm();
   }
 
   private async leavePlayer(socket: WebSocket, attachment: SessionAttachment): Promise<void> {
     const userId = attachment.userId;
     if (!userId || !this.snapshot) return;
-    attachment.left = true; socket.serializeAttachment(attachment); this.sessions.delete(socket);
+    attachment.left = true;
+    socket.serializeAttachment(attachment);
+    this.sessions.delete(socket);
     const next = leaveRoomPlayer(this.snapshot, userId, Date.now());
-    this.commit(next); this.publishLobby(); await this.scheduleNextAlarm(); socket.close(1000, 'Left room');
+    this.commit(next);
+    this.publishLobby();
+    await this.scheduleNextAlarm();
+    socket.close(1000, 'Left room');
   }
 
   private async scheduleNextAlarm(): Promise<void> {
