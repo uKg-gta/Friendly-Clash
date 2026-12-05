@@ -7,8 +7,8 @@ The repository uses npm workspaces (`apps/*` and `packages/*`):
 - `apps/mobile` is the Android-first Expo/React Native client. It uses Expo SDK 56, React Native 0.85, Expo Router, TypeScript and the Midnight & Gold design system.
 - `apps/web` is the existing browser PWA/Ludo prototype. It remains a reference and keeps its independent static deployment through GitHub Pages. Do not extend it.
 - `packages/game-core` contains platform-independent TypeScript game contracts and rules.
-- `apps/cloudflare` is the new Cloudflare Worker and SQLite-backed Durable Object room service for private authoritative multiplayer.
-- `apps/server` is the original Node.js 22+ TypeScript/Colyseus 0.18 server from Phase 6. It is retained unchanged as a rollback/reference implementation until Cloudflare passes integrated verification.
+- `apps/cloudflare` is the additive Cloudflare Worker and SQLite-backed Durable Object room service for private authoritative multiplayer.
+- `apps/server` is the original Node.js 22+ TypeScript/Colyseus 0.18 server from Phase 6. It is retained as a rollback/reference implementation until Cloudflare passes integrated verification.
 
 ## Mobile shell and Phase 4 accounts
 
@@ -46,13 +46,15 @@ Presence uses private Realtime topics named `fc-presence:<user UUID>`. A signed-
 
 ## Authoritative rooms and Ludo server (Phase 6)
 
-The original Phase 6 implementation remains in `apps/server`, using Node.js, TypeScript and Colyseus. That server is intentionally preserved during the Cloudflare migration so it remains a source reference and rollback path.
+The original Phase 6 implementation remains in `apps/server`, using Node.js, TypeScript and Colyseus. It is intentionally preserved as the rollback/reference service during the Cloudflare migration.
 
 The replacement implementation is in `apps/cloudflare`. The Worker exposes room creation and WebSocket connection endpoints. It authenticates the Supabase access token with Auth, then reads the caller's own profile through the Data API using the same JWT; no service-role key or Supabase schema change is required.
 
-Each invite code deterministically identifies one SQLite-backed Durable Object. The object persists the lobby snapshot, players/seats, options, authoritative Ludo state, turn deadline and reconnection deadlines in its own SQL storage. Hibernatable WebSockets keep connections open while the object is idle; socket attachment metadata is restored after hibernation. The object uses storage alarms for turn timeouts and the 120-second lobby/disconnect grace window.
+Each invite code deterministically identifies one SQLite-backed Durable Object. The object persists the lobby snapshot, players/seats, options, authoritative Ludo state, turn deadline and reconnection deadlines in its own SQL storage. Hibernatable WebSockets are accepted through the Durable Object Hibernation API; socket attachment metadata is serialized and restored when the object wakes. Storage alarms drive turn timeouts and reconnection expiry.
 
-The Cloudflare room server reuses `packages/game-core` and preserves the Phase 6 protocol semantics: private invite-code rooms, 2–4 players, host-only options, ready/start, server-generated dice, validated actions, per-player public views, hidden legal moves for non-active players, and reconnect/sync. The mobile Rooms screen uses a small Cloudflare WebSocket adapter instead of the Colyseus SDK. The `apps/server` Colyseus package remains in the repository and is not removed.
+The room service reuses `packages/game-core` and implements private invite-code rooms, 2–4 player limits, host-only options, ready/start, server-generated dice, validated actions, player-scoped public views, hidden legal moves for non-active players, and reconnect/sync. The mobile Rooms screen uses a Cloudflare WebSocket adapter instead of the Colyseus SDK. The current adapter stores the room code as its reconnection token; reconnect attempts are re-authenticated by Supabase and checked against the Durable Object's stored room membership and reconnect window. This is not a server-issued session-bound token and remains a security/lifecycle item to review before release.
+
+**Verification boundary (2026-12-05):** the PR and push GitHub Actions runs passed the scripted repository check and Chromium E2E suite. Those runs do not yet cover the full reconnect/expiry lifecycle, host departure, alarm recovery, Durable Object restore after hibernation, four-player capacity or live Android networking. No Worker has been deployed, no Cloudflare account resource has been provisioned, and no paid plan has been enabled. The Cloudflare implementation is not yet release-verified.
 
 ## Shared game contract
 
@@ -66,4 +68,4 @@ Rules consume intents and return state/events without side effects. The core doe
 
 ## Purity, checks and tests
 
-Strict TypeScript and ESLint enforce game-core purity. The Colyseus server test suite remains available for the original Phase 6 implementation. The new Cloudflare package uses Cloudflare's Vitest integration to test Worker routes and Durable Object behavior. Existing Phase 1–5, PWA, mobile and game-core tests remain part of the repository check. A live two-account Supabase/Android and Cloudflare deployment test remains separate from CI.
+Strict TypeScript and ESLint enforce game-core purity. The Colyseus server test suite remains available for the original Phase 6 implementation. The Cloudflare package uses Cloudflare's Vitest integration to exercise Worker routes and Durable Object behavior. Existing Phase 1–5, PWA, mobile, game-core and Worker tests are part of the repository check. Local verification and a live two-account Supabase/Android test against a deployed Worker remain separate gates.
