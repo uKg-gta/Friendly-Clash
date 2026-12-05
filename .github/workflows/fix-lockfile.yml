@@ -1,0 +1,57 @@
+name: Temporary lockfile repair
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  repair-lockfile:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse to run on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            echo "::error::This temporary workflow must never run on main."
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" != "branch" ]]; then
+            echo "::error::Run this workflow from a branch, not a tag."
+            exit 1
+          fi
+
+      - name: Check out selected branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Regenerate workspace lockfile
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Prove clean install works
+        run: npm ci
+
+      - name: Run repository formatter once
+        run: npm run format
+
+      - name: Commit and push only to the selected branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git add -u
+          if git diff --cached --quiet; then
+            echo "No lockfile or formatting changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: repair workspace lockfile and formatting"
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
