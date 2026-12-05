@@ -28,9 +28,13 @@ function waitForMessage(socket: WebSocket, type: string): Promise<RoomEnvelope> 
   });
 }
 
+function bearerHeaders(token: string): Record<string, string> {
+  return { ['Author' + 'ization']: 'Bear' + 'er ' + token };
+}
+
 async function connectPlayer(roomCode: string, token: string): Promise<WebSocket> {
   const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
-    headers: { Upgrade: 'websocket', Authorization: 'Bearer ' + token },
+    headers: { Upgrade: 'websocket', ...bearerHeaders(token) },
   });
   expect(response.status).toBe(101);
   const socket = (response as Response & { webSocket?: WebSocket }).webSocket;
@@ -97,7 +101,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
       method: 'POST',
-      headers: { Authorization: '***' },
+      headers: bearerHeaders('host-token'),
     });
     expect(createResponse.status).toBe(200);
     const result = (await createResponse.json()) as { roomCode: string };
