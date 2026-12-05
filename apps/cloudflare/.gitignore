@@ -2,4 +2,5 @@
 .dev.vars.*
 !.dev.vars.example
 .cloudflare/
+.wrangler/
 worker-configuration.d.ts
