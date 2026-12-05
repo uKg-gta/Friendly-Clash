@@ -1,23 +1,18 @@
-type MessageCallback<T = unknown> = (payload: T) => void;
+import type {
+  ClientMessage,
+  ServerMessageType,
+  ServerPayload,
+} from '@friendly-clash/protocol';
+
 type LeaveCallback = () => void;
-type SocketEnvelope = { type: string; payload?: unknown; roomCode?: string };
 
 const RECONNECT_GRACE_MS = 120_000;
-
-function messagePayload(value: unknown): { code?: string; message?: string } {
-  if (typeof value !== 'object' || value === null) return {};
-  const record = value as Record<string, unknown>;
-  return {
-    code: typeof record.code === 'string' ? record.code : undefined,
-    message: typeof record.message === 'string' ? record.message : undefined,
-  };
-}
 
 export class CloudflareRoom {
   readonly roomId: string;
   readonly reconnectionToken: string;
   private socket: WebSocket | null = null;
-  private readonly messageListeners = new Map<string, Set<MessageCallback>>();
+  private readonly messageListeners = new Map<string, Set<(payload: unknown) => void>>();
   private readonly dropListeners = new Set<LeaveCallback>();
   private readonly reconnectListeners = new Set<LeaveCallback>();
   private readonly leaveListeners = new Set<LeaveCallback>();
@@ -38,9 +33,9 @@ export class CloudflareRoom {
     this.ready = this.connect(false);
   }
 
-  onMessage<T = unknown>(type: string, callback: MessageCallback<T>): void {
-    const listeners = this.messageListeners.get(type) ?? new Set<MessageCallback>();
-    listeners.add(callback as MessageCallback);
+  onMessage<T extends ServerMessageType>(type: T, callback: (payload: ServerPayload<T>) => void): void {
+    const listeners = this.messageListeners.get(type) ?? new Set<(payload: unknown) => void>();
+    listeners.add(callback as (payload: unknown) => void);
     this.messageListeners.set(type, listeners);
   }
 
@@ -56,10 +51,8 @@ export class CloudflareRoom {
     this.leaveListeners.add(callback);
   }
 
-  send(type: string, payload?: unknown): void {
+  send(message: ClientMessage): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
-    const fields = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
-    const message = type === 'game_action' ? { type, action: fields } : { type, ...fields };
     this.socket.send(JSON.stringify(message));
   }
 
@@ -68,7 +61,7 @@ export class CloudflareRoom {
     this.reconnecting = false;
     if (this.socket?.readyState === WebSocket.OPEN) {
       try {
-        this.socket.send(JSON.stringify({ type: 'leave_room' }));
+        this.socket.send(JSON.stringify({ type: 'leave_room' } satisfies ClientMessage));
       } catch {
         // Closing the transport is still sufficient for a disconnect.
       }
@@ -101,9 +94,9 @@ export class CloudflareRoom {
       let settled = false;
 
       socket.onmessage = (event) => {
-        let envelope: SocketEnvelope;
+        let envelope: { type: string; payload?: unknown };
         try {
-          envelope = JSON.parse(String(event.data)) as SocketEnvelope;
+          envelope = JSON.parse(String(event.data)) as { type: string; payload?: unknown };
         } catch {
           return;
         }
@@ -119,8 +112,11 @@ export class CloudflareRoom {
 
         if (envelope.type === 'room_error' && !this.hasConnected && !settled) {
           settled = true;
-          const detail = messagePayload(envelope.payload);
-          reject(new Error(detail.message ?? 'Could not join the room.'));
+          const payload =
+            typeof envelope.payload === 'object' && envelope.payload !== null
+              ? (envelope.payload as { message?: unknown })
+              : {};
+          reject(new Error(typeof payload.message === 'string' ? payload.message : 'Could not join the room.'));
           return;
         }
 
@@ -130,7 +126,11 @@ export class CloudflareRoom {
         }
 
         if (envelope.type === 'room_error' && this.hasConnected) {
-          const { code } = messagePayload(envelope.payload);
+          const payload =
+            typeof envelope.payload === 'object' && envelope.payload !== null
+              ? (envelope.payload as { code?: unknown; message?: unknown })
+              : {};
+          const code = typeof payload.code === 'string' ? payload.code : '';
           if (
             code === 'RECONNECT_EXPIRED' ||
             code === 'ROOM_NOT_FOUND' ||
@@ -142,7 +142,7 @@ export class CloudflareRoom {
             this.reconnecting = false;
             if (!settled) {
               settled = true;
-              reject(new Error(messagePayload(envelope.payload).message ?? 'The room session has ended.'));
+              reject(new Error(typeof payload.message === 'string' ? payload.message : 'The room session has ended.'));
             }
             const activeSocket = this.socket;
             this.socket = null;
@@ -203,7 +203,7 @@ export class CloudflareRoom {
           return;
         }
       } catch {
-        // Retry with capped exponential backoff while the server's reconnect window remains open.
+        // Retry with capped exponential backoff while the server reconnect window remains open.
       }
     }
     this.reconnecting = false;

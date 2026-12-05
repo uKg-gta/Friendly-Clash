@@ -46,10 +46,13 @@ function mockSupabaseUsers(): void {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
-    const isGuest = request.headers.get('Authorization')?.includes('guest-token') ?? false;
-    const user = isGuest
-      ? { id: 'test-guest-user', username: 'test_guest', display_name: 'Test Guest' }
-      : { id: 'test-host-user', username: 'test_host', display_name: 'Test Host' };
+    const bearer = request.headers.get('Authorization')?.replace(/^Bearer\\s+/i, '') ?? '';
+    const suffix = bearer === 'host-token' ? 'host' : bearer === 'guest-token' ? 'guest' : bearer.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const user = {
+      id: `test-${suffix}-user`,
+      username: `test_${suffix}`,
+      display_name: `Test ${suffix}`,
+    };
 
     if (url.pathname === '/auth/v1/user') {
       return Response.json({ id: user.id });
@@ -151,6 +154,49 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const response = await exports.default.fetch('https://friendly-clash.test/api/rooms/0123456789/connect');
     expect(response.status).toBe(426);
     await response.text();
+  });
+
+  it('supports four connected players with unique Ludo colors', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer host-token' },
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'host-token');
+    const guest = await connectPlayer(result.roomCode, 'guest-token');
+    const third = await connectPlayer(result.roomCode, 'player-three-token');
+    const fourth = await connectPlayer(result.roomCode, 'player-four-token');
+
+    const lobbyUpdate = waitForMessage(host, 'lobby_state');
+    host.send(JSON.stringify({ type: 'sync' }));
+    const lobby = (await lobbyUpdate).payload as {
+      players: { userId: string; color: string }[];
+      maxPlayers: number;
+    };
+    expect(lobby.players).toHaveLength(4);
+    expect(new Set(lobby.players.map((player) => player.color)).size).toBe(4);
+    expect(lobby.maxPlayers).toBe(4);
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+    third.close(1000, 'Test complete');
+    fourth.close(1000, 'Test complete');
+  });
+
+  it('rejects malformed client intents at the WebSocket boundary', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer host-token' },
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'host-token');
+
+    const invalid = waitForMessage(host, 'room_error');
+    host.send(JSON.stringify({ type: 'game_action', action: { type: 'move_token', tokenIndex: 4 } }));
+    expect((await invalid).payload).toMatchObject({ code: 'INVALID_MESSAGE' });
+    host.close(1000, 'Test complete');
   });
 
   it('does not expose unsupported endpoints', async () => {
