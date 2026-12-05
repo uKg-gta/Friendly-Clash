@@ -36,6 +36,9 @@ jobs:
       - name: Build shared game-core package
         run: npm run build --workspace @friendly-clash/game-core
 
+      - name: Build shared protocol and room-core packages
+        run: npm run build --workspace @friendly-clash/protocol && npm run build --workspace @friendly-clash/room-core
+
       - name: Generate bindings and typecheck Worker and tests
         run: npm run typecheck --workspace @friendly-clash/cloudflare
 
