@@ -218,3 +218,40 @@ describe('versioned protocol and connection admission', () => {
     for (const attempt of attempts) attempt.socket.close(1000, 'Stress test complete');
   });
 });
+
+
+describe('room persistence and reconnect lifecycle', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('restores the lobby snapshot and readiness when a player reconnects', async () => {
+    mockSupabaseUsers();
+    const create = await exports.default.fetch('https://friendly-clash.test/api/rooms', { method: 'POST', headers: { Authorization: 'Bearer host-token' } });
+    const { roomCode } = await create.json() as { roomCode: string };
+    const hostSocket = await connectPlayer(roomCode, 'host-token');
+    const guestSocket = await connectPlayer(roomCode, 'guest-token');
+
+    const hostReady = waitForMessage(hostSocket, 'lobby_state');
+    const guestReady = waitForMessage(guestSocket, 'lobby_state');
+    hostSocket.send(JSON.stringify({ version: 1, type: 'ready', ready: true }));
+    await Promise.all([hostReady, guestReady]);
+
+    const hostReadyAgain = waitForMessage(hostSocket, 'lobby_state');
+    const guestReadyAgain = waitForMessage(guestSocket, 'lobby_state');
+    guestSocket.send(JSON.stringify({ version: 1, type: 'ready', ready: true }));
+    await Promise.all([hostReadyAgain, guestReadyAgain]);
+
+    const hostDisconnected = waitForMessage(guestSocket, 'lobby_state');
+    hostSocket.close(1000, 'Reconnect test');
+    await hostDisconnected;
+    guestSocket.close(1000, 'Reconnect test');
+
+    const reconnected = await connectPlayer(roomCode, 'host-token');
+    const lobbyUpdate = waitForMessage(reconnected, 'lobby_state');
+    reconnected.send(JSON.stringify({ version: 1, type: 'sync' }));
+    const lobby = await lobbyUpdate;
+    const players = (lobby.payload as { players: Array<{ userId: string; ready: boolean; connected: boolean }> }).players;
+    expect(players.find((player) => player.userId === 'test-host-user')).toMatchObject({ ready: true, connected: true });
+    expect(players.find((player) => player.userId === 'test-guest-user')).toMatchObject({ ready: true, connected: false });
+    reconnected.close(1000, 'Test complete');
+  });
+});
