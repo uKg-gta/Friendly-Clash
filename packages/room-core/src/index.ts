@@ -71,7 +71,7 @@ export function withTurnDeadline(state: RoomSnapshot, now: number): RoomSnapshot
   if (state.phase !== 'playing' || state.turnTimerSeconds === 0 || !playerId) return { ...state, turnDeadlineAt: null };
   return { ...state, turnDeadlineAt: now + state.turnTimerSeconds * 1_000 };
 }
-export function startRoom(state: RoomSnapshot, userId: string, rng: RandomSource, now: number): RoomSnapshot {
+export function startRoom(state: RoomSnapshot, userId: string, now: number): RoomSnapshot {
   requireLobby(state); requireHost(state, userId);
   if (state.players.length < 2) throw new RoomRuleError('NOT_ENOUGH_PLAYERS', 'Classic Ludo needs at least two players.');
   if (state.players.some((player) => !player.ready || !player.connected)) throw new RoomRuleError('PLAYERS_NOT_READY', 'Every connected player must be ready before the host can start.');
