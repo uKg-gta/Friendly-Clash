@@ -170,7 +170,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     mockSupabaseUsers();
     const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
       method: 'POST',
-      headers: { Authorization: '***' },
+      headers: bearerHeaders('host-token'),
     });
     const result = (await createResponse.json()) as { roomCode: string };
     const host = await connectPlayer(result.roomCode, 'host-token');
@@ -198,7 +198,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     mockSupabaseUsers();
     const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
       method: 'POST',
-      headers: { Authorization: '***' },
+      headers: bearerHeaders('host-token'),
     });
     const result = (await createResponse.json()) as { roomCode: string };
     const host = await connectPlayer(result.roomCode, 'host-token');
