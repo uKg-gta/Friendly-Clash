@@ -84,7 +84,7 @@ export class CloudflareRoom {
       const socket = new WebSocketWithHeaders(
         `${webSocketBase}/api/rooms/${encodeURIComponent(this.roomId)}/connect`,
         [],
-        { headers: { Authorization: `*** } },
+        { headers: { Authorization: 'Bearer ' + this.accessToken() } },
       );
       this.socket = socket;
       let settled = false;
@@ -220,7 +220,7 @@ export class CloudflareClient {
     if (gameType !== 'ludo') throw new Error('Only Ludo rooms are currently supported.');
     const response = await fetch(`${this.serverUrl.replace(/\/$/, '')}/api/rooms`, {
       method: 'POST',
-      headers: { Authorization: `*** },
+      headers: { Authorization: 'Bearer ' + this.auth.token },
     });
     const result = (await response.json()) as { roomCode?: string; error?: string };
     if (!response.ok || !result.roomCode) throw new Error(result.error ?? 'Could not create a private room.');
