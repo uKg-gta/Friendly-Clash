@@ -46,5 +46,8 @@ test('server can explicitly request resync after a stale client message', () => 
     type: 'resync_required',
     payload: { expectedVersion: PROTOCOL_VERSION, receivedVersion: 0 },
   });
-  assert.deepEqual(parseServerMessage(message), { ok: true, value: { type: 'resync_required', payload: { expectedVersion: PROTOCOL_VERSION, receivedVersion: 0 } } });
+  assert.deepEqual(parseServerMessage(message), {
+    ok: true,
+    value: { type: 'resync_required', payload: { expectedVersion: PROTOCOL_VERSION, receivedVersion: 0 } },
+  });
 });
