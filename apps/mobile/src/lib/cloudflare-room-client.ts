@@ -1,17 +1,10 @@
+import { parseServerMessage, versionClientMessage } from '@friendly-clash/protocol';
+import type { ClientMessage } from '@friendly-clash/protocol';
+
 type MessageCallback<T = unknown> = (payload: T) => void;
 type LeaveCallback = () => void;
-type SocketEnvelope = { type: string; payload?: unknown; roomCode?: string };
 
 const RECONNECT_GRACE_MS = 120_000;
-
-function messagePayload(value: unknown): { code?: string; message?: string } {
-  if (typeof value !== 'object' || value === null) return {};
-  const record = value as Record<string, unknown>;
-  return {
-    code: typeof record.code === 'string' ? record.code : undefined,
-    message: typeof record.message === 'string' ? record.message : undefined,
-  };
-}
 
 export class CloudflareRoom {
   readonly roomId: string;
@@ -59,8 +52,8 @@ export class CloudflareRoom {
   send(type: string, payload?: unknown): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
     const fields = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
-    const message = type === 'game_action' ? { type, action: fields } : { type, ...fields };
-    this.socket.send(JSON.stringify(message));
+    const message = (type === 'game_action' ? { type, action: fields } : { type, ...fields }) as ClientMessage;
+    this.socket.send(JSON.stringify(versionClientMessage(message)));
   }
 
   async leave(): Promise<void> {
@@ -68,7 +61,7 @@ export class CloudflareRoom {
     this.reconnecting = false;
     if (this.socket?.readyState === WebSocket.OPEN) {
       try {
-        this.socket.send(JSON.stringify({ type: 'leave_room' }));
+        this.socket.send(JSON.stringify(versionClientMessage({ type: 'leave_room' })));
       } catch {
         // Closing the transport is still sufficient for a disconnect.
       }
@@ -101,12 +94,11 @@ export class CloudflareRoom {
       let settled = false;
 
       socket.onmessage = (event) => {
-        let envelope: SocketEnvelope;
-        try {
-          envelope = JSON.parse(String(event.data)) as SocketEnvelope;
-        } catch {
-          return;
-        }
+        let raw: unknown;
+        try { raw = JSON.parse(String(event.data)) as unknown; } catch { return; }
+        const parsed = parseServerMessage(raw);
+        if (!parsed.ok) return;
+        const envelope = parsed.value;
 
         if (envelope.type === 'authenticated') {
           settled = true;
@@ -119,18 +111,15 @@ export class CloudflareRoom {
 
         if (envelope.type === 'room_error' && !this.hasConnected && !settled) {
           settled = true;
-          const detail = messagePayload(envelope.payload);
-          reject(new Error(detail.message ?? 'Could not join the room.'));
+          reject(new Error(envelope.payload.message ?? 'Could not join the room.'));
           return;
         }
 
+        if (envelope.type === 'resync_required') { this.send('sync'); return; }
         const listeners = this.messageListeners.get(envelope.type);
-        if (listeners) {
-          for (const listener of listeners) listener(envelope.payload);
-        }
-
+        if (listeners) { const payload = 'payload' in envelope ? envelope.payload : undefined; for (const listener of listeners) listener(payload); }
         if (envelope.type === 'room_error' && this.hasConnected) {
-          const { code } = messagePayload(envelope.payload);
+          const { code } = envelope.payload;
           if (
             code === 'RECONNECT_EXPIRED' ||
             code === 'ROOM_NOT_FOUND' ||
@@ -142,7 +131,7 @@ export class CloudflareRoom {
             this.reconnecting = false;
             if (!settled) {
               settled = true;
-              reject(new Error(messagePayload(envelope.payload).message ?? 'The room session has ended.'));
+              reject(new Error(envelope.payload.message ?? 'The room session has ended.'));
             }
             const activeSocket = this.socket;
             this.socket = null;
