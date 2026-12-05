@@ -118,33 +118,33 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     const hostReady = waitForMessage(hostSocket, 'lobby_state');
     const guestReady = waitForMessage(guestSocket, 'lobby_state');
-    hostSocket.send(JSON.stringify({ type: 'ready', ready: true }));
+    hostSocket.send(JSON.stringify({ version: 1, type: 'ready', ready: true }));
     await Promise.all([hostReady, guestReady]);
 
     const hostReadyAgain = waitForMessage(hostSocket, 'lobby_state');
     const guestReadyAgain = waitForMessage(guestSocket, 'lobby_state');
-    guestSocket.send(JSON.stringify({ type: 'ready', ready: true }));
+    guestSocket.send(JSON.stringify({ version: 1, type: 'ready', ready: true }));
     await Promise.all([hostReadyAgain, guestReadyAgain]);
 
     const hostStarted = waitForMessage(hostSocket, 'game_started');
     const guestStarted = waitForMessage(guestSocket, 'game_started');
     const hostGameStarted = waitForMessage(hostSocket, 'game_state');
     const guestGameStarted = waitForMessage(guestSocket, 'game_state');
-    hostSocket.send(JSON.stringify({ type: 'start' }));
+    hostSocket.send(JSON.stringify({ version: 1, type: 'start' }));
     await Promise.all([hostStarted, guestStarted]);
     const initialViews = await Promise.all([hostGameStarted, guestGameStarted]);
     expect((initialViews[0]?.payload as { viewerPlayerId: string }).viewerPlayerId).toBe('test-host-user');
     expect((initialViews[1]?.payload as { viewerPlayerId: string }).viewerPlayerId).toBe('test-guest-user');
 
     const guestError = waitForMessage(guestSocket, 'room_error');
-    guestSocket.send(JSON.stringify({ type: 'game_action', action: { type: 'roll' } }));
+    guestSocket.send(JSON.stringify({ version: 1, type: 'game_action', action: { type: 'roll' } }));
     expect((await guestError).payload).toMatchObject({ code: 'NOT_YOUR_TURN' });
 
     const hostEvents = waitForMessage(hostSocket, 'game_events');
     const guestEvents = waitForMessage(guestSocket, 'game_events');
     const hostGame = waitForMessage(hostSocket, 'game_state');
     const guestGame = waitForMessage(guestSocket, 'game_state');
-    hostSocket.send(JSON.stringify({ type: 'game_action', action: { type: 'roll' } }));
+    hostSocket.send(JSON.stringify({ version: 1, type: 'game_action', action: { type: 'roll' } }));
     await Promise.all([hostEvents, guestEvents]);
     const views = await Promise.all([hostGame, guestGame]);
     const hostView = views[0]?.payload as { currentPlayerId: string; legalTokenIndices: number[] };
