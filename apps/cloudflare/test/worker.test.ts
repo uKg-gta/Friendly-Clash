@@ -55,9 +55,9 @@ function mockSupabaseUsers(): void {
           ? 'guest'
           : bearer.replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const user = {
-      id: `test-${suffix}-user`,
-      username: `test_${suffix}`,
-      display_name: `Test ${suffix}`,
+      id: 'test-' + suffix + '-user',
+      username: 'test_' + suffix,
+      display_name: 'Test ' + suffix,
     };
 
     if (url.pathname === '/auth/v1/user') {
