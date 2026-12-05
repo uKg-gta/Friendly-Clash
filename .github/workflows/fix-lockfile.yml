@@ -1,0 +1,58 @@
+name: Temporary lockfile repair
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  repair-lockfile:
+    if: github.event.pull_request.number == 16 && github.event.pull_request.head.ref == 'fix/restore-green-main' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse to run outside the repair branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == "refs/heads/main" || "${GITHUB_HEAD_REF}" != "fix/restore-green-main" ]]; then
+            echo "::error::This temporary workflow may only write to fix/restore-green-main."
+            exit 1
+          fi
+
+      - name: Check out the repair branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/restore-green-main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Regenerate workspace lockfile
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Prove clean install works
+        run: npm ci
+
+      - name: Run repository formatter once
+        run: npm run format
+
+      - name: Commit and push only to the repair branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git add -u
+          if git diff --cached --quiet; then
+            echo "No lockfile or formatting changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: repair workspace lockfile and formatting"
+          git push origin "HEAD:refs/heads/fix/restore-green-main"

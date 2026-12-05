@@ -1,19 +1,19 @@
-import { bindings, defineConfig, exports } from "cf/config";
-import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+import { bindings, defineConfig, exports } from 'cf/config';
+import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
 export default defineConfig(({ mode }) => ({
-  accountId: "08731348d4b004a5d2fc4d47d16156b6",
+  accountId: '08731348d4b004a5d2fc4d47d16156b6',
   worker: {
-    name: "friendly-clash-room-server",
+    name: 'friendly-clash-room-server',
     entrypoint,
-    compatibilityDate: "2026-12-04",
-    compatibilityFlags: ["enable_ctx_exports"],
+    compatibilityDate: '2026-12-04',
+    compatibilityFlags: ['enable_ctx_exports'],
     exports: {
-      LudoRoom: exports.durableObject({ storage: "sqlite" }),
+      LudoRoom: exports.durableObject({ storage: 'sqlite' }),
     },
     env: {
-      SUPABASE_URL: mode === "test" ? bindings.text("https://friendly-clash.test") : bindings.secret(),
-      SUPABASE_PUBLISHABLE_KEY: mode === "test" ? bindings.text("test-publishable-key") : bindings.secret(),
+      SUPABASE_URL: mode === 'test' ? bindings.text('https://friendly-clash.test') : bindings.secret(),
+      SUPABASE_PUBLISHABLE_KEY: mode === 'test' ? bindings.text('test-publishable-key') : bindings.secret(),
     },
     observability: {
       enabled: true,

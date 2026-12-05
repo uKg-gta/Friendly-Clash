@@ -1,0 +1,46 @@
+name: Cloudflare Durable Objects checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/cloudflare/**"
+      - "packages/**"
+      - ".github/workflows/cloudflare-durable-checks.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/cloudflare/**"
+      - "packages/**"
+      - ".github/workflows/cloudflare-durable-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  durable-objects:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Build shared game-core package
+        run: npm run build --workspace @friendly-clash/game-core
+
+      - name: Generate bindings and typecheck Worker and tests
+        run: npm run typecheck --workspace @friendly-clash/cloudflare
+
+      - name: Build Worker bundle (no deployment)
+        run: npm run build --workspace @friendly-clash/cloudflare
+
+      - name: Run Durable Objects integration tests
+        run: npm run test --workspace @friendly-clash/cloudflare
