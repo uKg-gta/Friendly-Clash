@@ -30,7 +30,7 @@ function waitForMessage(socket: WebSocket, type: string): Promise<RoomEnvelope> 
 
 async function connectPlayer(roomCode: string, token: string): Promise<WebSocket> {
   const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
-    headers: { Upgrade: 'websocket', Authorization: `*** },
+    headers: { Upgrade: 'websocket', Authorization: 'Bearer ' + token },
   });
   expect(response.status).toBe(101);
   const socket = (response as Response & { webSocket?: WebSocket }).webSocket;
