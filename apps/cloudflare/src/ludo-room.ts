@@ -12,6 +12,8 @@ import {
   setPlayerReady,
   setRoomOptions,
   startRoom,
+  restoreRoomSnapshot,
+  serializeRoomSnapshot,
 } from '@friendly-clash/room-core';
 import { PROTOCOL_VERSION, parseClientMessage, versionServerMessage } from '@friendly-clash/protocol';
 import type { PlayerIdentity, RoomSnapshot, ServerMessage } from './types.js';
@@ -64,7 +66,7 @@ export class LudoRoom extends DurableObject<Env> {
         'CREATE TABLE IF NOT EXISTS room_state (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)',
       );
       const rows = this.ctx.storage.sql.exec<{ data: string }>('SELECT data FROM room_state WHERE id = 1').toArray();
-      if (rows[0]) this.snapshot = JSON.parse(rows[0].data) as RoomSnapshot;
+      if (rows[0]) this.snapshot = restoreRoomSnapshot(rows[0].data);
       for (const socket of this.ctx.getWebSockets()) {
         const attachment = socket.deserializeAttachment() as SessionAttachment | null;
         if (attachment) this.sessions.set(socket, attachment);
@@ -271,7 +273,7 @@ export class LudoRoom extends DurableObject<Env> {
   private startMatch(userId: string): void {
     const state = this.snapshot;
     if (!state) throw new RoomRuleError('ROOM_NOT_FOUND', 'This room is no longer available.');
-    const next = startRoom(state, userId, secureRandom, Date.now());
+    const next = startRoom(state, userId, Date.now());
     this.commit(next); this.broadcast({ type: 'game_started', payload: { roomCode: state.roomCode } });
     this.publishLobby(); this.publishGameStates(); this.publishTurnTimer(next);
   }
@@ -290,14 +292,6 @@ export class LudoRoom extends DurableObject<Env> {
     attachment.left = true; socket.serializeAttachment(attachment); this.sessions.delete(socket);
     const next = leaveRoomPlayer(this.snapshot, userId, Date.now());
     this.commit(next); this.publishLobby(); await this.scheduleNextAlarm(); socket.close(1000, 'Left room');
-  }
-
-  private async scheduleNextAlarm(state: RoomSnapshot, now: number): RoomSnapshot {
-    const playerId = currentPlayerId(state.gameState);
-    if (state.phase !== 'playing' || state.turnTimerSeconds === 0 || !playerId) {
-      return { ...state, turnDeadlineAt: null };
-    }
-    return { ...state, turnDeadlineAt: now + state.turnTimerSeconds * 1_000 };
   }
 
   private async scheduleNextAlarm(): Promise<void> {
@@ -395,7 +389,7 @@ export class LudoRoom extends DurableObject<Env> {
   private commit(next: RoomSnapshot): void {
     this.ctx.storage.sql.exec(
       'INSERT INTO room_state (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data',
-      JSON.stringify(next),
+      serializeRoomSnapshot(next),
     );
     this.snapshot = next;
   }
