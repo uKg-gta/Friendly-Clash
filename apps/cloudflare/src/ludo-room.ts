@@ -1,15 +1,22 @@
 import { DurableObject } from 'cloudflare:workers';
+import { type LudoState } from '@friendly-clash/game-core';
 import {
-  LUDO_PLAYER_COLORS,
-  LudoRuleError,
-  ludoGame,
-  type LudoEvent,
-  type LudoPublicView,
-  type LudoState,
-} from '@friendly-clash/game-core';
-import type { ClientMessage, LobbyPlayer, PlayerIdentity, RoomSnapshot, ServerMessage } from './types.js';
-
-const RECONNECT_GRACE_MS = 120_000;
+  RoomRuleError,
+  applyRoomAction,
+  createRoomSnapshot,
+  disconnectRoomPlayer,
+  getPlayerGameView,
+  joinRoom,
+  leaveRoomPlayer,
+  processRoomDeadlines,
+  setPlayerReady,
+  setRoomOptions,
+  startRoom,
+  restoreRoomSnapshot,
+  serializeRoomSnapshot,
+} from '@friendly-clash/room-core';
+import { PROTOCOL_VERSION, parseClientMessage, versionServerMessage } from '@friendly-clash/protocol';
+import type { PlayerIdentity, RoomSnapshot, ServerMessage } from './types.js';
 const MAX_MESSAGE_BYTES = 8_192;
 const MAX_MESSAGES_PER_SECOND = 12;
 
@@ -29,38 +36,6 @@ function secureRandom(): number {
   const values = new Uint32Array(1);
   crypto.getRandomValues(values);
   return values[0]! / 0x1_0000_0000;
-}
-
-function parseClientMessage(value: unknown): ClientMessage | null {
-  if (!isRecord(value) || typeof value.type !== 'string') return null;
-  if (value.type === 'sync') return { type: 'sync' };
-  if (value.type === 'ready' && typeof value.ready === 'boolean') return { type: 'ready', ready: value.ready };
-  if (
-    value.type === 'set_options' &&
-    typeof value.maxPlayers === 'number' &&
-    typeof value.turnTimerSeconds === 'number'
-  ) {
-    return { type: 'set_options', maxPlayers: value.maxPlayers, turnTimerSeconds: value.turnTimerSeconds };
-  }
-  if (value.type === 'start') return { type: 'start' };
-  if (
-    value.type === 'game_action' &&
-    isRecord(value.action) &&
-    (value.action.type === 'roll' ||
-      (value.action.type === 'move_token' &&
-        typeof value.action.tokenIndex === 'number' &&
-        Number.isInteger(value.action.tokenIndex)))
-  ) {
-    return {
-      type: 'game_action',
-      action:
-        value.action.type === 'roll'
-          ? { type: 'roll' }
-          : { type: 'move_token', tokenIndex: value.action.tokenIndex as number },
-    };
-  }
-  if (value.type === 'leave_room') return { type: 'leave_room' };
-  return null;
 }
 
 function lobbyView(snapshot: RoomSnapshot) {
@@ -91,7 +66,7 @@ export class LudoRoom extends DurableObject<Env> {
         'CREATE TABLE IF NOT EXISTS room_state (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)',
       );
       const rows = this.ctx.storage.sql.exec<{ data: string }>('SELECT data FROM room_state WHERE id = 1').toArray();
-      if (rows[0]) this.snapshot = JSON.parse(rows[0].data) as RoomSnapshot;
+      if (rows[0]) this.snapshot = restoreRoomSnapshot(rows[0].data);
       for (const socket of this.ctx.getWebSockets()) {
         const attachment = socket.deserializeAttachment() as SessionAttachment | null;
         if (attachment) this.sessions.set(socket, attachment);
@@ -103,23 +78,7 @@ export class LudoRoom extends DurableObject<Env> {
   async initialize(input: { roomCode: string; host: PlayerIdentity }): Promise<void> {
     await this.initialized;
     if (this.snapshot) throw new Error('This room code is already in use.');
-    const host: LobbyPlayer = {
-      ...input.host,
-      color: LUDO_PLAYER_COLORS[0],
-      ready: false,
-      connected: false,
-    };
-    const initial: RoomSnapshot = {
-      roomCode: input.roomCode,
-      hostUserId: input.host.userId,
-      phase: 'lobby',
-      players: [host],
-      maxPlayers: 4,
-      turnTimerSeconds: 60,
-      gameState: null,
-      offlineUntil: {},
-      turnDeadlineAt: null,
-    };
+    const initial = createRoomSnapshot(input.roomCode, input.host);
     this.commit(initial);
     await this.scheduleNextAlarm();
   }
@@ -189,12 +148,17 @@ export class LudoRoom extends DurableObject<Env> {
       this.sendError(socket, 'INVALID_MESSAGE', 'Send a valid room message.');
       return;
     }
-    const command = parseClientMessage(parsed);
-    if (!command) {
-      this.sendError(socket, 'INVALID_MESSAGE', 'Send a supported room message.');
+    const parsedCommand = parseClientMessage(parsed);
+    if (!parsedCommand.ok) {
+      if (parsedCommand.reason === 'stale_version')
+        this.send(socket, {
+          type: 'resync_required',
+          payload: { expectedVersion: PROTOCOL_VERSION, receivedVersion: parsedCommand.receivedVersion },
+        });
+      else this.sendError(socket, 'INVALID_MESSAGE', 'Send a supported, versioned room message.');
       return;
     }
-
+    const command = parsedCommand.value;
     try {
       switch (command.type) {
         case 'sync':
@@ -222,7 +186,7 @@ export class LudoRoom extends DurableObject<Env> {
     } catch (error) {
       this.sendError(
         socket,
-        error instanceof LudoRuleError ? error.code : 'ROOM_ACTION_FAILED',
+        error instanceof RoomRuleError ? error.code : 'ROOM_ACTION_FAILED',
         error instanceof Error ? error.message : 'The room action could not be completed.',
       );
     }
@@ -251,14 +215,7 @@ export class LudoRoom extends DurableObject<Env> {
 
     const player = this.snapshot.players.find((item) => item.userId === attachment.userId);
     if (!player) return;
-    const offlineUntil = { ...this.snapshot.offlineUntil, [attachment.userId]: Date.now() + RECONNECT_GRACE_MS };
-    const next: RoomSnapshot = {
-      ...this.snapshot,
-      players: this.snapshot.players.map((item) =>
-        item.userId === attachment.userId ? { ...item, connected: false } : item,
-      ),
-      offlineUntil,
-    };
+    const next = disconnectRoomPlayer(this.snapshot, attachment.userId, Date.now());
     this.commit(next);
     this.publishLobby();
     await this.scheduleNextAlarm();
@@ -267,38 +224,17 @@ export class LudoRoom extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     await this.initialized;
     if (!this.snapshot) return;
-    const now = Date.now();
-    let next: RoomSnapshot = { ...this.snapshot, offlineUntil: { ...this.snapshot.offlineUntil } };
-    let changed = false;
-
-    for (const [userId, deadline] of Object.entries(next.offlineUntil)) {
-      if (deadline > now) continue;
-      if (next.phase === 'lobby') {
-        next = this.removeLobbyPlayer(next, userId);
-        changed = true;
+    const result = processRoomDeadlines(this.snapshot, Date.now(), secureRandom);
+    if (result.changed) {
+      this.commit(result.state);
+      if (result.timedOutPlayerId && result.events.length > 0) {
+        this.broadcast({ type: 'turn_timed_out', payload: { playerId: result.timedOutPlayerId } });
+        this.broadcast({ type: 'game_events', payload: { events: result.events } });
       }
-      // During a match, retain the expired timestamp as a durable tombstone.
-      // It prevents an old room code from bypassing the 120-second rejoin window.
-    }
-
-    if (next.phase === 'playing' && next.turnDeadlineAt !== null && next.turnDeadlineAt <= now) {
-      const expectedPlayerId = currentPlayerId(next.gameState);
-      const timeoutResult = this.autoPlayCurrentTurn(next);
-      next = timeoutResult.state;
-      if (timeoutResult.events.length > 0 && next.gameState) {
-        this.broadcast({ type: 'turn_timed_out', payload: { playerId: expectedPlayerId ?? '' } });
-        this.broadcast({ type: 'game_events', payload: { events: timeoutResult.events } });
-      }
-      next = this.withTurnDeadline(next, now);
-      changed = true;
-    }
-
-    if (changed) {
-      this.commit(next);
       this.publishLobby();
       this.publishGameStates();
-      if (next.phase === 'finished') this.broadcastTurnTimerDisabled();
-      else this.publishTurnTimer(next);
+      if (result.state.phase === 'finished') this.broadcastTurnTimerDisabled();
+      else this.publishTurnTimer(result.state);
     }
     await this.scheduleNextAlarm();
   }
@@ -313,66 +249,19 @@ export class LudoRoom extends DurableObject<Env> {
       socket.close(4404, 'Room not found');
       return;
     }
-
-    const now = Date.now();
-    const current = this.snapshot.players.find((player) => player.userId === identity.userId);
-    const expired =
-      current &&
-      (this.snapshot.offlineUntil[identity.userId] ?? 0) > 0 &&
-      this.snapshot.offlineUntil[identity.userId]! <= now;
-
-    if (expired && this.snapshot.phase === 'lobby') {
-      this.commit(this.removeLobbyPlayer(this.snapshot, identity.userId));
-    } else if (expired && current) {
-      attachment.left = true;
-      socket.serializeAttachment(attachment);
-      this.sendError(socket, 'RECONNECT_EXPIRED', 'Your room reconnection window has expired.');
-      socket.close(4408, 'Reconnection expired');
+    const hasActiveSession = [...this.sessions.entries()].some(
+      ([oldSocket, oldAttachment]) => oldSocket !== socket && oldAttachment.userId === identity.userId,
+    );
+    let next: RoomSnapshot;
+    try {
+      next = joinRoom(this.snapshot, identity, Date.now(), hasActiveSession);
+    } catch (error) {
+      const code = error instanceof RoomRuleError ? error.code : 'ROOM_ACTION_FAILED';
+      const closeCode = code === 'ROOM_FULL' ? 4429 : code === 'RECONNECT_EXPIRED' ? 4408 : 4409;
+      this.sendError(socket, code, error instanceof Error ? error.message : 'Could not join this room.');
+      socket.close(closeCode, code);
       return;
     }
-
-    const existing = this.snapshot.players.find((player) => player.userId === identity.userId);
-    let next = this.snapshot;
-    if (existing) {
-      const activeSocket = [...this.sessions.entries()].find(
-        ([oldSocket, oldAttachment]) => oldSocket !== socket && oldAttachment.userId === identity.userId,
-      )?.[0];
-      if (existing.connected && activeSocket) {
-        this.sendError(socket, 'PLAYER_ALREADY_CONNECTED', 'This account is already connected to the room.');
-        socket.close(4409, 'Player already connected');
-        return;
-      }
-      next = {
-        ...next,
-        players: next.players.map((player) =>
-          player.userId === identity.userId ? { ...player, connected: true } : player,
-        ),
-        offlineUntil: Object.fromEntries(Object.entries(next.offlineUntil).filter(([id]) => id !== identity.userId)),
-      };
-    } else {
-      if (next.phase !== 'lobby') {
-        this.sendError(socket, 'MATCH_ALREADY_STARTED', 'This match has already started.');
-        socket.close(4409, 'Match already started');
-        return;
-      }
-      if (next.players.length >= next.maxPlayers) {
-        this.sendError(socket, 'ROOM_FULL', 'This room has no free seats.');
-        socket.close(4429, 'Room full');
-        return;
-      }
-      const color = LUDO_PLAYER_COLORS.find((candidate) => !next.players.some((player) => player.color === candidate));
-      if (!color) {
-        this.sendError(socket, 'ROOM_FULL', 'This room has no free seats.');
-        socket.close(4429, 'Room full');
-        return;
-      }
-      next = {
-        ...next,
-        hostUserId: next.hostUserId || identity.userId,
-        players: [...next.players, { ...identity, color, ready: false, connected: true }],
-      };
-    }
-
     attachment.userId = identity.userId;
     attachment.left = false;
     attachment.replaced = false;
@@ -387,43 +276,23 @@ export class LudoRoom extends DurableObject<Env> {
   }
 
   private setReady(userId: string, ready: boolean): void {
-    const state = this.requireLobby();
-    this.requirePlayer(state, userId);
-    this.commit({
-      ...state,
-      players: state.players.map((player) => (player.userId === userId ? { ...player, ready } : player)),
-    });
+    const state = this.snapshot;
+    if (!state) throw new RoomRuleError('ROOM_NOT_FOUND', 'This room is no longer available.');
+    this.commit(setPlayerReady(state, userId, ready));
     this.publishLobby();
   }
 
   private setOptions(userId: string, maxPlayers: number, turnTimerSeconds: number): void {
-    const state = this.requireLobby();
-    this.requireHost(state, userId);
-    if (![2, 3, 4].includes(maxPlayers) || maxPlayers < state.players.length) {
-      throw new Error('Choose a room size from 2–4 that fits current players.');
-    }
-    if (![0, 30, 45, 60, 90].includes(turnTimerSeconds)) {
-      throw new Error('Choose a turn timer of 0, 30, 45, 60 or 90 seconds.');
-    }
-    this.commit({
-      ...state,
-      maxPlayers: maxPlayers as 2 | 3 | 4,
-      turnTimerSeconds: turnTimerSeconds as 0 | 30 | 45 | 60 | 90,
-    });
+    const state = this.snapshot;
+    if (!state) throw new RoomRuleError('ROOM_NOT_FOUND', 'This room is no longer available.');
+    this.commit(setRoomOptions(state, userId, maxPlayers, turnTimerSeconds));
     this.publishLobby();
   }
 
   private startMatch(userId: string): void {
-    const state = this.requireLobby();
-    this.requireHost(state, userId);
-    if (state.players.length < 2) throw new Error('Classic Ludo needs at least two players.');
-    if (state.players.some((player) => !player.ready || !player.connected)) {
-      throw new Error('Every connected player must be ready before the host can start.');
-    }
-    const gameState = ludoGame.createInitialState({
-      players: state.players.map((player) => ({ id: player.userId, color: player.color })),
-    });
-    const next = this.withTurnDeadline({ ...state, phase: 'playing', gameState }, Date.now());
+    const state = this.snapshot;
+    if (!state) throw new RoomRuleError('ROOM_NOT_FOUND', 'This room is no longer available.');
+    const next = startRoom(state, userId, Date.now());
     this.commit(next);
     this.broadcast({ type: 'game_started', payload: { roomCode: state.roomCode } });
     this.publishLobby();
@@ -436,56 +305,13 @@ export class LudoRoom extends DurableObject<Env> {
     action: { type: 'roll' } | { type: 'move_token'; tokenIndex: number },
   ): Promise<void> {
     const state = this.snapshot;
-    if (!state?.gameState || state.phase !== 'playing') throw new Error('The Ludo match has not started.');
-    this.requirePlayer(state, userId);
-    const previousPlayerId = currentPlayerId(state.gameState);
-    const previousPhase = state.gameState.phase;
-    const transition = ludoGame.applyAction(
-      state.gameState,
-      action.type === 'roll'
-        ? { type: 'roll', playerId: userId }
-        : { type: 'move_token', playerId: userId, tokenIndex: action.tokenIndex },
-      secureRandom,
-    );
-    const finished = ludoGame.isFinished(transition.state);
-    let next: RoomSnapshot = {
-      ...state,
-      gameState: transition.state,
-      phase: finished ? 'finished' : 'playing',
-    };
-    const shouldResetTimer =
-      currentPlayerId(transition.state) !== previousPlayerId ||
-      previousPhase === 'awaiting_move' ||
-      transition.events.some((event) => event.type === 'extra_turn');
-    if (shouldResetTimer || finished) next = this.withTurnDeadline(next, Date.now());
-    this.commit(next);
+    if (!state) throw new RoomRuleError('ROOM_NOT_FOUND', 'This room is no longer available.');
+    const transition = applyRoomAction(state, userId, action, secureRandom, Date.now());
+    this.commit(transition.state);
     this.broadcast({ type: 'game_events', payload: { events: transition.events } });
     this.publishGameStates();
-    this.publishTurnTimer(next);
+    this.publishTurnTimer(transition.state);
     await this.scheduleNextAlarm();
-  }
-
-  private autoPlayCurrentTurn(state: RoomSnapshot): { state: RoomSnapshot; events: LudoEvent[] } {
-    if (!state.gameState) return { state, events: [] };
-    const initialPlayerId = currentPlayerId(state.gameState);
-    if (!initialPlayerId) return { state, events: [] };
-    const events: LudoEvent[] = [];
-    let gameState = state.gameState;
-    let phase = state.phase;
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      if (phase !== 'playing' || currentPlayerId(gameState) !== initialPlayerId) break;
-      const actions = ludoGame.getLegalActions(gameState, initialPlayerId);
-      if (actions.length === 0) break;
-      const selected = actions[Math.floor(secureRandom() * actions.length)]!;
-      const transition = ludoGame.applyAction(gameState, selected, secureRandom);
-      gameState = transition.state;
-      events.push(...transition.events);
-      if (ludoGame.isFinished(gameState)) {
-        phase = 'finished';
-        break;
-      }
-    }
-    return { state: { ...state, gameState, phase }, events };
   }
 
   private async leavePlayer(socket: WebSocket, attachment: SessionAttachment): Promise<void> {
@@ -494,37 +320,11 @@ export class LudoRoom extends DurableObject<Env> {
     attachment.left = true;
     socket.serializeAttachment(attachment);
     this.sessions.delete(socket);
-    let next: RoomSnapshot;
-    if (this.snapshot.phase === 'lobby') next = this.removeLobbyPlayer(this.snapshot, userId);
-    else {
-      next = {
-        ...this.snapshot,
-        players: this.snapshot.players.map((player) =>
-          player.userId === userId ? { ...player, connected: false } : player,
-        ),
-        offlineUntil: { ...this.snapshot.offlineUntil, [userId]: Date.now() + RECONNECT_GRACE_MS },
-      };
-    }
+    const next = leaveRoomPlayer(this.snapshot, userId, Date.now());
     this.commit(next);
     this.publishLobby();
     await this.scheduleNextAlarm();
     socket.close(1000, 'Left room');
-  }
-
-  private removeLobbyPlayer(state: RoomSnapshot, userId: string): RoomSnapshot {
-    const players = state.players.filter((player) => player.userId !== userId);
-    const hostUserId = state.hostUserId === userId ? (players[0]?.userId ?? '') : state.hostUserId;
-    const offlineUntil = { ...state.offlineUntil };
-    delete offlineUntil[userId];
-    return { ...state, players, hostUserId, offlineUntil };
-  }
-
-  private withTurnDeadline(state: RoomSnapshot, now: number): RoomSnapshot {
-    const playerId = currentPlayerId(state.gameState);
-    if (state.phase !== 'playing' || state.turnTimerSeconds === 0 || !playerId) {
-      return { ...state, turnDeadlineAt: null };
-    }
-    return { ...state, turnDeadlineAt: now + state.turnTimerSeconds * 1_000 };
   }
 
   private async scheduleNextAlarm(): Promise<void> {
@@ -539,23 +339,6 @@ export class LudoRoom extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Math.min(...deadlines));
   }
 
-  private requireLobby(): RoomSnapshot {
-    const state = this.snapshot;
-    if (!state || state.phase !== 'lobby') throw new Error('This action is only available in the lobby.');
-    return state;
-  }
-
-  private requirePlayer(state: RoomSnapshot, userId: string): LobbyPlayer {
-    const player = state.players.find((item) => item.userId === userId);
-    if (!player) throw new Error('You are not a player in this room.');
-    return player;
-  }
-
-  private requireHost(state: RoomSnapshot, userId: string): void {
-    this.requirePlayer(state, userId);
-    if (state.hostUserId !== userId) throw new Error('Only the room host can change room options or start the match.');
-  }
-
   private sendLobby(socket: WebSocket): void {
     if (this.snapshot) this.send(socket, { type: 'lobby_state', payload: lobbyView(this.snapshot) });
   }
@@ -567,8 +350,8 @@ export class LudoRoom extends DurableObject<Env> {
   private sendGameState(socket: WebSocket, userId: string): void {
     const state = this.snapshot;
     if (!state?.gameState) return;
-    const view: LudoPublicView = ludoGame.getPublicView(state.gameState, userId);
-    this.send(socket, { type: 'game_state', payload: view });
+    const view = getPlayerGameView(state, userId);
+    if (view) this.send(socket, { type: 'game_state', payload: view });
   }
 
   private publishGameStates(): void {
@@ -613,7 +396,7 @@ export class LudoRoom extends DurableObject<Env> {
 
   private send(socket: WebSocket, message: ServerMessage): void {
     try {
-      socket.send(JSON.stringify(message));
+      socket.send(JSON.stringify(versionServerMessage(message)));
     } catch {
       // A stale socket will be removed by the close/error lifecycle callback.
     }
@@ -639,7 +422,7 @@ export class LudoRoom extends DurableObject<Env> {
   private commit(next: RoomSnapshot): void {
     this.ctx.storage.sql.exec(
       'INSERT INTO room_state (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data',
-      JSON.stringify(next),
+      serializeRoomSnapshot(next),
     );
     this.snapshot = next;
   }
