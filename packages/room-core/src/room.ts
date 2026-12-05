@@ -25,10 +25,7 @@ export const DEFAULT_TURN_TIMER_SECONDS: TurnTimerSeconds = 60;
 const PLAYER_LIMITS = [2, 3, 4] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
 
-export function createRoomSnapshot(input: {
-  readonly roomCode: string;
-  readonly host: PlayerIdentity;
-}): RoomSnapshot {
+export function createRoomSnapshot(input: { readonly roomCode: string; readonly host: PlayerIdentity }): RoomSnapshot {
   const host: LobbyPlayer = {
     ...input.host,
     color: LUDO_PLAYER_COLORS[0],
@@ -138,9 +135,7 @@ export function connectPlayer(
       players: next.players.map((player) =>
         player.userId === identity.userId ? { ...player, connected: true } : player,
       ),
-      offlineUntil: Object.fromEntries(
-        Object.entries(next.offlineUntil).filter(([id]) => id !== identity.userId),
-      ),
+      offlineUntil: Object.fromEntries(Object.entries(next.offlineUntil).filter(([id]) => id !== identity.userId)),
     };
   }
 
@@ -173,9 +168,7 @@ export function disconnectPlayer(
   if (anotherSocketConnected || !snapshot.players.some((player) => player.userId === userId)) return snapshot;
   return {
     ...snapshot,
-    players: snapshot.players.map((player) =>
-      player.userId === userId ? { ...player, connected: false } : player,
-    ),
+    players: snapshot.players.map((player) => (player.userId === userId ? { ...player, connected: false } : player)),
     offlineUntil: { ...snapshot.offlineUntil, [userId]: now + reconnectGraceMs },
   };
 }
@@ -299,11 +292,7 @@ function autoPlayCurrentTurn(
 }
 
 /** Apply durable offline and turn deadlines without reading a clock or touching storage. */
-export function applyRoomAlarm(
-  snapshot: RoomSnapshot,
-  now: number,
-  rng: RandomSource,
-): RoomAlarmResult {
+export function applyRoomAlarm(snapshot: RoomSnapshot, now: number, rng: RandomSource): RoomAlarmResult {
   let next: RoomSnapshot = { ...snapshot, offlineUntil: { ...snapshot.offlineUntil } };
   let changed = false;
 

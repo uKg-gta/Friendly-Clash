@@ -44,7 +44,10 @@ test('creates a detached lobby snapshot and exposes a minimal lobby view', () =>
 test('supports a four-player room and rejects a fifth player', () => {
   const room = connectedRoom(4);
   assert.equal(room.players.length, 4);
-  assert.deepEqual(room.players.map((player) => player.color), ['red', 'green', 'yellow', 'blue']);
+  assert.deepEqual(
+    room.players.map((player) => player.color),
+    ['red', 'green', 'yellow', 'blue'],
+  );
   assert.throws(() => connectPlayer(room, identity('p5'), 20, false), { code: 'ROOM_FULL' });
 });
 
@@ -73,7 +76,10 @@ test('host departure from lobby transfers the host seat', () => {
   const room = connectedRoom(3);
   const next = leavePlayer(room, 'p1', 200);
   assert.equal(next.hostUserId, 'p2');
-  assert.deepEqual(next.players.map((player) => player.userId), ['p2', 'p3']);
+  assert.deepEqual(
+    next.players.map((player) => player.userId),
+    ['p2', 'p3'],
+  );
   assert.equal(next.offlineUntil.p1, undefined);
 });
 
@@ -115,7 +121,10 @@ test('alarm removes expired lobby members but preserves an in-match expiry tombs
   lobby = disconnectPlayer(lobby, 'p2', 10, false);
   const cleared = applyRoomAlarm(lobby, 120_010, seedRandom);
   assert.equal(cleared.changed, true);
-  assert.deepEqual(cleared.snapshot.players.map((player) => player.userId), ['p1']);
+  assert.deepEqual(
+    cleared.snapshot.players.map((player) => player.userId),
+    ['p1'],
+  );
   assert.equal(cleared.snapshot.offlineUntil.p2, undefined);
 
   let playing = readyRoom(2);

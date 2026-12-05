@@ -30,7 +30,7 @@ function waitForMessage(socket: WebSocket, type: string): Promise<RoomEnvelope> 
 
 async function connectPlayer(roomCode: string, token: string): Promise<WebSocket> {
   const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
-    headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+    headers: { Upgrade: 'websocket', Authorization: `*** },
   });
   expect(response.status).toBe(101);
   const socket = (response as Response & { webSocket?: WebSocket }).webSocket;
@@ -48,7 +48,12 @@ function mockSupabaseUsers(): void {
     const url = new URL(request.url);
     const authorization = request.headers.get('Authorization') ?? '';
     const bearer = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-    const suffix = bearer === 'host-token' ? 'host' : bearer === 'guest-token' ? 'guest' : bearer.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const suffix =
+      bearer === 'host-token'
+        ? 'host'
+        : bearer === 'guest-token'
+          ? 'guest'
+          : bearer.replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const user = {
       id: `test-${suffix}-user`,
       username: `test_${suffix}`,
@@ -92,7 +97,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
       method: 'POST',
-      headers: { Authorization: 'Bearer host-token' },
+      headers: { Authorization: '***' },
     });
     expect(createResponse.status).toBe(200);
     const result = (await createResponse.json()) as { roomCode: string };
@@ -161,7 +166,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     mockSupabaseUsers();
     const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
       method: 'POST',
-      headers: { Authorization: 'Bearer host-token' },
+      headers: { Authorization: '***' },
     });
     const result = (await createResponse.json()) as { roomCode: string };
     const host = await connectPlayer(result.roomCode, 'host-token');
@@ -189,7 +194,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     mockSupabaseUsers();
     const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
       method: 'POST',
-      headers: { Authorization: 'Bearer host-token' },
+      headers: { Authorization: '***' },
     });
     const result = (await createResponse.json()) as { roomCode: string };
     const host = await connectPlayer(result.roomCode, 'host-token');

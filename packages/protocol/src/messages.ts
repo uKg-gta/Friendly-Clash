@@ -32,9 +32,8 @@ export type ServerMessage =
 
 export type ServerMessageType = ServerMessage['type'];
 export type ServerMessageOf<T extends ServerMessageType> = Extract<ServerMessage, { readonly type: T }>;
-export type ServerPayload<T extends ServerMessageType> = ServerMessageOf<T> extends { readonly payload: infer P }
-  ? P
-  : undefined;
+export type ServerPayload<T extends ServerMessageType> =
+  ServerMessageOf<T> extends { readonly payload: infer P } ? P : undefined;
 
 /** Parse untrusted JSON input at the transport edge into a validated client intent. */
 export function parseClientMessage(value: unknown): ClientMessage | null {
@@ -65,7 +64,9 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       return null;
     case 'game_action':
       if (!isRecord(value.action)) return null;
-      if (value.action.type === 'roll') return { type: 'game_action', action: { type: 'roll' } };
+      if (value.action.type === 'roll' && Object.keys(value.action).length === 1) {
+        return { type: 'game_action', action: { type: 'roll' } };
+      }
       if (
         value.action.type === 'move_token' &&
         typeof value.action.tokenIndex === 'number' &&

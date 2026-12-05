@@ -1,9 +1,4 @@
-import type {
-  LudoEvent,
-  LudoPlayerColor,
-  LudoPublicView,
-  LudoState,
-} from '@friendly-clash/game-core';
+import type { LudoEvent, LudoPlayerColor, LudoPublicView, LudoState } from '@friendly-clash/game-core';
 
 export interface PlayerIdentity {
   readonly userId: string;
