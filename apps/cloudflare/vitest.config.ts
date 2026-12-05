@@ -1,20 +1,22 @@
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { defineConfig } from "vitest/config";
+import { cloudflareTest } from '@cloudflare/vitest-plugin';
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  plugins: [cloudflareTest({
+  plugins: [
+    cloudflareTest({
       config: true,
       remoteBindings: false,
-      additionalExports: { LudoRoom: "DurableObject" },
+      additionalExports: { LudoRoom: 'DurableObject' },
       miniflare: {
         bindings: {
-          SUPABASE_URL: "https://friendly-clash.test",
-          SUPABASE_PUBLISHABLE_KEY: "test-publishable-key",
+          SUPABASE_URL: 'https://friendly-clash.test',
+          SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key',
         },
       },
-    })],
+    }),
+  ],
   test: {
-    include: ["test/**/*.test.ts"],
+    include: ['test/**/*.test.ts'],
     testTimeout: 15_000,
   },
 });

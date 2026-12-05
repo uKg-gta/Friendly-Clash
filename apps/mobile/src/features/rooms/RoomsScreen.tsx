@@ -28,7 +28,10 @@ const RECONNECTION_KEY = 'friendlyclash.room.reconnection-token';
 
 export function RoomsScreen() {
   const { session, profile } = useAuth();
-  const client = useMemo(() => (runtimeConfig.gameServerUrl ? new CloudflareClient(runtimeConfig.gameServerUrl) : null), []);
+  const client = useMemo(
+    () => (runtimeConfig.gameServerUrl ? new CloudflareClient(runtimeConfig.gameServerUrl) : null),
+    [],
+  );
   const roomRef = useRef<CloudflareRoom | null>(null);
   const [room, setRoom] = useState<CloudflareRoom | null>(null);
   const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
@@ -173,7 +176,8 @@ export function RoomsScreen() {
         <Card>
           <Text style={styles.heading}>Server address needed</Text>
           <Text style={styles.muted}>
-            Set EXPO_PUBLIC_GAME_SERVER_URL to the deployed Friendly Clash Cloudflare Worker URL (https://your-worker.workers.dev).
+            Set EXPO_PUBLIC_GAME_SERVER_URL to the deployed Friendly Clash Cloudflare Worker URL
+            (https://your-worker.workers.dev).
           </Text>
         </Card>
       ) : null}

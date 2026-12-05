@@ -1,5 +1,5 @@
-import { exports } from "cloudflare:workers";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { exports } from 'cloudflare:workers';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type RoomEnvelope = {
   type: string;
@@ -9,7 +9,7 @@ type RoomEnvelope = {
 function waitForMessage(socket: WebSocket, type: string): Promise<RoomEnvelope> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
-      socket.removeEventListener("message", listener);
+      socket.removeEventListener('message', listener);
       reject(new Error(`Timed out waiting for room message: ${type}`));
     }, 5_000);
     const listener = (event: MessageEvent) => {
@@ -21,141 +21,140 @@ function waitForMessage(socket: WebSocket, type: string): Promise<RoomEnvelope> 
       }
       if (envelope.type !== type) return;
       clearTimeout(timeout);
-      socket.removeEventListener("message", listener);
+      socket.removeEventListener('message', listener);
       resolve(envelope);
     };
-    socket.addEventListener("message", listener);
+    socket.addEventListener('message', listener);
   });
 }
 
 async function connectPlayer(roomCode: string, token: string): Promise<WebSocket> {
-  const response = await exports.default.fetch(
-    `https://friendly-clash.test/api/rooms/${roomCode}/connect`,
-    { headers: { Upgrade: "websocket", Authorization: `Bearer ${token}` } },
-  );
+  const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+    headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+  });
   expect(response.status).toBe(101);
   const socket = (response as Response & { webSocket?: WebSocket }).webSocket;
-  if (!socket) throw new Error("Expected the room Worker to return a WebSocket.");
-  const authenticated = waitForMessage(socket, "authenticated");
-  const lobby = waitForMessage(socket, "lobby_state");
+  if (!socket) throw new Error('Expected the room Worker to return a WebSocket.');
+  const authenticated = waitForMessage(socket, 'authenticated');
+  const lobby = waitForMessage(socket, 'lobby_state');
   socket.accept();
   await Promise.all([authenticated, lobby]);
   return socket;
 }
 
 function mockSupabaseUsers(): void {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
-    const isGuest = request.headers.get("Authorization")?.includes("guest-token") ?? false;
+    const isGuest = request.headers.get('Authorization')?.includes('guest-token') ?? false;
     const user = isGuest
-      ? { id: "test-guest-user", username: "test_guest", display_name: "Test Guest" }
-      : { id: "test-host-user", username: "test_host", display_name: "Test Host" };
+      ? { id: 'test-guest-user', username: 'test_guest', display_name: 'Test Guest' }
+      : { id: 'test-host-user', username: 'test_host', display_name: 'Test Host' };
 
-    if (url.pathname === "/auth/v1/user") {
+    if (url.pathname === '/auth/v1/user') {
       return Response.json({ id: user.id });
     }
-    if (url.pathname === "/rest/v1/profiles") {
+    if (url.pathname === '/rest/v1/profiles') {
       return Response.json([{ username: user.username, display_name: user.display_name }]);
     }
-    return new Response("Unexpected test request.", { status: 404 });
+    return new Response('Unexpected test request.', { status: 404 });
   });
 }
 
-describe("Friendly Clash Cloudflare room Worker", () => {
+describe('Friendly Clash Cloudflare room Worker', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("exposes a lightweight health endpoint", async () => {
-    const response = await exports.default.fetch("https://friendly-clash.test/health");
+  it('exposes a lightweight health endpoint', async () => {
+    const response = await exports.default.fetch('https://friendly-clash.test/health');
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
-      status: "ok",
-      service: "friendly-clash-cloudflare-rooms",
-      provider: "cloudflare-durable-objects",
+      status: 'ok',
+      service: 'friendly-clash-cloudflare-rooms',
+      provider: 'cloudflare-durable-objects',
     });
   });
 
-  it("rejects unauthenticated room creation before creating a Durable Object", async () => {
-    const response = await exports.default.fetch("https://friendly-clash.test/api/rooms", {
-      method: "POST",
+  it('rejects unauthenticated room creation before creating a Durable Object', async () => {
+    const response = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
     });
     expect(response.status).toBe(401);
   });
 
-  it("runs an authenticated two-player Ludo room through the Durable Object", async () => {
+  it('runs an authenticated two-player Ludo room through the Durable Object', async () => {
     mockSupabaseUsers();
 
-    const createResponse = await exports.default.fetch("https://friendly-clash.test/api/rooms", {
-      method: "POST",
-      headers: { Authorization: "Bearer host-token" },
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer host-token' },
     });
     expect(createResponse.status).toBe(200);
     const result = (await createResponse.json()) as { roomCode: string };
     expect(result.roomCode).toMatch(/^[0-9a-z]{10}$/);
 
-    const hostSocket = await connectPlayer(result.roomCode, "host-token");
-    const hostLobbyAfterGuest = waitForMessage(hostSocket, "lobby_state");
-    const guestSocket = await connectPlayer(result.roomCode, "guest-token");
+    const hostSocket = await connectPlayer(result.roomCode, 'host-token');
+    const hostLobbyAfterGuest = waitForMessage(hostSocket, 'lobby_state');
+    const guestSocket = await connectPlayer(result.roomCode, 'guest-token');
     await hostLobbyAfterGuest;
 
-    const hostReady = waitForMessage(hostSocket, "lobby_state");
-    const guestReady = waitForMessage(guestSocket, "lobby_state");
-    hostSocket.send(JSON.stringify({ type: "ready", ready: true }));
+    const hostReady = waitForMessage(hostSocket, 'lobby_state');
+    const guestReady = waitForMessage(guestSocket, 'lobby_state');
+    hostSocket.send(JSON.stringify({ type: 'ready', ready: true }));
     await Promise.all([hostReady, guestReady]);
 
-    const hostReadyAgain = waitForMessage(hostSocket, "lobby_state");
-    const guestReadyAgain = waitForMessage(guestSocket, "lobby_state");
-    guestSocket.send(JSON.stringify({ type: "ready", ready: true }));
+    const hostReadyAgain = waitForMessage(hostSocket, 'lobby_state');
+    const guestReadyAgain = waitForMessage(guestSocket, 'lobby_state');
+    guestSocket.send(JSON.stringify({ type: 'ready', ready: true }));
     await Promise.all([hostReadyAgain, guestReadyAgain]);
 
-    const hostStarted = waitForMessage(hostSocket, "game_started");
-    const guestStarted = waitForMessage(guestSocket, "game_started");
-    const hostGameStarted = waitForMessage(hostSocket, "game_state");
-    const guestGameStarted = waitForMessage(guestSocket, "game_state");
-    hostSocket.send(JSON.stringify({ type: "start" }));
+    const hostStarted = waitForMessage(hostSocket, 'game_started');
+    const guestStarted = waitForMessage(guestSocket, 'game_started');
+    const hostGameStarted = waitForMessage(hostSocket, 'game_state');
+    const guestGameStarted = waitForMessage(guestSocket, 'game_state');
+    hostSocket.send(JSON.stringify({ type: 'start' }));
     await Promise.all([hostStarted, guestStarted]);
     const initialViews = await Promise.all([hostGameStarted, guestGameStarted]);
-    expect((initialViews[0]?.payload as { viewerPlayerId: string }).viewerPlayerId).toBe("test-host-user");
-    expect((initialViews[1]?.payload as { viewerPlayerId: string }).viewerPlayerId).toBe("test-guest-user");
+    expect((initialViews[0]?.payload as { viewerPlayerId: string }).viewerPlayerId).toBe('test-host-user');
+    expect((initialViews[1]?.payload as { viewerPlayerId: string }).viewerPlayerId).toBe('test-guest-user');
 
-    const guestError = waitForMessage(guestSocket, "room_error");
-    guestSocket.send(JSON.stringify({ type: "game_action", action: { type: "roll" } }));
-    expect((await guestError).payload).toMatchObject({ code: "NOT_YOUR_TURN" });
+    const guestError = waitForMessage(guestSocket, 'room_error');
+    guestSocket.send(JSON.stringify({ type: 'game_action', action: { type: 'roll' } }));
+    expect((await guestError).payload).toMatchObject({ code: 'NOT_YOUR_TURN' });
 
-    const hostEvents = waitForMessage(hostSocket, "game_events");
-    const guestEvents = waitForMessage(guestSocket, "game_events");
-    const hostGame = waitForMessage(hostSocket, "game_state");
-    const guestGame = waitForMessage(guestSocket, "game_state");
-    hostSocket.send(JSON.stringify({ type: "game_action", action: { type: "roll" } }));
+    const hostEvents = waitForMessage(hostSocket, 'game_events');
+    const guestEvents = waitForMessage(guestSocket, 'game_events');
+    const hostGame = waitForMessage(hostSocket, 'game_state');
+    const guestGame = waitForMessage(guestSocket, 'game_state');
+    hostSocket.send(JSON.stringify({ type: 'game_action', action: { type: 'roll' } }));
     await Promise.all([hostEvents, guestEvents]);
     const views = await Promise.all([hostGame, guestGame]);
     const hostView = views[0]?.payload as { currentPlayerId: string; legalTokenIndices: number[] };
     const guestView = views[1]?.payload as { currentPlayerId: string; legalTokenIndices: number[] };
-    const nonActiveView = hostView.currentPlayerId === "test-host-user" ? guestView : hostView;
+    const nonActiveView = hostView.currentPlayerId === 'test-host-user' ? guestView : hostView;
     expect(nonActiveView.legalTokenIndices).toEqual([]);
 
-    hostSocket.close(1000, "Test complete");
-    guestSocket.close(1000, "Test complete");
+    hostSocket.close(1000, 'Test complete');
+    guestSocket.close(1000, 'Test complete');
   });
 
-  it("requires authentication before routing a WebSocket to a Durable Object", async () => {
-    const response = await exports.default.fetch("https://friendly-clash.test/api/rooms/0123456789/connect", {
-      headers: { Upgrade: "websocket" },
+  it('requires authentication before routing a WebSocket to a Durable Object', async () => {
+    const response = await exports.default.fetch('https://friendly-clash.test/api/rooms/0123456789/connect', {
+      headers: { Upgrade: 'websocket' },
     });
     expect(response.status).toBe(401);
     await response.text();
   });
 
-  it("requires a WebSocket upgrade for a room connection", async () => {
-    const response = await exports.default.fetch("https://friendly-clash.test/api/rooms/0123456789/connect");
+  it('requires a WebSocket upgrade for a room connection', async () => {
+    const response = await exports.default.fetch('https://friendly-clash.test/api/rooms/0123456789/connect');
     expect(response.status).toBe(426);
     await response.text();
   });
 
-  it("does not expose unsupported endpoints", async () => {
-    const response = await exports.default.fetch("https://friendly-clash.test/api/admin");
+  it('does not expose unsupported endpoints', async () => {
+    const response = await exports.default.fetch('https://friendly-clash.test/api/admin');
     expect(response.status).toBe(404);
     await response.text();
   });

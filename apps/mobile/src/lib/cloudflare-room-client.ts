@@ -5,11 +5,11 @@ type SocketEnvelope = { type: string; payload?: unknown; roomCode?: string };
 const RECONNECT_GRACE_MS = 120_000;
 
 function messagePayload(value: unknown): { code?: string; message?: string } {
-  if (typeof value !== "object" || value === null) return {};
+  if (typeof value !== 'object' || value === null) return {};
   const record = value as Record<string, unknown>;
   return {
-    code: typeof record.code === "string" ? record.code : undefined,
-    message: typeof record.message === "string" ? record.message : undefined,
+    code: typeof record.code === 'string' ? record.code : undefined,
+    message: typeof record.message === 'string' ? record.message : undefined,
   };
 }
 
@@ -58,10 +58,8 @@ export class CloudflareRoom {
 
   send(type: string, payload?: unknown): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
-    const fields =
-      typeof payload === "object" && payload !== null ? (payload as Record<string, unknown>) : {};
-    const message =
-      type === "game_action" ? { type, action: fields } : { type, ...fields };
+    const fields = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
+    const message = type === 'game_action' ? { type, action: fields } : { type, ...fields };
     this.socket.send(JSON.stringify(message));
   }
 
@@ -70,11 +68,11 @@ export class CloudflareRoom {
     this.reconnecting = false;
     if (this.socket?.readyState === WebSocket.OPEN) {
       try {
-        this.socket.send(JSON.stringify({ type: "leave_room" }));
+        this.socket.send(JSON.stringify({ type: 'leave_room' }));
       } catch {
         // Closing the transport is still sufficient for a disconnect.
       }
-      this.socket.close(1000, "Left room");
+      this.socket.close(1000, 'Left room');
     }
     this.socket = null;
     this.notify(this.leaveListeners);
@@ -83,12 +81,12 @@ export class CloudflareRoom {
   private connect(isReconnect: boolean): Promise<void> {
     return new Promise((resolve, reject) => {
       if (this.intentionalLeave) {
-        reject(new Error("This room has been left."));
+        reject(new Error('This room has been left.'));
         return;
       }
 
-      const endpoint = this.serverUrl.replace(/\/$/, "");
-      const webSocketBase = endpoint.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
+      const endpoint = this.serverUrl.replace(/\/$/, '');
+      const webSocketBase = endpoint.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
       const WebSocketWithHeaders = WebSocket as unknown as new (
         url: string,
         protocols?: string | string[],
@@ -102,7 +100,6 @@ export class CloudflareRoom {
       this.socket = socket;
       let settled = false;
 
-
       socket.onmessage = (event) => {
         let envelope: SocketEnvelope;
         try {
@@ -111,7 +108,7 @@ export class CloudflareRoom {
           return;
         }
 
-        if (envelope.type === "authenticated") {
+        if (envelope.type === 'authenticated') {
           settled = true;
           this.hasConnected = true;
           this.reconnectAttempts = 0;
@@ -120,10 +117,10 @@ export class CloudflareRoom {
           return;
         }
 
-        if (envelope.type === "room_error" && !this.hasConnected && !settled) {
+        if (envelope.type === 'room_error' && !this.hasConnected && !settled) {
           settled = true;
           const detail = messagePayload(envelope.payload);
-          reject(new Error(detail.message ?? "Could not join the room."));
+          reject(new Error(detail.message ?? 'Could not join the room.'));
           return;
         }
 
@@ -132,24 +129,24 @@ export class CloudflareRoom {
           for (const listener of listeners) listener(envelope.payload);
         }
 
-        if (envelope.type === "room_error" && this.hasConnected) {
+        if (envelope.type === 'room_error' && this.hasConnected) {
           const { code } = messagePayload(envelope.payload);
           if (
-            code === "RECONNECT_EXPIRED" ||
-            code === "ROOM_NOT_FOUND" ||
-            code === "MATCH_ALREADY_STARTED" ||
-            code === "AUTH_FAILED" ||
-            code === "PLAYER_ALREADY_CONNECTED"
+            code === 'RECONNECT_EXPIRED' ||
+            code === 'ROOM_NOT_FOUND' ||
+            code === 'MATCH_ALREADY_STARTED' ||
+            code === 'AUTH_FAILED' ||
+            code === 'PLAYER_ALREADY_CONNECTED'
           ) {
             this.intentionalLeave = true;
             this.reconnecting = false;
             if (!settled) {
               settled = true;
-              reject(new Error(messagePayload(envelope.payload).message ?? "The room session has ended."));
+              reject(new Error(messagePayload(envelope.payload).message ?? 'The room session has ended.'));
             }
             const activeSocket = this.socket;
             this.socket = null;
-            activeSocket?.close(1000, "Room session ended");
+            activeSocket?.close(1000, 'Room session ended');
             this.notify(this.leaveListeners);
           }
         }
@@ -158,7 +155,7 @@ export class CloudflareRoom {
       socket.onerror = () => {
         if (!settled) {
           settled = true;
-          reject(new Error("Could not connect to the Friendly Clash room server."));
+          reject(new Error('Could not connect to the Friendly Clash room server.'));
         }
       };
 
@@ -168,7 +165,7 @@ export class CloudflareRoom {
 
         if (!settled) {
           settled = true;
-          reject(new Error("The room server closed the connection before authentication."));
+          reject(new Error('The room server closed the connection before authentication.'));
         }
 
         if (this.intentionalLeave) {
@@ -219,18 +216,18 @@ export class CloudflareRoom {
 }
 
 export class CloudflareClient {
-  readonly auth: { token: string } = { token: "" };
+  readonly auth: { token: string } = { token: '' };
 
   constructor(private readonly serverUrl: string) {}
 
   async create(gameType: string): Promise<CloudflareRoom> {
-    if (gameType !== "ludo") throw new Error("Only Ludo rooms are currently supported.");
-    const response = await fetch(`${this.serverUrl.replace(/\/$/, "")}/api/rooms`, {
-      method: "POST",
+    if (gameType !== 'ludo') throw new Error('Only Ludo rooms are currently supported.');
+    const response = await fetch(`${this.serverUrl.replace(/\/$/, '')}/api/rooms`, {
+      method: 'POST',
       headers: { Authorization: `Bearer ${this.auth.token}` },
     });
     const result = (await response.json()) as { roomCode?: string; error?: string };
-    if (!response.ok || !result.roomCode) throw new Error(result.error ?? "Could not create a private room.");
+    if (!response.ok || !result.roomCode) throw new Error(result.error ?? 'Could not create a private room.');
     const room = new CloudflareRoom(this.serverUrl, result.roomCode, () => this.auth.token);
     await room.ready;
     return room;
@@ -245,8 +242,8 @@ export class CloudflareClient {
   }
 
   private async connect(roomCode: string): Promise<CloudflareRoom> {
-    if (!/^[0-9a-z]{10}$/.test(roomCode)) throw new Error("That room code is invalid.");
-    if (!this.auth.token) throw new Error("Sign in before joining a private room.");
+    if (!/^[0-9a-z]{10}$/.test(roomCode)) throw new Error('That room code is invalid.');
+    if (!this.auth.token) throw new Error('Sign in before joining a private room.');
     const room = new CloudflareRoom(this.serverUrl, roomCode, () => this.auth.token);
     await room.ready;
     return room;
