@@ -1,0 +1,49 @@
+name: Temporary Checkpoint 1B formatter
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    if: github.event.pull_request.number == 19 && github.event.pull_request.head.ref == 'checkpoint/1b-room-core-protocol' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse to write outside the Checkpoint 1B branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == "refs/heads/main" || "${GITHUB_HEAD_REF}" != "checkpoint/1b-room-core-protocol" ]]; then
+            echo "::error::This formatter may only write to checkpoint/1b-room-core-protocol."
+            exit 1
+          fi
+      - name: Check out the Checkpoint 1B branch
+        uses: actions/checkout@v4
+        with:
+          ref: checkpoint/1b-room-core-protocol
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install workspace dependencies
+        run: npm ci
+      - name: Format Checkpoint 1B files
+        run: npx prettier --write "packages/protocol/**/*.{ts,js,json}" "packages/room-core/**/*.{ts,js,json}" "apps/mobile/src/lib/cloudflare-room-client.ts" "apps/cloudflare/src/ludo-room.ts" "apps/cloudflare/src/types.ts" "apps/cloudflare/test/worker.test.ts"
+      - name: Commit and push formatting to the Checkpoint 1B branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/protocol packages/room-core apps/mobile/src/lib/cloudflare-room-client.ts apps/cloudflare/src/ludo-room.ts apps/cloudflare/src/types.ts apps/cloudflare/test/worker.test.ts
+          if git diff --cached --quiet; then
+            echo "No formatting changes."
+            exit 0
+          fi
+          git commit -m "style: format Checkpoint 1B source and tests"
+          git push origin "HEAD:refs/heads/checkpoint/1b-room-core-protocol"
