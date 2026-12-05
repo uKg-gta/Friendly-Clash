@@ -6,6 +6,19 @@ type RoomEnvelope = {
   payload?: unknown;
 };
 
+function waitForAnyMessage(socket: WebSocket, types: readonly string[]): Promise<RoomEnvelope> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => { socket.removeEventListener('message', listener); reject(new Error('Timed out waiting for room message.')); }, 5_000);
+    const listener = (event: MessageEvent) => {
+      let envelope: RoomEnvelope;
+      try { envelope = JSON.parse(String(event.data)) as RoomEnvelope; } catch { return; }
+      if (!types.includes(envelope.type)) return;
+      clearTimeout(timeout); socket.removeEventListener('message', listener); resolve(envelope);
+    };
+    socket.addEventListener('message', listener);
+  });
+}
+
 function waitForMessage(socket: WebSocket, type: string): Promise<RoomEnvelope> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -46,10 +59,14 @@ function mockSupabaseUsers(): void {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
-    const isGuest = request.headers.get('Authorization')?.includes('guest-token') ?? false;
-    const user = isGuest
-      ? { id: 'test-guest-user', username: 'test_guest', display_name: 'Test Guest' }
-      : { id: 'test-host-user', username: 'test_host', display_name: 'Test Host' };
+    const token = request.headers.get('Authorization')?.replace(/^Bearer\\s+/i, '') ?? '';
+    const isGuest = token === 'guest-token';
+    const isStress = token.startsWith('stress-');
+    const user = isStress
+      ? { id: token, username: token.replace(/[^a-z0-9_]/gi, '_'), display_name: token }
+      : isGuest
+        ? { id: 'test-guest-user', username: 'test_guest', display_name: 'Test Guest' }
+        : { id: 'test-host-user', username: 'test_host', display_name: 'Test Host' };
 
     if (url.pathname === '/auth/v1/user') {
       return Response.json({ id: user.id });
@@ -157,5 +174,47 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const response = await exports.default.fetch('https://friendly-clash.test/api/admin');
     expect(response.status).toBe(404);
     await response.text();
+  });
+});
+
+
+describe('versioned protocol and connection admission', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks stale clients to resync using the current protocol version', async () => {
+    mockSupabaseUsers();
+    const create = await exports.default.fetch('https://friendly-clash.test/api/rooms', { method: 'POST', headers: { Authorization: 'Bearer host-token' } });
+    const { roomCode } = await create.json() as { roomCode: string };
+    const socket = await connectPlayer(roomCode, 'host-token');
+    const response = waitForMessage(socket, 'resync_required');
+    socket.send(JSON.stringify({ version: 0, type: 'sync' }));
+    const message = await response;
+    expect(message.payload).toMatchObject({ expectedVersion: 1, receivedVersion: 0 });
+    socket.close(1000, 'Test complete');
+  });
+
+  it('admits at most four of ten simultaneous distinct sockets in one Ludo room', async () => {
+    mockSupabaseUsers();
+    const create = await exports.default.fetch('https://friendly-clash.test/api/rooms', { method: 'POST', headers: { Authorization: 'Bearer host-token' } });
+    const { roomCode } = await create.json() as { roomCode: string };
+    const tokens = ['host-token', ...Array.from({ length: 9 }, (_, index) => `stress-${index + 1}`)];
+    const attempts = await Promise.all(tokens.map(async (token) => {
+      const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+        headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+      });
+      expect(response.status).toBe(101);
+      const socket = (response as Response & { webSocket?: WebSocket }).webSocket;
+      if (!socket) throw new Error('Expected a WebSocket.');
+      const firstMessage = waitForAnyMessage(socket, ['authenticated', 'room_error']);
+      socket.accept();
+      const message = await firstMessage;
+      return { socket, message };
+    }));
+    const admitted = attempts.filter((attempt) => attempt.message.type === 'authenticated');
+    const rejected = attempts.filter((attempt) => attempt.message.type === 'room_error');
+    expect(admitted).toHaveLength(4);
+    expect(rejected).toHaveLength(6);
+    for (const attempt of rejected) expect(attempt.message.payload).toMatchObject({ code: 'ROOM_FULL' });
+    for (const attempt of attempts) attempt.socket.close(1000, 'Stress test complete');
   });
 });
