@@ -12,7 +12,7 @@ on:
     paths:
       - "apps/cloudflare/**"
       - "packages/**"
-      - ".github/workflows/cloudflare-durable-checks.yml"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
