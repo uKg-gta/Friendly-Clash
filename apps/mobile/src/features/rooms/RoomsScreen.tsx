@@ -56,48 +56,51 @@ export function RoomsScreen() {
     }
   }, [audioPlayer, soundEnabled]);
 
-  const attach = useCallback((joined: CloudflareRoom) => {
-    roomRef.current = joined;
-    setRoom(joined);
-    setLobby(null);
-    setGame(null);
-    setSpectator(joined.role === 'spectator');
-    setError(null);
-    setCode(joined.roomId);
-    const saveToken = () => {
-      void SecureStore.setItemAsync(RECONNECTION_KEY, joined.reconnectionToken);
-    };
-    saveToken();
-
-    joined.onMessage('lobby_state', (snapshot: LobbySnapshot) => setLobby(snapshot));
-    joined.onMessage('game_state', (snapshot: LudoPublicView) => setGame(snapshot));
-    joined.onMessage('game_events', ({ events }) => {
-      const hasAction = events.some((event) => event.type === 'dice_rolled' || event.type === 'token_moved');
-      const hasMilestone = events.some((event) => event.type === 'token_captured' || event.type === 'game_won');
-      if (hasAction || hasMilestone) playSound();
-      if (hasMilestone) void confirmFeedback();
-      else if (hasAction) void tapFeedback();
-    });
-    joined.onMessage('room_error', (payload: { message: string }) => setError(payload.message));
-    joined.onDrop(() => setNotice('Connection lost. Reconnecting…'));
-    joined.onReconnect(() => {
-      saveToken();
-      setNotice('Room connection restored.');
-      joined.send({ type: 'sync' });
-    });
-    joined.onLeave(() => {
-      if (roomRef.current !== joined) return;
-      roomRef.current = null;
-      setRoom(null);
+  const attach = useCallback(
+    (joined: CloudflareRoom) => {
+      roomRef.current = joined;
+      setRoom(joined);
       setLobby(null);
       setGame(null);
-      setSpectator(false);
-      void SecureStore.deleteItemAsync(RECONNECTION_KEY);
-    });
-    // The server's onJoin broadcast may arrive before these listeners are registered.
-    // Request a fresh per-player snapshot after all listeners are attached.
-    joined.send({ type: 'sync' });
-  }, [playSound]);
+      setSpectator(joined.role === 'spectator');
+      setError(null);
+      setCode(joined.roomId);
+      const saveToken = () => {
+        void SecureStore.setItemAsync(RECONNECTION_KEY, joined.reconnectionToken);
+      };
+      saveToken();
+
+      joined.onMessage('lobby_state', (snapshot: LobbySnapshot) => setLobby(snapshot));
+      joined.onMessage('game_state', (snapshot: LudoPublicView) => setGame(snapshot));
+      joined.onMessage('game_events', ({ events }) => {
+        const hasAction = events.some((event) => event.type === 'dice_rolled' || event.type === 'token_moved');
+        const hasMilestone = events.some((event) => event.type === 'token_captured' || event.type === 'game_won');
+        if (hasAction || hasMilestone) playSound();
+        if (hasMilestone) void confirmFeedback();
+        else if (hasAction) void tapFeedback();
+      });
+      joined.onMessage('room_error', (payload: { message: string }) => setError(payload.message));
+      joined.onDrop(() => setNotice('Connection lost. Reconnecting…'));
+      joined.onReconnect(() => {
+        saveToken();
+        setNotice('Room connection restored.');
+        joined.send({ type: 'sync' });
+      });
+      joined.onLeave(() => {
+        if (roomRef.current !== joined) return;
+        roomRef.current = null;
+        setRoom(null);
+        setLobby(null);
+        setGame(null);
+        setSpectator(false);
+        void SecureStore.deleteItemAsync(RECONNECTION_KEY);
+      });
+      // The server's onJoin broadcast may arrive before these listeners are registered.
+      // Request a fresh per-player snapshot after all listeners are attached.
+      joined.send({ type: 'sync' });
+    },
+    [playSound],
+  );
 
   useEffect(() => {
     let active = true;
@@ -148,28 +151,31 @@ export function RoomsScreen() {
     }
   }, [attach, client, session?.access_token]);
 
-  const joinRoom = useCallback(async (asSpectator = false) => {
-    if (!client || !session?.access_token) {
-      setError('Sign in and configure the game server first.');
-      return;
-    }
-    if (!code.trim()) {
-      setError('Enter a room code.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    client.auth.token = session.access_token;
-    try {
-      const joined = asSpectator ? await client.joinAsSpectator(code.trim()) : await client.joinById(code.trim());
-      attach(joined);
-      setNotice(joined.role === 'spectator' ? 'You joined as a spectator.' : 'You joined the private room.');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not join that room.');
-    } finally {
-      setBusy(false);
-    }
-  }, [attach, client, code, session?.access_token]);
+  const joinRoom = useCallback(
+    async (asSpectator = false) => {
+      if (!client || !session?.access_token) {
+        setError('Sign in and configure the game server first.');
+        return;
+      }
+      if (!code.trim()) {
+        setError('Enter a room code.');
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      client.auth.token = session.access_token;
+      try {
+        const joined = asSpectator ? await client.joinAsSpectator(code.trim()) : await client.joinById(code.trim());
+        attach(joined);
+        setNotice(joined.role === 'spectator' ? 'You joined as a spectator.' : 'You joined the private room.');
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Could not join that room.');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [attach, client, code, session?.access_token],
+  );
 
   const leaveRoom = useCallback(async () => {
     const active = roomRef.current;
@@ -349,9 +355,14 @@ export function RoomsScreen() {
                   ? `Winner: ${lobby?.players.find((player) => player.userId === game.winnerId)?.displayName ?? game.winnerId ?? '—'}`
                   : spectator
                     ? `Current turn: ${lobby?.players.find((player) => player.userId === game.currentPlayerId)?.displayName ?? 'A player'}`
-                    : game.currentPlayerId === session?.user.id ? 'Your turn' : `Waiting for ${lobby?.players.find((player) => player.userId === game.currentPlayerId)?.displayName ?? 'opponent'}`}
+                    : game.currentPlayerId === session?.user.id
+                      ? 'Your turn'
+                      : `Waiting for ${lobby?.players.find((player) => player.userId === game.currentPlayerId)?.displayName ?? 'opponent'}`}
               </Text>
-              <Animated.Text accessibilityLabel={`Dice value: ${game.diceValue ?? 'not rolled'}`} style={[styles.dice, { transform: [{ scale: diceScale }] }]}>
+              <Animated.Text
+                accessibilityLabel={`Dice value: ${game.diceValue ?? 'not rolled'}`}
+                style={[styles.dice, { transform: [{ scale: diceScale }] }]}
+              >
                 {game.diceValue === null ? '—' : game.diceValue}
               </Animated.Text>
               <LudoBoard
@@ -376,14 +387,18 @@ export function RoomsScreen() {
                   ))}
                 </View>
               ) : null}
-              {spectator ? <Text style={styles.note}>Spectator mode · You can watch the match but cannot move tokens.</Text> : null}
+              {spectator ? (
+                <Text style={styles.note}>Spectator mode · You can watch the match but cannot move tokens.</Text>
+              ) : null}
               <Button variant="ghost" onPress={() => setSoundEnabled((enabled) => !enabled)}>
                 {soundEnabled ? 'Sound on' : 'Sound off'}
               </Button>
               {game.phase === 'finished' ? (
                 <>
                   <Text style={styles.note}>Match complete · Captures and wins are recorded by the room server.</Text>
-                  <Button variant="secondary" onPress={() => void leaveRoom()}>Return to rooms</Button>
+                  <Button variant="secondary" onPress={() => void leaveRoom()}>
+                    Return to rooms
+                  </Button>
                 </>
               ) : null}
             </Card>

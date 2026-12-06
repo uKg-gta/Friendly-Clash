@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  LUDO_HOME_LANES,
-  LUDO_TRACK_COORDINATES,
-  LUDO_START_INDICES,
-  getLudoBoardPosition,
-} from '../dist/index.js';
+import { LUDO_HOME_LANES, LUDO_TRACK_COORDINATES, LUDO_START_INDICES, getLudoBoardPosition } from '../dist/index.js';
 
 test('the mobile board has 52 track cells and maps each colour start to its authoritative start index', async () => {
   assert.equal(LUDO_TRACK_COORDINATES.length, 52);

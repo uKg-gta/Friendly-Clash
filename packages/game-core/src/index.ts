@@ -20,6 +20,11 @@ export type {
   LudoResult,
   LudoState,
 } from './ludo/ludo.js';
-export { getLudoBoardPosition, LUDO_HOME_LANES, LUDO_TRACK_COORDINATES, LUDO_YARD_POSITIONS } from './ludo/board-layout.js';
+export {
+  getLudoBoardPosition,
+  LUDO_HOME_LANES,
+  LUDO_TRACK_COORDINATES,
+  LUDO_YARD_POSITIONS,
+} from './ludo/board-layout.js';
 export type { LudoBoardPosition } from './ludo/board-layout.js';
 export { getLudoSpectatorView } from './ludo/ludo.js';

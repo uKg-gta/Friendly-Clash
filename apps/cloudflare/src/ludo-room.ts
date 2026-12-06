@@ -357,9 +357,7 @@ export class LudoRoom extends DurableObject<Env> {
   private sendGameState(socket: WebSocket, userId: string): void {
     if (!this.snapshot?.gameState) return;
     const isPlayer = this.snapshot.players.some((player) => player.userId === userId);
-    const view = isPlayer
-      ? getPlayerPublicView(this.snapshot, userId)
-      : getSpectatorPublicView(this.snapshot, userId);
+    const view = isPlayer ? getPlayerPublicView(this.snapshot, userId) : getSpectatorPublicView(this.snapshot, userId);
     if (view) this.send(socket, { type: 'game_state', payload: view });
   }
 

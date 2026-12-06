@@ -159,7 +159,6 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     guestSocket.close(1000, 'Test complete');
   });
 
-
   it('supports authenticated read-only spectators without consuming player seats', async () => {
     mockSupabaseUsers();
     const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {

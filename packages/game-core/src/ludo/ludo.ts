@@ -483,7 +483,6 @@ export const ludoGame: GameModule<LudoOptions, LudoState, LudoAction, LudoPublic
   getResult,
 };
 
-
 /** A read-only public view for authenticated room spectators; it never grants legal actions. */
 export function getLudoSpectatorView(state: LudoState, viewerId: string): LudoPublicView {
   return {

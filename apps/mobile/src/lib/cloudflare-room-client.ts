@@ -8,8 +8,12 @@ export class CloudflareRoom {
   readonly roomId: string;
   private currentRole: 'player' | 'spectator' = 'player';
   private readonly requestedSpectator: boolean;
-  get role(): 'player' | 'spectator' { return this.currentRole; }
-  get reconnectionToken(): string { return this.currentRole === 'spectator' ? `spectator:${this.roomId}` : this.roomId; }
+  get role(): 'player' | 'spectator' {
+    return this.currentRole;
+  }
+  get reconnectionToken(): string {
+    return this.currentRole === 'spectator' ? `spectator:${this.roomId}` : this.roomId;
+  }
   private socket: WebSocket | null = null;
   private readonly messageListeners = new Map<string, Set<(payload: unknown) => void>>();
   private readonly dropListeners = new Set<LeaveCallback>();
@@ -102,7 +106,8 @@ export class CloudflareRoom {
         }
 
         if (envelope.type === 'authenticated') {
-          this.currentRole = (envelope as { role?: 'player' | 'spectator' }).role === 'spectator' ? 'spectator' : 'player';
+          this.currentRole =
+            (envelope as { role?: 'player' | 'spectator' }).role === 'spectator' ? 'spectator' : 'player';
           settled = true;
           this.hasConnected = true;
           this.reconnectAttempts = 0;
