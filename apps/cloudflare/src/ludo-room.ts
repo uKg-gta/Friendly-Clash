@@ -9,6 +9,7 @@ import {
   getLobbyView,
   getNextAlarmAt,
   getPlayerPublicView,
+  getSpectatorPublicView,
   isRoomRuleError,
   getLudoRuleError,
   leavePlayer,
@@ -30,6 +31,7 @@ type SessionAttachment = {
   replaced?: boolean;
   windowStartedAt: number;
   messageCount: number;
+  spectator?: boolean;
 };
 
 function secureRandom(): number {
@@ -98,6 +100,7 @@ export class LudoRoom extends DurableObject<Env> {
       return new Response('Expected a WebSocket upgrade.', { status: 426 });
     }
 
+    const requestedSpectator = new URL(request.url).searchParams.get('spectator') === '1';
     const identityValue = request.headers.get('X-FC-Identity');
     if (!identityValue) return new Response('Authentication required.', { status: 401 });
 
@@ -134,7 +137,7 @@ export class LudoRoom extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(attachment);
     this.sessions.set(server, attachment);
-    await this.authenticateSocket(server, attachment, identity);
+    await this.authenticateSocket(server, attachment, identity, requestedSpectator);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -274,6 +277,7 @@ export class LudoRoom extends DurableObject<Env> {
     socket: WebSocket,
     attachment: SessionAttachment,
     identity: PlayerIdentity,
+    requestedSpectator: boolean,
   ): Promise<void> {
     const state = this.snapshot;
     if (!state) {
@@ -286,17 +290,23 @@ export class LudoRoom extends DurableObject<Env> {
     );
 
     try {
-      const next = connectPlayer(state, identity, Date.now(), hasActiveSocket);
+      const alreadySeated = state.players.some((player) => player.userId === identity.userId);
+      const spectator = !alreadySeated && (requestedSpectator || state.phase !== 'lobby');
+      const next = spectator ? state : connectPlayer(state, identity, Date.now(), hasActiveSocket);
       attachment.left = false;
       attachment.replaced = false;
+      attachment.spectator = spectator;
       socket.serializeAttachment(attachment);
       this.sessions.set(socket, attachment);
-      this.commit(next);
-      this.send(socket, { type: 'authenticated', roomCode: next.roomCode });
-      this.publishLobby();
+      if (!spectator) {
+        this.commit(next);
+        this.publishLobby();
+        await this.scheduleNextAlarm();
+      }
+      this.send(socket, { type: 'authenticated', roomCode: next.roomCode, role: spectator ? 'spectator' : 'player' });
+      if (spectator) this.sendLobby(socket);
       this.sendGameState(socket, identity.userId);
       this.sendTurnTimer(socket, next);
-      await this.scheduleNextAlarm();
     } catch (error) {
       this.rejectSocket(
         socket,
@@ -346,7 +356,10 @@ export class LudoRoom extends DurableObject<Env> {
 
   private sendGameState(socket: WebSocket, userId: string): void {
     if (!this.snapshot?.gameState) return;
-    const view = getPlayerPublicView(this.snapshot, userId);
+    const isPlayer = this.snapshot.players.some((player) => player.userId === userId);
+    const view = isPlayer
+      ? getPlayerPublicView(this.snapshot, userId)
+      : getSpectatorPublicView(this.snapshot, userId);
     if (view) this.send(socket, { type: 'game_state', payload: view });
   }
 

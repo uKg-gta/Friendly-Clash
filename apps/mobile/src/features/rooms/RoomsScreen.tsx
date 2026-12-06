@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
 import type { ClientMessage, LobbyView } from '@friendly-clash/protocol';
 import { Button, Card, Chip, Screen } from '@/components';
+import { useAudioPlayer } from 'expo-audio';
+import { confirmFeedback, tapFeedback } from '@/lib/haptics';
+import { useReducedMotion } from '@/lib/motion';
+import { LudoBoard } from './LudoBoard';
 import { useAuth } from '@/context/AuthContext';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -26,12 +30,37 @@ export function RoomsScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [spectator, setSpectator] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const audioPlayer = useAudioPlayer(require('../../../assets/sounds/ludo-action.wav'));
+  const reducedMotion = useReducedMotion();
+  const diceScale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reducedMotion || game?.diceValue === null || game?.diceValue === undefined) {
+      diceScale.setValue(1);
+      return;
+    }
+    Animated.sequence([
+      Animated.timing(diceScale, { toValue: 1.22, duration: 90, useNativeDriver: true }),
+      Animated.spring(diceScale, { toValue: 1, speed: 18, bounciness: 8, useNativeDriver: true }),
+    ]).start();
+  }, [diceScale, game?.diceValue, reducedMotion]);
+  const playSound = useCallback(() => {
+    if (!soundEnabled) return;
+    try {
+      audioPlayer.seekTo(0);
+      audioPlayer.play();
+    } catch {
+      // Audio is best-effort; it must never block a server-authoritative action.
+    }
+  }, [audioPlayer, soundEnabled]);
 
   const attach = useCallback((joined: CloudflareRoom) => {
     roomRef.current = joined;
     setRoom(joined);
     setLobby(null);
     setGame(null);
+    setSpectator(joined.role === 'spectator');
     setError(null);
     setCode(joined.roomId);
     const saveToken = () => {
@@ -41,6 +70,13 @@ export function RoomsScreen() {
 
     joined.onMessage('lobby_state', (snapshot: LobbySnapshot) => setLobby(snapshot));
     joined.onMessage('game_state', (snapshot: LudoPublicView) => setGame(snapshot));
+    joined.onMessage('game_events', ({ events }) => {
+      const hasAction = events.some((event) => event.type === 'dice_rolled' || event.type === 'token_moved');
+      const hasMilestone = events.some((event) => event.type === 'token_captured' || event.type === 'game_won');
+      if (hasAction || hasMilestone) playSound();
+      if (hasMilestone) void confirmFeedback();
+      else if (hasAction) void tapFeedback();
+    });
     joined.onMessage('room_error', (payload: { message: string }) => setError(payload.message));
     joined.onDrop(() => setNotice('Connection lost. Reconnecting…'));
     joined.onReconnect(() => {
@@ -54,12 +90,13 @@ export function RoomsScreen() {
       setRoom(null);
       setLobby(null);
       setGame(null);
+      setSpectator(false);
       void SecureStore.deleteItemAsync(RECONNECTION_KEY);
     });
     // The server's onJoin broadcast may arrive before these listeners are registered.
     // Request a fresh per-player snapshot after all listeners are attached.
     joined.send({ type: 'sync' });
-  }, []);
+  }, [playSound]);
 
   useEffect(() => {
     let active = true;
@@ -110,7 +147,7 @@ export function RoomsScreen() {
     }
   }, [attach, client, session?.access_token]);
 
-  const joinRoom = useCallback(async () => {
+  const joinRoom = useCallback(async (asSpectator = false) => {
     if (!client || !session?.access_token) {
       setError('Sign in and configure the game server first.');
       return;
@@ -123,8 +160,9 @@ export function RoomsScreen() {
     setError(null);
     client.auth.token = session.access_token;
     try {
-      attach(await client.joinById(code.trim()));
-      setNotice('You joined the private room.');
+      const joined = asSpectator ? await client.joinAsSpectator(code.trim()) : await client.joinById(code.trim());
+      attach(joined);
+      setNotice(joined.role === 'spectator' ? 'You joined as a spectator.' : 'You joined the private room.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not join that room.');
     } finally {
@@ -138,6 +176,7 @@ export function RoomsScreen() {
     setRoom(null);
     setLobby(null);
     setGame(null);
+    setSpectator(false);
     if (active) await active.leave();
     await SecureStore.deleteItemAsync(RECONNECTION_KEY);
     setNotice('You left the room.');
@@ -196,8 +235,11 @@ export function RoomsScreen() {
               style={styles.codeInput}
               accessibilityLabel="Room code"
             />
-            <Button variant="secondary" onPress={() => void joinRoom()} disabled={busy || !client || !session}>
+            <Button variant="secondary" onPress={() => void joinRoom(false)} disabled={busy || !client || !session}>
               Join room
+            </Button>
+            <Button variant="ghost" onPress={() => void joinRoom(true)} disabled={busy || !client || !session}>
+              Watch as spectator
             </Button>
           </Card>
         </>
@@ -246,9 +288,13 @@ export function RoomsScreen() {
               ))}
               {lobby.phase === 'lobby' ? (
                 <>
-                  <Button variant="secondary" onPress={() => send({ type: 'ready', ready: !self?.ready })}>
-                    {self?.ready ? 'Cancel ready' : 'I am ready'}
-                  </Button>
+                  {!spectator ? (
+                    <Button variant="secondary" onPress={() => send({ type: 'ready', ready: !self?.ready })}>
+                      {self?.ready ? 'Cancel ready' : 'I am ready'}
+                    </Button>
+                  ) : (
+                    <Text style={styles.note}>You are watching this room as a spectator.</Text>
+                  )}
                   {isHost ? (
                     <View style={styles.options}>
                       <Text style={styles.optionLabel}>Player limit</Text>
@@ -294,28 +340,51 @@ export function RoomsScreen() {
 
           {game ? (
             <Card style={styles.card}>
-              <Text style={styles.heading}>{game.phase === 'finished' ? 'Game finished' : 'Ludo match'}</Text>
+              <Text style={styles.heading}>
+                {game.phase === 'finished' ? 'Match results' : spectator ? 'Watching Ludo' : 'Ludo match'}
+              </Text>
               <Text style={styles.muted}>
                 {game.phase === 'finished'
-                  ? `Winner: ${game.winnerId ?? '—'}`
-                  : `Current turn: ${game.currentPlayerId === session?.user.id ? 'Your turn' : 'Waiting for opponent'}`}
+                  ? `Winner: ${lobby?.players.find((player) => player.userId === game.winnerId)?.displayName ?? game.winnerId ?? '—'}`
+                  : spectator
+                    ? `Current turn: ${lobby?.players.find((player) => player.userId === game.currentPlayerId)?.displayName ?? 'A player'}`
+                    : game.currentPlayerId === session?.user.id ? 'Your turn' : `Waiting for ${lobby?.players.find((player) => player.userId === game.currentPlayerId)?.displayName ?? 'opponent'}`}
               </Text>
-              <Text style={styles.dice}>{game.diceValue === null ? '—' : game.diceValue}</Text>
-              {game.phase === 'awaiting_roll' && game.currentPlayerId === session?.user.id ? (
+              <Animated.Text accessibilityLabel={`Dice value: ${game.diceValue ?? 'not rolled'}`} style={[styles.dice, { transform: [{ scale: diceScale }] }]}>
+                {game.diceValue === null ? '—' : game.diceValue}
+              </Animated.Text>
+              <LudoBoard
+                game={game}
+                currentUserId={session?.user.id ?? ''}
+                spectator={spectator}
+                reducedMotion={reducedMotion}
+                onTokenPress={(tokenIndex) => send({ type: 'game_action', action: { type: 'move_token', tokenIndex } })}
+              />
+              {game.phase === 'awaiting_roll' && !spectator && game.currentPlayerId === session?.user.id ? (
                 <Button onPress={() => send({ type: 'game_action', action: { type: 'roll' } })}>Roll dice</Button>
               ) : null}
-              {game.phase === 'awaiting_move' && game.currentPlayerId === session?.user.id ? (
+              {game.phase === 'awaiting_move' && !spectator && game.currentPlayerId === session?.user.id ? (
                 <View style={styles.chips}>
+                  <Text style={styles.muted}>Choose a highlighted token, or use these accessible move controls.</Text>
                   {game.legalTokenIndices.map((tokenIndex) => (
                     <Chip
                       key={tokenIndex}
-                      label={`Token ${tokenIndex + 1}`}
+                      label={`Move token ${tokenIndex + 1}`}
                       onPress={() => send({ type: 'game_action', action: { type: 'move_token', tokenIndex } })}
                     />
                   ))}
                 </View>
               ) : null}
-              <Text style={styles.note}>The interactive Ludo board and token animations arrive in Phase 7.</Text>
+              {spectator ? <Text style={styles.note}>Spectator mode · You can watch the match but cannot move tokens.</Text> : null}
+              <Button variant="ghost" onPress={() => setSoundEnabled((enabled) => !enabled)}>
+                {soundEnabled ? 'Sound on' : 'Sound off'}
+              </Button>
+              {game.phase === 'finished' ? (
+                <>
+                  <Text style={styles.note}>Match complete · Captures and wins are recorded by the room server.</Text>
+                  <Button variant="secondary" onPress={() => void leaveRoom()}>Return to rooms</Button>
+                </>
+              ) : null}
             </Card>
           ) : null}
         </>

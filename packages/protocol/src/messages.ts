@@ -14,7 +14,7 @@ export type ClientMessage =
   | { readonly type: 'leave_room' };
 
 export type ServerMessage =
-  | { readonly type: 'authenticated'; readonly roomCode: string }
+  | { readonly type: 'authenticated'; readonly roomCode: string; readonly role: 'player' | 'spectator' }
   | { readonly type: 'lobby_state'; readonly payload: LobbyView }
   | { readonly type: 'game_state'; readonly payload: LudoPublicView }
   | { readonly type: 'game_started'; readonly payload: { readonly roomCode: string } }

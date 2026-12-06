@@ -1,6 +1,7 @@
 import {
   LUDO_PLAYER_COLORS,
   LudoRuleError,
+  getLudoSpectatorView,
   ludoGame,
   type LudoAction,
   type LudoEvent,
@@ -65,6 +66,12 @@ export function getCurrentPlayerId(state: LudoState | null): string | null {
 export function getPlayerPublicView(snapshot: RoomSnapshot, userId: string) {
   if (!snapshot.gameState) return null;
   return ludoGame.getPublicView(snapshot.gameState, userId);
+}
+
+/** Public match snapshot for a non-player; legal actions are always empty. */
+export function getSpectatorPublicView(snapshot: RoomSnapshot, userId: string) {
+  if (!snapshot.gameState) return null;
+  return getLudoSpectatorView(snapshot.gameState, userId);
 }
 
 function requireLobby(snapshot: RoomSnapshot): void {

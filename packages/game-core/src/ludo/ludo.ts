@@ -482,3 +482,24 @@ export const ludoGame: GameModule<LudoOptions, LudoState, LudoAction, LudoPublic
   isFinished,
   getResult,
 };
+
+
+/** A read-only public view for authenticated room spectators; it never grants legal actions. */
+export function getLudoSpectatorView(state: LudoState, viewerId: string): LudoPublicView {
+  return {
+    gameId: 'ludo',
+    viewerPlayerId: viewerId,
+    players: state.players.map((player, index) => ({
+      id: player.id,
+      color: player.color,
+      tokens: [...state.tokens[index]!],
+      stats: copyStats(state.stats[index]!),
+    })),
+    currentPlayerId: currentPlayer(state).id,
+    phase: state.phase,
+    diceValue: state.diceValue,
+    legalTokenIndices: [],
+    consecutiveSixes: state.consecutiveSixes,
+    winnerId: state.winnerId,
+  };
+}

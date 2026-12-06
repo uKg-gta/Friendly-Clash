@@ -9,6 +9,8 @@ const testExports = exports as unknown as TestWorkerExports;
 type RoomEnvelope = {
   type: string;
   payload?: unknown;
+  role?: 'player' | 'spectator';
+  roomCode?: string;
 };
 
 function waitForMessage(socket: WebSocket, type: string): Promise<RoomEnvelope> {
@@ -155,6 +157,62 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     hostSocket.close(1000, 'Test complete');
     guestSocket.close(1000, 'Test complete');
+  });
+
+
+  it('supports authenticated read-only spectators without consuming player seats', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(result.roomCode, 'guest-token');
+    await hostAfterGuest;
+
+    const hostReady = waitForMessage(host, 'lobby_state');
+    const guestReady = waitForMessage(guest, 'lobby_state');
+    host.send(JSON.stringify({ type: 'ready', ready: true }));
+    await Promise.all([hostReady, guestReady]);
+
+    const hostReadyAgain = waitForMessage(host, 'lobby_state');
+    const guestReadyAgain = waitForMessage(guest, 'lobby_state');
+    guest.send(JSON.stringify({ type: 'ready', ready: true }));
+    await Promise.all([hostReadyAgain, guestReadyAgain]);
+
+    const started = waitForMessage(host, 'game_started');
+    const initialGame = waitForMessage(host, 'game_state');
+    host.send(JSON.stringify({ type: 'start' }));
+    await Promise.all([started, initialGame]);
+
+    const response = await exports.default.fetch(
+      `https://friendly-clash.test/api/rooms/${result.roomCode}/connect?spectator=1`,
+      { headers: { Upgrade: 'websocket', ...bearerHeaders('spectator-token') } },
+    );
+    expect(response.status).toBe(101);
+    const spectator = (response as Response & { webSocket?: WebSocket }).webSocket;
+    if (!spectator) throw new Error('Expected a spectator WebSocket.');
+    const authenticated = waitForMessage(spectator, 'authenticated');
+    const lobby = waitForMessage(spectator, 'lobby_state');
+    const game = waitForMessage(spectator, 'game_state');
+    spectator.accept();
+    const [authEnvelope, lobbyEnvelope, gameEnvelope] = await Promise.all([authenticated, lobby, game]);
+    expect(authEnvelope.role).toBe('spectator');
+    expect((lobbyEnvelope.payload as { players: unknown[] }).players).toHaveLength(2);
+    expect(gameEnvelope.payload).toMatchObject({
+      viewerPlayerId: 'test-spectator-user',
+      legalTokenIndices: [],
+    });
+
+    const rejected = waitForMessage(spectator, 'room_error');
+    spectator.send(JSON.stringify({ type: 'game_action', action: { type: 'roll' } }));
+    expect(rejected.payload).toMatchObject({ code: 'NOT_ROOM_PLAYER' });
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+    spectator.close(1000, 'Test complete');
   });
 
   it('requires authentication before routing a WebSocket to a Durable Object', async () => {

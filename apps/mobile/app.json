@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "android": {
       "package": "com.umang.friendlyclash",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#0B1020"
       }
@@ -22,7 +22,14 @@
           "photosPermission": "Friendly Clash uses your photos so you can choose a player avatar."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

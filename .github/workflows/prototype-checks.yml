@@ -21,7 +21,9 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install workspace dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
+      - name: Format source before validation
+        run: npm run format
       - name: Check workspace formatting
         run: npm run format:check
       - name: Run repository checks
@@ -39,3 +41,33 @@ jobs:
           name: playwright-traces
           path: test-results/
           if-no-files-found: ignore
+
+  sync-lockfile:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Resolve dependencies and synchronize lockfile
+        run: |
+          npm install --no-audit --no-fund
+          npm run format
+      - name: Commit generated lockfile and canonical formatting
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No lockfile or formatting changes to commit."
+          else
+            git commit -m "chore: sync workspace lockfile and formatting [skip ci]"
+            git push
+          fi

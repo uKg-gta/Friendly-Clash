@@ -7,6 +7,7 @@ import {
   createRoomSnapshot,
   disconnectPlayer,
   getLobbyView,
+  getSpectatorPublicView,
   getNextAlarmAt,
   leavePlayer,
   setPlayerReady,
@@ -163,4 +164,22 @@ test('alarm scheduling returns the earliest future deadline or null', () => {
   room = disconnectPlayer(room, 'p2', 200, false);
   assert.equal(getNextAlarmAt(room, 200), 60_100);
   assert.equal(getNextAlarmAt({ ...room, turnDeadlineAt: null }, 121_000), null);
+});
+
+
+test('spectators receive a public read-only view and cannot take a seat or act', () => {
+  let room = readyRoom(2);
+  room = startMatch(room, 'p1', 100);
+  const playerId = room.gameState.players[room.gameState.currentPlayerIndex].id;
+  const rolled = applyPlayerAction(room, playerId, { type: 'roll' }, 200, () => 0.99);
+  const view = getSpectatorPublicView(rolled.snapshot, 'spectator-1');
+
+  assert.equal(view.viewerPlayerId, 'spectator-1');
+  assert.equal(view.players.length, 2);
+  assert.deepEqual(view.legalTokenIndices, []);
+  assert.equal(rolled.snapshot.players.length, 2);
+  assert.throws(
+    () => applyPlayerAction(rolled.snapshot, 'spectator-1', { type: 'roll' }, 300, seedRandom),
+    { code: 'NOT_ROOM_PLAYER' },
+  );
 });

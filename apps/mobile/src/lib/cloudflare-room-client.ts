@@ -6,7 +6,10 @@ const RECONNECT_GRACE_MS = 120_000;
 
 export class CloudflareRoom {
   readonly roomId: string;
-  readonly reconnectionToken: string;
+  private currentRole: 'player' | 'spectator' = 'player';
+  private readonly requestedSpectator: boolean;
+  get role(): 'player' | 'spectator' { return this.currentRole; }
+  get reconnectionToken(): string { return this.currentRole === 'spectator' ? `spectator:${this.roomId}` : this.roomId; }
   private socket: WebSocket | null = null;
   private readonly messageListeners = new Map<string, Set<(payload: unknown) => void>>();
   private readonly dropListeners = new Set<LeaveCallback>();
@@ -23,9 +26,10 @@ export class CloudflareRoom {
     private readonly serverUrl: string,
     roomCode: string,
     private readonly accessToken: () => string,
+    requestedSpectator = false,
   ) {
     this.roomId = roomCode;
-    this.reconnectionToken = roomCode;
+    this.requestedSpectator = requestedSpectator;
     this.ready = this.connect(false);
   }
 
@@ -82,7 +86,7 @@ export class CloudflareRoom {
         options?: { headers: Record<string, string> },
       ) => WebSocket;
       const socket = new WebSocketWithHeaders(
-        `${webSocketBase}/api/rooms/${encodeURIComponent(this.roomId)}/connect`,
+        `${webSocketBase}/api/rooms/${encodeURIComponent(this.roomId)}/connect${this.requestedSpectator ? '?spectator=1' : ''}`,
         [],
         { headers: { Authorization: 'Bearer ' + this.accessToken() } },
       );
@@ -98,6 +102,7 @@ export class CloudflareRoom {
         }
 
         if (envelope.type === 'authenticated') {
+          this.currentRole = (envelope as { role?: 'player' | 'spectator' }).role === 'spectator' ? 'spectator' : 'player';
           settled = true;
           this.hasConnected = true;
           this.reconnectAttempts = 0;
@@ -233,14 +238,20 @@ export class CloudflareClient {
     return this.connect(roomCode.trim().toLowerCase());
   }
 
-  async reconnect(roomCode: string): Promise<CloudflareRoom> {
-    return this.connect(roomCode.trim().toLowerCase());
+  async joinAsSpectator(roomCode: string): Promise<CloudflareRoom> {
+    return this.connect(roomCode.trim().toLowerCase(), true);
   }
 
-  private async connect(roomCode: string): Promise<CloudflareRoom> {
+  async reconnect(token: string): Promise<CloudflareRoom> {
+    const spectator = token.startsWith('spectator:');
+    const roomCode = spectator ? token.slice('spectator:'.length) : token;
+    return this.connect(roomCode.trim().toLowerCase(), spectator);
+  }
+
+  private async connect(roomCode: string, spectator = false): Promise<CloudflareRoom> {
     if (!/^[0-9a-z]{10}$/.test(roomCode)) throw new Error('That room code is invalid.');
     if (!this.auth.token) throw new Error('Sign in before joining a private room.');
-    const room = new CloudflareRoom(this.serverUrl, roomCode, () => this.auth.token);
+    const room = new CloudflareRoom(this.serverUrl, roomCode, () => this.auth.token, spectator);
     await room.ready;
     return room;
   }

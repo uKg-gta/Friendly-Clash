@@ -93,6 +93,8 @@ Architecture and acceptance criteria:
 
 ## Phase 7 — Ludo on mobile
 
+**Status (2026-12-06):** The native Skia board, server-driven token rendering, legal-move selection, dice feedback, audio/haptics, reduced-motion handling, match results and authenticated read-only spectator flow are implemented in the mobile/Cloudflare source. Focused board-layout, room-core and Durable Object spectator tests have been added. Phase 7 remains open until CI passes, an updated Android build is installed, and actual device testing records token movement, capture, home, victory, reconnect/spectator behaviour and performance on a named device.
+
 Acceptance criteria:
 - Implement the Skia board, tokens, dice, tap-to-move and legal-move highlights.
 - Add capture, home, win, sound and haptic feedback.

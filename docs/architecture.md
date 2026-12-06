@@ -66,6 +66,14 @@ Rules consume intents and return state/events without side effects. The core doe
 
 `packages/game-core/src/ludo/board.ts` owns the logical loop, start offsets and safe squares. `ludo.ts` implements Classic Ludo for 2–4 players, four tokens each, six-to-enter, exact home arrival, safe squares, captures, extra turns and terminal victory. Randomness is injected. Finished states expose no further legal actions.
 
+## Native mobile Ludo board and spectator flow (Phase 7)
+
+The multiplayer Android client renders the authoritative `LudoPublicView` in `apps/mobile/src/features/rooms/LudoBoard.tsx` using React Native Skia. The pure coordinate adapter in `packages/game-core/src/ludo/board-layout.ts` maps the game-core token step values and the existing red/green/yellow/blue start offsets to a 15×15 board. Token taps are enabled only for the active player's legal token indices; the mobile client submits the existing `game_action` intent and never generates dice values, decides captures or mutates match state locally.
+
+The match card keeps lobby, in-progress and finished states in the same room flow. Server `game_events` drive lightweight audio and haptic feedback. A bundled local WAV effect works offline; audio recording and background playback are disabled. Token and dice animations respect the operating-system reduced-motion preference, and legal moves also remain available as labelled accessible controls.
+
+Authenticated spectators connect to the same Durable Object with the read-only spectator query. Spectators do not receive a lobby seat or a player color. The room core creates a public view with an empty legal-action list, and all action endpoints still require membership in the player roster. Match state and events are broadcast to spectators, and the mobile reconnection token preserves spectator mode across reconnects. A player who disconnects can still reclaim their original seat during the existing server reconnect grace period. These viewer tokens remain room-code-derived identifiers rather than server-issued secrets; Supabase authentication and room membership checks remain mandatory.
+
 ## Purity, checks and tests
 
 Strict TypeScript and ESLint enforce game-core purity. The Colyseus server test suite remains available for the original Phase 6 implementation. The Cloudflare package uses Cloudflare's Vitest integration to exercise Worker routes and Durable Object behavior. Existing Phase 1–5, PWA, mobile, game-core and Worker tests are part of the repository check. Local verification and a live two-account Supabase/Android test against a deployed Worker remain separate gates.
