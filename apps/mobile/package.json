@@ -35,7 +35,8 @@
     "@friendly-clash/game-core": "0.1.0",
     "@friendly-clash/protocol": "0.1.0",
     "@shopify/react-native-skia": "2.6.2",
-    "expo-audio": "~56.0.13"
+    "expo-audio": "~56.0.13",
+    "expo-asset": "~56.0.25"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
