@@ -15,7 +15,7 @@
     "@expo/vector-icons": "^15.0.3",
     "@react-native-google-signin/google-signin": "16.1.5",
     "@supabase/supabase-js": "2.120.0",
-    "expo": "~56.0.0",
+    "expo": "~56.0.24",
     "expo-constants": "~56.0.27",
     "expo-font": "~56.0.7",
     "expo-haptics": "~56.0.3",
