@@ -1,10 +1,10 @@
-import { env, exports } from 'cloudflare:workers';
+import { exports } from 'cloudflare:workers';
 import { evictDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
-type TestWorkerEnv = { LudoRoom: { getByName(name: string): DurableRoomStub } };
-const testEnv = env as unknown as TestWorkerEnv;
+type TestWorkerExports = { LudoRoom: { getByName(name: string): DurableRoomStub } };
+const testExports = exports as unknown as TestWorkerExports;
 
 type RoomEnvelope = {
   type: string;
@@ -227,7 +227,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       headers: bearerHeaders('host-token'),
     });
     const result = (await createResponse.json()) as { roomCode: string };
-    const room = testEnv.LudoRoom.getByName(result.roomCode);
+    const room = testExports.LudoRoom.getByName(result.roomCode);
 
     const missing = await room.fetch(
       new Request(`https://friendly-clash.test/api/rooms/${result.roomCode}/connect`, {
@@ -347,7 +347,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     host.send(JSON.stringify({ type: 'start' }));
     await Promise.all([started, initialGame]);
 
-    await evictDurableObject(testEnv.LudoRoom.getByName(result.roomCode));
+    await evictDurableObject(testExports.LudoRoom.getByName(result.roomCode));
 
     const restoredLobby = waitForMessage(host, 'lobby_state');
     const restoredGame = waitForMessage(host, 'game_state');
