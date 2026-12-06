@@ -347,7 +347,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     host.send(JSON.stringify({ type: 'start' }));
     await Promise.all([started, initialGame]);
 
-    await evictDurableObject(env.LudoRoom.getByName(result.roomCode));
+    await evictDurableObject(testEnv.LudoRoom.getByName(result.roomCode));
 
     const restoredLobby = waitForMessage(host, 'lobby_state');
     const restoredGame = waitForMessage(host, 'game_state');
