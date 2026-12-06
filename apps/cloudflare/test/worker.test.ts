@@ -208,7 +208,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     const rejected = waitForMessage(spectator, 'room_error');
     spectator.send(JSON.stringify({ type: 'game_action', action: { type: 'roll' } }));
-    expect(rejected.payload).toMatchObject({ code: 'NOT_ROOM_PLAYER' });
+    expect((await rejected).payload).toMatchObject({ code: 'NOT_ROOM_PLAYER' });
 
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');

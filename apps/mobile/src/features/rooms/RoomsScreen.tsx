@@ -6,6 +6,7 @@ import type { LudoPublicView } from '@friendly-clash/game-core';
 import type { ClientMessage, LobbyView } from '@friendly-clash/protocol';
 import { Button, Card, Chip, Screen } from '@/components';
 import { useAudioPlayer } from 'expo-audio';
+import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
 import { confirmFeedback, tapFeedback } from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/motion';
 import { LudoBoard } from './LudoBoard';
@@ -32,7 +33,7 @@ export function RoomsScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [spectator, setSpectator] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const audioPlayer = useAudioPlayer(require('../../../assets/sounds/ludo-action.wav'));
+  const audioPlayer = useAudioPlayer(ludoActionSound);
   const reducedMotion = useReducedMotion();
   const diceScale = useRef(new Animated.Value(1)).current;
   useEffect(() => {
