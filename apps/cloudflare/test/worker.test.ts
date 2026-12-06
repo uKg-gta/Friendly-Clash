@@ -2,6 +2,10 @@ import { env, exports } from 'cloudflare:workers';
 import { evictDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
+type TestWorkerEnv = { LudoRoom: { getByName(name: string): DurableRoomStub } };
+const testEnv = env as unknown as TestWorkerEnv;
+
 type RoomEnvelope = {
   type: string;
   payload?: unknown;
@@ -223,7 +227,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       headers: bearerHeaders('host-token'),
     });
     const result = (await createResponse.json()) as { roomCode: string };
-    const room = env.LudoRoom.getByName(result.roomCode);
+    const room = testEnv.LudoRoom.getByName(result.roomCode);
 
     const missing = await room.fetch(
       new Request(`https://friendly-clash.test/api/rooms/${result.roomCode}/connect`, {
@@ -367,5 +371,4 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
   });
-
 });
