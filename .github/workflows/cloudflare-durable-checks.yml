@@ -48,5 +48,16 @@ jobs:
       - name: Build Worker bundle (no deployment)
         run: npm run build --workspace @friendly-clash/cloudflare
 
+      - name: Verify and upload deployable Worker bundle
+        run: test -s apps/cloudflare/.cloudflare/output/v1/workers/default/bundle/index.js
+
+      - name: Upload tested Worker bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: friendly-clash-cloudflare-bundle
+          path: apps/cloudflare/.cloudflare/output/v1/workers/default/bundle/index.js
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Run Durable Objects integration tests
         run: npm run test --workspace @friendly-clash/cloudflare
