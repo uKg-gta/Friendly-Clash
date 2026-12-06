@@ -202,7 +202,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     expect(authEnvelope.role).toBe('spectator');
     expect((lobbyEnvelope.payload as { players: unknown[] }).players).toHaveLength(2);
     expect(gameEnvelope.payload).toMatchObject({
-      viewerPlayerId: 'test-spectator-user',
+      viewerPlayerId: 'test-spectator_token-user',
       legalTokenIndices: [],
     });
 
