@@ -102,6 +102,26 @@ Acceptance criteria:
 - Respect reduced motion and accessibility settings.
 - Measure performance and record the actual Android device and results.
 
+## Phase 7B — Ludo experience redesign
+
+**Status:** Planned — owner-approved as the next product-design milestone. Design direction and detailed screens are to be agreed before implementation. This phase follows the initial Phase 7 Ludo implementation; it does not replace or invalidate the multiplayer foundation.
+
+**Goal:** Rebuild the Ludo player experience from the ground up because the current Ludo presentation and gameplay UX are not acceptable as the final product.
+
+Scope and acceptance criteria:
+- Redesign the complete Ludo experience, not just the board: pre-game entry and lobby presentation, in-match screen, board, player areas, dice, tokens, turn/action feedback, menus, pause/settings, match results and rematch/exit flows.
+- Establish a coherent visual direction, design system and interaction principles before implementation; validate key screens and gameplay states before building them.
+- Deliver a polished, mobile-first Android experience with responsive layouts for supported screen sizes.
+- Rework board geometry, token presentation, dice interactions, movement/capture/home/win animations, transitions, sound and haptic feedback as one consistent experience.
+- Make turn ownership, legal actions, current player status, player identity and match progress immediately understandable.
+- Preserve accessibility, readable contrast, touch target sizing, reduced-motion support and performance on real Android devices.
+- Preserve and integrate with the existing authentication, profiles, friends, room/lobby lifecycle, Cloudflare Durable Objects, Supabase and authoritative game rules. Do not rewrite or weaken the multiplayer backend merely to achieve the redesign.
+- Keep server-authoritative dice, moves, captures, turn order and match outcomes; the redesigned client must continue sending validated intents rather than deciding game state.
+- Add or update visual, interaction, game-state and regression tests. Verify reconnect, spectator, capture, home, victory and result flows after the redesign.
+- Complete an updated Android build and record real-device verification before marking the phase complete.
+
+**Out of scope:** Replacing the backend architecture, changing the approved multiplayer authority model, or starting Phases 8–15 as part of this redesign.
+
 ## Phase 8 — Chat, reactions and interactions
 
 Acceptance criteria:
