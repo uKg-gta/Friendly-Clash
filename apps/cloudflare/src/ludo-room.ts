@@ -148,9 +148,18 @@ export class LudoRoom extends DurableObject<Env> {
     }
     if (this.rateLimited(socket, attachment)) return;
 
-    const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
-    if (raw.length > MAX_MESSAGE_BYTES) {
+    const messageBytes =
+      typeof message === 'string' ? new TextEncoder().encode(message).byteLength : message.byteLength;
+    if (messageBytes > MAX_MESSAGE_BYTES) {
       this.sendError(socket, 'MESSAGE_TOO_LARGE', 'The message is too large.');
+      return;
+    }
+
+    let raw: string;
+    try {
+      raw = typeof message === 'string' ? message : new TextDecoder('utf-8', { fatal: true }).decode(message);
+    } catch {
+      this.sendError(socket, 'INVALID_MESSAGE', 'Send a valid UTF-8 room message.');
       return;
     }
 
