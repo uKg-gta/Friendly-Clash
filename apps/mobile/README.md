@@ -14,7 +14,7 @@ Google Sign-In and SecureStore require a native development/preview build; they 
 
 ## Room-server connection
 
-The mobile Games screen now connects to the Cloudflare Durable Objects room server. Set `EXPO_PUBLIC_GAME_SERVER_URL` in the repository-root `.env` to the deployed Worker URL before creating the final Android build.
+The mobile Games screen connects to the deployed Cloudflare Durable Objects room server at `https://friendly-clash-room-server.umangghiria90.workers.dev`. This URL is the app-config fallback; `EXPO_PUBLIC_GAME_SERVER_URL` in the repository-root `.env` can override it for local or alternate environments.
 
 For local development, copy `apps/cloudflare/.dev.vars.example` to `apps/cloudflare/.dev.vars`, set the Supabase project URL and publishable key, then start the Worker:
 
