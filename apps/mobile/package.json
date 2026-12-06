@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.js",
-    "export:android": "expo export --platform android --output-dir .expo-build"
+    "export:android": "expo export --platform android --output-dir .expo-build",
+    "eas-build-post-install": "node scripts/build-workspace-packages.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/manrope": "^0.4.1",
