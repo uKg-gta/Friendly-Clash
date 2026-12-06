@@ -61,3 +61,15 @@ jobs:
 
       - name: Run Durable Objects integration tests
         run: npm run test --workspace @friendly-clash/cloudflare
+
+      - name: Smoke-test deployed Durable Objects Worker
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          WORKER_URL: https://friendly-clash-room-server.umangghiria90.workers.dev
+        run: |
+          health="$(curl --connect-timeout 10 --max-time 20 --fail --silent --show-error "$WORKER_URL/health")"
+          printf '%s' "$health" | node -e 'let data=""; process.stdin.on("data", chunk => data += chunk); process.stdin.on("end", () => { const body = JSON.parse(data); if (body.status !== "ok" || body.provider !== "cloudflare-durable-objects") process.exit(1); });'
+          status="$(curl --connect-timeout 10 --max-time 20 --silent --show-error --output /tmp/friendly-clash-unauthorized.json --write-out '%{http_code}' --request POST "$WORKER_URL/api/rooms" --header 'Content-Type: application/json' --data '{}')"
+          test "$status" = "401"
+          grep -q "valid Friendly Clash account" /tmp/friendly-clash-unauthorized.json
+
