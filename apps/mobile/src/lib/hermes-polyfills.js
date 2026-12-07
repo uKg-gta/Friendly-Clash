@@ -5,9 +5,10 @@
  */
 if (typeof globalThis.FinalizationRegistry === 'undefined') {
   class NoopFinalizationRegistry {
-    constructor(_callback) {}
-    register(_target, _heldValue, _unregisterToken) {}
-    unregister(_unregisterToken) { return false; }
+    // The native API accepts arguments; this fallback intentionally ignores them.
+    constructor() {}
+    register() {}
+    unregister() { return false; }
   }
   Object.defineProperty(globalThis, 'FinalizationRegistry', {
     configurable: true, writable: true, value: NoopFinalizationRegistry,
