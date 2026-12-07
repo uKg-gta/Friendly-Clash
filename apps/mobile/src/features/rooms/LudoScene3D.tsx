@@ -361,7 +361,6 @@ function createScene(
   let frameHandle = 0;
   let stopped = false;
   let scheduleRender = () => undefined;
-  activeSceneCount += 1;
   const stopAnimation = () => {
     if (stopped) return;
     stopped = true;
@@ -949,105 +948,6 @@ function createScene(
     },
   };
 
-  const gameRef: { current: LudoPublicView | null } = { current: null };
-  const api: SceneApi & {
-    update: (game: LudoPublicView) => void;
-    hitTest: (x: number, y: number) => number | null;
-    orbit: (dx: number, dy: number) => void;
-    zoom: (scale: number) => void;
-  } = {
-    update: (game) => {
-      if (stopped) return;
-      try {
-        gameRef.current = game;
-        update(game);
-      } catch (cause) {
-        reportError('LudoScene3D update', cause);
-      }
-    },
-    setPreset: (preset) => {
-      activePreset.value = preset;
-      if (preset === 'top') {
-        cameraGoal.theta = 0;
-        cameraGoal.phi = 0.06;
-        cameraGoal.distance = fitDistance.value * 0.96;
-      } else if (preset === 'cinematic') {
-        cameraGoal.theta = 0.78;
-        cameraGoal.phi = 1.02;
-        cameraGoal.distance = fitDistance.value * 0.98;
-      } else {
-        cameraGoal.theta = 0.68;
-        cameraGoal.phi = 0.72;
-        cameraGoal.distance = fitDistance.value * 1.06;
-      }
-    },
-    setOrientation: (color) => {
-      const order = LUDO_PLAYER_COLORS.indexOf(color);
-      // Keep the local player's yard in the near-left quarter without changing camera preset.
-      const seatRotation = [Math.PI / 2, Math.PI, -Math.PI / 2, 0] as const;
-      boardRoot.rotation.y = seatRotation[order] ?? 0;
-    },
-    resize: (nextWidth, nextHeight) => {
-      const safeWidth = Math.max(nextWidth, 1);
-      const safeHeight = Math.max(nextHeight, 1);
-      fitDistance.value = getFitDistance(safeWidth, safeHeight);
-      viewportSize.width = safeWidth;
-      viewportSize.height = safeHeight;
-      camera.aspect = safeWidth / safeHeight;
-      camera.updateProjectionMatrix();
-      canvas.width = safeWidth;
-      canvas.height = safeHeight;
-      canvas.clientWidth = safeWidth;
-      canvas.clientHeight = safeHeight;
-      renderer.setSize(safeWidth, safeHeight, false);
-      if (activePreset.value === 'top') {
-        cameraGoal.distance = fitDistance.value * 0.96;
-      } else if (activePreset.value === 'cinematic') {
-        cameraGoal.distance = fitDistance.value * 0.98;
-      } else {
-        cameraGoal.distance = fitDistance.value * 1.06;
-      }
-    },
-    orbit: (dx, dy) => {
-      cameraGoal.theta -= dx * 0.008;
-      cameraGoal.phi = THREE.MathUtils.clamp(cameraGoal.phi + dy * 0.005, 0.22, 1.35);
-    },
-    zoom: (scale) => {
-      cameraGoal.distance = THREE.MathUtils.clamp(
-        cameraGoal.distance / scale,
-        fitDistance.value * 0.62,
-        fitDistance.value * 1.45,
-      );
-    },
-    hitTest: (x, y) => {
-      pointer.set((x / viewportSize.width) * 2 - 1, -(y / viewportSize.height) * 2 + 1);
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(tokenRaycastMeshes, true);
-      for (const hit of hits) {
-        let item: THREE.Object3D | null = hit.object;
-        while (item && !tokenByKey.has(String(item.userData.playerId) + ':' + String(item.userData.tokenIndex))) {
-          item = item.parent;
-        }
-        if (!item) continue;
-        const playerId = item.userData.playerId as string;
-        const tokenIndex = item.userData.tokenIndex as number;
-        const token = tokenByKey.get(playerId + ':' + tokenIndex);
-        if (token?.userData.legal) return tokenIndex;
-      }
-      return null;
-    },
-    dispose: () => {
-      stopAnimation();
-      scene.traverse((object) => {
-        const mesh = object as THREE.Mesh;
-        if (mesh.geometry) mesh.geometry.dispose();
-        if (Array.isArray(mesh.material)) mesh.material.forEach((material) => material.dispose());
-        else if (mesh.material) mesh.material.dispose();
-      });
-      renderer.dispose();
-    },
-  };
-
   // GLView has no DOM canvas, so provide the small surface adapter Three expects.
   const canvas = {
     width,
@@ -1060,6 +960,7 @@ function createScene(
     getContext: () => gl,
   };
   const renderer = createThreeRenderer(gl, canvas as unknown as HTMLCanvasElement);
+  activeSceneCount += 1;
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   renderer.shadowMap.enabled = false;
