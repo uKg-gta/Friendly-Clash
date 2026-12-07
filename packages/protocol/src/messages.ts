@@ -149,8 +149,8 @@ export function parseLudoGameView(value: unknown): LudoGameViewParseResult {
     )
       issues.push('legalTokenIndices: expected an array of token indices from 0 to 3');
 
-    if (!hasField('viewerPlayerId')) issues.push('viewerPlayerId: missing field');
-    else if (record.viewerPlayerId !== null && typeof record.viewerPlayerId !== 'string') {
+    // Spectator snapshots may omit this player-only identity or explicitly set it to null.
+    if (hasField('viewerPlayerId') && record.viewerPlayerId !== null && typeof record.viewerPlayerId !== 'string') {
       issues.push('viewerPlayerId: expected a string or null');
     }
 
