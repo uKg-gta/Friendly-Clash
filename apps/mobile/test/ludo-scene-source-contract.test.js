@@ -34,3 +34,22 @@ test('native rendering keeps 30 fps throttling and on-demand activity while lega
   assert.ok(scene.includes('renderer.shadowMap.enabled = enabled'));
   assert.ok(scene.includes('renderer.shadowMap.type = THREE.PCFSoftShadowMap'));
 });
+
+test('the centre wedges keep the reference colour directions and bevelled extrusion', async () => {
+  const scene = await readFile(fileURLToPath(sceneUrl), 'utf8');
+  assert.match(scene, /\[-1\.48, -1\.48\],\s*\[0, 0\],\s*\[-1\.48, 1\.48\]/);
+  assert.match(scene, /\[-1\.48, -1\.48\],\s*\[1\.48, -1\.48\],\s*\[0, 0\]/);
+  assert.match(scene, /\[-1\.48, 1\.48\],\s*\[0, 0\],\s*\[1\.48, 1\.48\]/);
+  assert.match(scene, /wedgeGeometry\.rotateX\(Math\.PI \/ 2\)/);
+  assert.match(scene, /bevelEnabled: true/);
+});
+
+test('the native die launches from the active seat and settles on the server value', async () => {
+  const scene = await readFile(fileURLToPath(sceneUrl), 'utf8');
+  assert.match(scene, /game\.players\.find\(\(player\) => player\.id === game\.currentPlayerId\)\?\.color/);
+  assert.match(scene, /red: \[-3\.2, -3\.2\],\s*green: \[3\.2, -3\.2\],\s*yellow: \[3\.2, 3\.2\],\s*blue: \[-3\.2, 3\.2\]/);
+  assert.match(scene, /duration: 620,/);
+  assert.match(scene, /targetQuaternion: targetQuaternion/);
+  assert.match(scene, /die\.position\.copy\(rollAnimation\.endPosition\)/);
+  assert.match(scene, /targetEulerByValue\[game\.diceValue\]/);
+});
