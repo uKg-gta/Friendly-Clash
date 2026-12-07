@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 import type { LobbyView } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -230,21 +230,6 @@ function LudoGameScreenContent({
             ) : (
               <LudoScene3D game={game} cameraPreset={camera} onTokenPress={onMove} onError={handleSceneError} />
             )}
-            {game.phase === 'awaiting_move' && isMyTurn ? (
-              <View style={styles.legalMoveDock} pointerEvents="box-none">
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.accessibleMoves}
-                >
-                  {game.legalTokenIndices.map((tokenIndex) => (
-                    <Pressable key={tokenIndex} onPress={() => onMove(tokenIndex)} style={styles.accessibleMove}>
-                      <Text style={styles.accessibleMoveText}>TOKEN {tokenIndex + 1}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : null}
           </View>
 
           {localPlayer ? (
@@ -270,7 +255,9 @@ function LudoGameScreenContent({
                 </Text>
                 <View style={styles.localPlayerMeta}>
                   <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[localPlayer.color] }]} />
-                  {isMyTurn && game.phase !== 'finished' ? (
+                  {isMyTurn && game.phase === 'awaiting_move' ? (
+                    <Text style={styles.yourTurnBadge}>TAP A HIGHLIGHTED TOKEN</Text>
+                  ) : isMyTurn && game.phase !== 'finished' ? (
                     <Text style={styles.yourTurnBadge}>YOUR TURN</Text>
                   ) : (
                     <Text style={styles.localPlayerState}>
@@ -491,9 +478,13 @@ const styles = StyleSheet.create({
   },
   opponentRollText: { color: '#F4D58D', fontSize: 12, fontWeight: '900' },
   boardStage: {
-    flex: 1,
-    minHeight: 240,
     width: '100%',
+    aspectRatio: 1,
+    maxHeight: 420,
+    minHeight: 260,
+    flexGrow: 0,
+    flexShrink: 1,
+    alignSelf: 'center',
     marginTop: 0,
     marginBottom: 0,
     position: 'relative',
@@ -525,30 +516,6 @@ const styles = StyleSheet.create({
   sceneFallbackRetry: { backgroundColor: '#E6BC5C', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
   sceneFallbackRetryText: { color: '#18140b', fontSize: 9, fontWeight: '900' },
   sceneFallbackShareText: { color: '#F4F6FF', fontSize: 9, fontWeight: '800' },
-  legalMoveDock: {
-    position: 'absolute',
-    left: 7,
-    right: 7,
-    bottom: 7,
-    minHeight: 37,
-    justifyContent: 'center',
-    paddingHorizontal: 7,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(230,188,92,0.4)',
-    backgroundColor: 'rgba(5,7,14,0.84)',
-    zIndex: 5,
-  },
-  accessibleMoves: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 4 },
-  accessibleMove: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#75613a',
-    backgroundColor: '#201d15',
-  },
-  accessibleMoveText: { color: '#E6BC5C', fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
   localPlayerCard: {
     minHeight: 61,
     borderRadius: 16,
