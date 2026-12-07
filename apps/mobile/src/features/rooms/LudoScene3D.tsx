@@ -912,7 +912,7 @@ function createScene(
       token.scale.setScalar(stack.length > 1 ? 1 : 1.2);
       const target = new THREE.Vector3(
         record.position.col - 7 + offset[0],
-        record.steps === -1 ? 0.28 : 0.12,
+        record.steps === -1 ? 0.18 : 0.12,
         record.position.row - 7 + offset[1],
       );
       const priorPlayer = previousGame?.players.find((player) => player.id === record.player.id);

@@ -47,3 +47,11 @@ test('live renderer metrics are connected to the dedicated Diagnostics screen', 
   assert.match(diagnosticsPage, /Draw calls/);
   assert.match(diagnosticsPage, /Average frame time/);
 });
+
+
+test('home pawns sit on their gold-ringed yard pedestals while track pawns align with tile tops', async () => {
+  const scene = await readFile(fileURLToPath(sceneUrl), 'utf8');
+  assert.match(scene, /record\.steps === -1 \? 0\.18 : 0\.12/);
+  assert.match(scene, /yardDiscs\.push\(\{ x, y: 0\.14, z, color: 0x17203f \}\)/);
+  assert.match(scene, /yardTransform\.position\.set\(item\.x, item\.y \+ 0\.06, item\.z\)/);
+});
