@@ -282,6 +282,7 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
     ),
   );
   hitProxy.position.y = 0.43;
+  hitProxy.layers.set(1);
   group.add(hitProxy);
   group.scale.setScalar(1.1);
   return group;
@@ -601,6 +602,7 @@ function createScene(
   const tokenRaycastMeshes: THREE.Object3D[] = [];
   const tokenByKey = new Map<string, TokenMesh>();
   const raycaster = new THREE.Raycaster();
+  raycaster.layers.set(1);
   const pointer = new THREE.Vector2();
 
   const initialGame: LudoPublicView | null = null;
