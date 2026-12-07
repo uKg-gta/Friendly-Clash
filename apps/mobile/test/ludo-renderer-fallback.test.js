@@ -32,8 +32,7 @@ test('createThreeRenderer bypasses Expo GL WebGL2 inheritance check and restores
     constructor(parameters) {
       assert.equal(typeof globalThis[WEBGL1_GLOBAL], 'undefined');
       const rejectedAsWebGL1 =
-        typeof globalThis[WEBGL1_GLOBAL] !== 'undefined' &&
-        parameters.context instanceof globalThis[WEBGL1_GLOBAL];
+        typeof globalThis[WEBGL1_GLOBAL] !== 'undefined' && parameters.context instanceof globalThis[WEBGL1_GLOBAL];
       assert.equal(rejectedAsWebGL1, false);
       this.parameters = parameters;
     }

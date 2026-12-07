@@ -188,7 +188,11 @@ function LudoGameScreenContent({
                 </ScrollView>
                 <Text style={styles.sceneFallbackHint}>Long-press the error text to copy it.</Text>
                 <View style={styles.sceneFallbackActions}>
-                  <Pressable accessibilityRole="button" onPress={() => setSceneError(null)} style={styles.sceneFallbackRetry}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setSceneError(null)}
+                    style={styles.sceneFallbackRetry}
+                  >
                     <Text style={styles.sceneFallbackRetryText}>Retry 3D board</Text>
                   </Pressable>
                   <Pressable
@@ -489,7 +493,13 @@ const styles = StyleSheet.create({
   sceneFallbackActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
   sceneFallbackRetry: { backgroundColor: '#E6BC5C', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
   sceneFallbackRetryText: { color: '#18140b', fontSize: 9, fontWeight: '900' },
-  sceneFallbackShare: { borderWidth: 1, borderColor: '#59647a', paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8 },
+  sceneFallbackShare: {
+    borderWidth: 1,
+    borderColor: '#59647a',
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
   sceneFallbackShareText: { color: '#F4F6FF', fontSize: 9, fontWeight: '800' },
   boardLabel: {
     position: 'absolute',
