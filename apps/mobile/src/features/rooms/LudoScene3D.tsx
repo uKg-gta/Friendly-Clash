@@ -28,12 +28,14 @@ type TokenMesh = THREE.Group & {
     tokenIndex?: number;
     legal?: boolean;
     target?: THREE.Vector3;
+    halo?: THREE.Mesh;
     [key: string]: unknown;
   };
 };
 type SceneApi = {
   setPreset: (preset: CameraPreset) => void;
   setOrientation: (color: LudoPlayerColor) => void;
+  resize: (width: number, height: number) => void;
   dispose: () => void;
 };
 type Props = {
@@ -86,7 +88,7 @@ function addFlatStar(parent: THREE.Group, x: number, z: number): void {
     new THREE.MeshBasicMaterial({ color: GOLD, side: THREE.DoubleSide }),
   );
   star.rotation.x = -Math.PI / 2;
-  star.position.set(x, 0.16, z);
+  star.position.set(x, 0.145, z);
   parent.add(star);
 }
 
@@ -94,43 +96,57 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
   const group = new THREE.Group() as TokenMesh;
   group.userData = { legal: false };
   const colorValue = COLORS[color];
+
   const base = new THREE.Mesh(
     new THREE.CylinderGeometry(0.31, 0.31, 0.1, 24),
-    new THREE.MeshStandardMaterial({ color: 0x090d18, metalness: 0.72, roughness: 0.32 }),
+    new THREE.MeshStandardMaterial({ color: 0x090d18, metalness: 0.42, roughness: 0.48 }),
   );
-  base.position.y = 0.16;
+  base.position.y = 0.08;
   group.add(base);
 
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.28, 0.025, 8, 24),
-    new THREE.MeshStandardMaterial({ color: colorValue, emissive: colorValue, emissiveIntensity: 0.18 }),
+    new THREE.TorusGeometry(0.28, 0.022, 8, 24),
+    new THREE.MeshStandardMaterial({ color: colorValue, emissive: colorValue, emissiveIntensity: 0.14 }),
   );
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.22;
+  ring.position.y = 0.14;
   group.add(ring);
 
   const body = new THREE.Mesh(
     new THREE.CylinderGeometry(0.235, 0.3, 0.48, 28, 1, false),
-    new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.36, metalness: 0.16 }),
+    new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.42, metalness: 0.08 }),
   );
-  body.position.y = 0.47;
-  body.castShadow = true;
+  body.position.y = 0.39;
+  body.castShadow = false;
   group.add(body);
 
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(0.235, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.32, metalness: 0.14 }),
+    new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.38, metalness: 0.06 }),
   );
-  dome.position.y = 0.71;
-  dome.castShadow = true;
+  dome.position.y = 0.63;
   group.add(dome);
 
   const glint = new THREE.Mesh(
-    new THREE.SphereGeometry(0.045, 10, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.48 }),
+    new THREE.SphereGeometry(0.04, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32 }),
   );
-  glint.position.set(-0.105, 0.77, -0.13);
+  glint.position.set(-0.105, 0.69, -0.13);
   group.add(glint);
+
+  const haloMaterial = new THREE.MeshBasicMaterial({
+    color: colorValue,
+    transparent: true,
+    opacity: 0.62,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 32), haloMaterial);
+  halo.rotation.x = Math.PI / 2;
+  halo.position.y = 0.135;
+  halo.visible = false;
+  group.add(halo);
+  group.userData.halo = halo;
   group.scale.setScalar(0.86);
   return group;
 }
@@ -194,7 +210,15 @@ function buildDie(parent: THREE.Group): THREE.Group {
       [0, 0.2],
       [0.2, 0.2],
     ];
-    const layouts = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+    // Face order: +Z=1, -Z=6, +X=3, -X=4, +Y=5, -Y=2.
+    const layouts = [
+      [4],
+      [0, 2, 3, 5, 6, 8],
+      [0, 4, 8],
+      [0, 2, 6, 8],
+      [0, 2, 4, 6, 8],
+      [0, 8],
+    ];
     (layouts[faceIndex] ?? []).forEach((coordinateIndex) => {
       const point = coords[coordinateIndex]!;
       addPip(pipGroup, new THREE.Vector3(point[0], point[1], 0), new THREE.Euler(0, 0, 0));
@@ -206,6 +230,30 @@ function buildDie(parent: THREE.Group): THREE.Group {
   return die;
 }
 
+function addPlatformOutline(parent: THREE.Group, x: number, z: number, color: number): void {
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.18,
+    roughness: 0.58,
+    metalness: 0.08,
+  });
+  const extent = 3.025;
+  const thickness = 0.08;
+  const height = 0.05;
+  const y = 0.225;
+  const bars = [
+    { px: x, pz: z - extent, width: 6.05, depth: thickness },
+    { px: x, pz: z + extent, width: 6.05, depth: thickness },
+    { px: x - extent, pz: z, width: thickness, depth: 6.05 },
+    { px: x + extent, pz: z, width: thickness, depth: 6.05 },
+  ];
+  bars.forEach((bar) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(bar.width, height, bar.depth), material);
+    mesh.position.set(bar.px, y, bar.pz);
+    parent.add(mesh);
+  });
+}
 function createScene(
   gl: ExpoWebGLRenderingContext,
   width: number,
@@ -235,13 +283,21 @@ function createScene(
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05070e);
-  scene.fog = new THREE.Fog(0x05070e, 20, 34);
 
-  const camera = new THREE.PerspectiveCamera(34, width / Math.max(height, 1), 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(36, width / Math.max(height, 1), 0.1, 100);
   const cameraTarget = new THREE.Vector3(0, 0, 0);
-  const cameraDistance = { value: 38 };
-  const orbit = { theta: 0.73, phi: 0.82 };
+  const getFitDistance = (viewportWidth: number, viewportHeight: number): number => {
+    const aspect = viewportWidth / Math.max(viewportHeight, 1);
+    const vFov = THREE.MathUtils.degToRad(camera.fov);
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+    const minFov = Math.min(vFov, hFov);
+    return (11.2 / Math.sin(minFov / 2)) * 1.08;
+  };
+  const fitDistance = { value: getFitDistance(width, height) };
+  const cameraDistance = { value: fitDistance.value * 1.06 };
+  const orbit = { theta: 0.68, phi: 0.72 };
   const cameraGoal = { theta: orbit.theta, phi: orbit.phi, distance: cameraDistance.value };
+  const activePreset: { value: CameraPreset } = { value: 'isometric' };
   const setCameraPosition = () => {
     const distance = cameraDistance.value;
     camera.position.set(
@@ -253,19 +309,14 @@ function createScene(
   };
   setCameraPosition();
 
-  scene.add(new THREE.HemisphereLight(0xc8d5f5, 0x141827, 2.25));
-  const keyLight = new THREE.DirectionalLight(0xffe1a0, 3.4);
-  keyLight.position.set(-7, 16, 9);
-  keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
-  keyLight.shadow.camera.left = -13;
-  keyLight.shadow.camera.right = 13;
-  keyLight.shadow.camera.top = 13;
-  keyLight.shadow.camera.bottom = -13;
+  scene.add(new THREE.HemisphereLight(0xdce6ff, 0x1a2238, 1.8));
+  const keyLight = new THREE.DirectionalLight(0xfff1d6, 2.4);
+  keyLight.position.set(-8, 18, 10);
+  keyLight.castShadow = false;
   scene.add(keyLight);
-  const rimLight = new THREE.PointLight(0x557bd7, 28, 28);
-  rimLight.position.set(8, 8, -8);
-  scene.add(rimLight);
+  const fillLight = new THREE.DirectionalLight(0x7aa2f7, 0.9);
+  fillLight.position.set(10, 12, -10);
+  scene.add(fillLight);
 
   const boardRoot = new THREE.Group();
   scene.add(boardRoot);
@@ -282,25 +333,13 @@ function createScene(
   baseQuads.forEach((base) => {
     const color = COLORS[base.color];
     addBox(boardRoot, base.x, 0.02, base.z, 6.05, 0.34, 6.05, 0x12192a);
-    const outline = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(6.02, 0.37, 6.02)),
-      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.8 }),
-    );
-    outline.position.set(base.x, 0.04, base.z);
-    boardRoot.add(outline);
+    addPlatformOutline(boardRoot, base.x, base.z, color);
     const inset = new THREE.Mesh(
       new THREE.BoxGeometry(4.88, 0.07, 4.88),
       new THREE.MeshStandardMaterial({ color: 0x0c1220, roughness: 0.6 }),
     );
     inset.position.set(base.x, 0.225, base.z);
     boardRoot.add(inset);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.33, 0.022, 8, 32),
-      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.18 }),
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(base.x, 0.285, base.z);
-    boardRoot.add(ring);
   });
 
   LUDO_TRACK_COORDINATES.forEach((position, index) => {
@@ -317,15 +356,6 @@ function createScene(
     LUDO_HOME_LANES[color].forEach((position, index) => {
       addBox(boardRoot, position.col - 7, 0.02, position.row - 7, 0.91, 0.14, 0.91, 0x1a2338);
       addBox(boardRoot, position.col - 7, 0.1, position.row - 7, 0.74, 0.04, 0.74, COLORS[color]);
-      if (index === 5) {
-        const cap = new THREE.Mesh(
-          new THREE.TorusGeometry(0.25, 0.026, 8, 28),
-          new THREE.MeshStandardMaterial({ color: GOLD, emissive: GOLD, emissiveIntensity: 0.14 }),
-        );
-        cap.rotation.x = Math.PI / 2;
-        cap.position.set(position.col - 7, 0.15, position.row - 7);
-        boardRoot.add(cap);
-      }
     });
     LUDO_YARD_POSITIONS[color].forEach((position) => {
       const disc = new THREE.Mesh(
@@ -346,27 +376,12 @@ function createScene(
 
   // Four small wedges form the classic colored home centre.
   const centerColors = [COLORS.red, COLORS.green, COLORS.yellow, COLORS.blue];
+  // ShapeGeometry is rotated -PI/2 around X, so local Y is inverted into world Z.
   const wedgePoints = [
-    [
-      [-0.72, -0.72],
-      [0, -0.72],
-      [0, 0],
-    ],
-    [
-      [0, -0.72],
-      [0.72, -0.72],
-      [0, 0],
-    ],
-    [
-      [0.72, 0],
-      [0.72, 0.72],
-      [0, 0],
-    ],
-    [
-      [0, 0.72],
-      [-0.72, 0.72],
-      [0, 0],
-    ],
+    [[-1.48, 1.48], [-1.48, -1.48], [0, 0]],
+    [[-1.48, 1.48], [1.48, 1.48], [0, 0]],
+    [[1.48, 1.48], [1.48, -1.48], [0, 0]],
+    [[1.48, -1.48], [-1.48, -1.48], [0, 0]],
   ];
   wedgePoints.forEach((points, index) => {
     const shape = new THREE.Shape();
@@ -382,23 +397,26 @@ function createScene(
     wedge.position.y = 0.205;
     boardRoot.add(wedge);
   });
-  const centerPin = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.18, 0.12, 24),
-    new THREE.MeshStandardMaterial({
-      color: GOLD,
-      metalness: 0.85,
-      roughness: 0.22,
-      emissive: GOLD,
-      emissiveIntensity: 0.15,
-    }),
+  const centerMedallion = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.86, 0.86, 0.12, 40),
+    new THREE.MeshStandardMaterial({ color: 0x0b111d, metalness: 0.55, roughness: 0.38 }),
   );
-  centerPin.position.y = 0.28;
-  boardRoot.add(centerPin);
+  centerMedallion.position.y = 0.28;
+  boardRoot.add(centerMedallion);
+  const medallionRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.78, 0.025, 8, 40),
+    new THREE.MeshStandardMaterial({ color: GOLD, emissive: GOLD, emissiveIntensity: 0.12 }),
+  );
+  medallionRing.rotation.x = Math.PI / 2;
+  medallionRing.position.y = 0.35;
+  boardRoot.add(medallionRing);
 
-  // The central 3D die is an animated visual mirror of the authoritative roll value.
+  // The die mirrors the authoritative roll while remaining clear of the four home wedges.
   const die = buildDie(boardRoot);
-  die.position.set(0, 0.48, 0);
-  die.scale.setScalar(0.76);
+  die.position.set(0, 0.76, 0);
+  die.scale.setScalar(0.62);
+  let lastDiceValue: number | null = null;
+
   const tokenMeshes: TokenMesh[] = [];
   const tokenRaycastMeshes: THREE.Object3D[] = [];
   const tokenByKey = new Map<string, TokenMesh>();
@@ -409,64 +427,88 @@ function createScene(
   void initialGame;
 
   const update = (game: LudoPublicView) => {
-    const activeKeys = new Set<string>();
-    game.players.forEach((player) => {
-      player.tokens.forEach((steps, tokenIndex) => {
-        const key = player.id + ':' + tokenIndex;
-        activeKeys.add(key);
-        let token = tokenByKey.get(key);
-        if (!token) {
-          token = makeToken(player.color);
-          token.userData.playerId = player.id;
-          token.userData.tokenIndex = tokenIndex;
-          tokenByKey.set(key, token);
-          tokenMeshes.push(token);
-          tokenRaycastMeshes.push(token.children[2]!);
-          boardRoot.add(token);
-        }
-        const pos = getLudoBoardPosition(player.color, steps, tokenIndex);
-        if (!pos) return;
-        const pileOffsets = [
-          [-0.16, -0.16],
-          [-0.16, 0.16],
-          [0.16, -0.16],
-          [0.16, 0.16],
-        ];
-        const offset = pileOffsets[tokenIndex]!;
-        token.userData.target = new THREE.Vector3(
-          pos.col - 7 + offset[0],
-          steps === -1 ? 0.18 : 0,
-          pos.row - 7 + offset[1],
-        );
-        token.userData.legal =
-          game.phase === 'awaiting_move' &&
-          game.currentPlayerId === game.viewerPlayerId &&
-          player.id === game.viewerPlayerId &&
-          game.legalTokenIndices.includes(tokenIndex);
-      });
+    const tokenRecords = game.players.flatMap((player) =>
+      player.tokens.map((steps, tokenIndex) => ({
+        player,
+        steps,
+        tokenIndex,
+        key: player.id + ':' + tokenIndex,
+        position: getLudoBoardPosition(player.color, steps, tokenIndex),
+      })),
+    );
+    const stackedTokens = new Map<string, typeof tokenRecords>();
+    tokenRecords.forEach((record) => {
+      if (record.steps < 0 || !record.position) return;
+      const cellKey = record.position.row + ':' + record.position.col;
+      const group = stackedTokens.get(cellKey) ?? [];
+      group.push(record);
+      stackedTokens.set(cellKey, group);
     });
+
+    const activeKeys = new Set<string>();
+    tokenRecords.forEach((record) => {
+      activeKeys.add(record.key);
+      let token = tokenByKey.get(record.key);
+      if (!token) {
+        token = makeToken(record.player.color);
+        token.userData.playerId = record.player.id;
+        token.userData.tokenIndex = record.tokenIndex;
+        tokenByKey.set(record.key, token);
+        tokenMeshes.push(token);
+        tokenRaycastMeshes.push(token);
+        boardRoot.add(token);
+      }
+      if (!record.position) return;
+
+      const stack = record.steps >= 0
+        ? stackedTokens.get(record.position.row + ':' + record.position.col) ?? []
+        : [];
+      const stackIndex = stack.findIndex((entry) => entry.key === record.key);
+      const pileOffsets: ReadonlyArray<readonly [number, number]> = [
+        [-0.19, -0.19],
+        [0.19, -0.19],
+        [-0.19, 0.19],
+        [0.19, 0.19],
+      ];
+      const offset = stack.length > 1 ? (pileOffsets[stackIndex] ?? [0, 0]) : [0, 0];
+      token.scale.setScalar(stack.length > 1 ? 0.78 : 0.86);
+      token.userData.target = new THREE.Vector3(
+        record.position.col - 7 + offset[0],
+        record.steps === -1 ? 0.28 : 0.09,
+        record.position.row - 7 + offset[1],
+      );
+      token.userData.legal =
+        game.phase === 'awaiting_move' &&
+        game.currentPlayerId === game.viewerPlayerId &&
+        record.player.id === game.viewerPlayerId &&
+        game.legalTokenIndices.includes(record.tokenIndex);
+    });
+
     for (const [key, token] of tokenByKey) {
       if (activeKeys.has(key)) continue;
       boardRoot.remove(token);
       tokenByKey.delete(key);
     }
-    if (game.diceValue !== null) {
-      const value = game.diceValue;
-      const rollCount = Number(die.userData.rollCount ?? 0) + 1;
-      die.userData.rollCount = rollCount;
-      const angleByValue = [
-        new THREE.Euler(0, 0, 0),
-        new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2),
-        new THREE.Euler(0, 0, 0),
-        new THREE.Euler(Math.PI / 2, 0, Math.PI / 2),
-        new THREE.Euler(0, Math.PI / 2, Math.PI / 2),
-        new THREE.Euler(Math.PI / 2, Math.PI / 2, 0),
-        new THREE.Euler(0, 0, Math.PI / 2),
-      ];
-      const target = angleByValue[value] ?? angleByValue[1]!;
-      die.userData.targetX = target.x + Math.PI * 4 * rollCount;
-      die.userData.targetY = target.y + Math.PI * 4 * rollCount;
-      die.userData.targetZ = target.z;
+
+    if (game.diceValue !== lastDiceValue) {
+      lastDiceValue = game.diceValue;
+      if (game.diceValue !== null) {
+        const angleByValue = [
+          new THREE.Euler(0, 0, 0),
+          new THREE.Euler(-Math.PI / 2, 0, 0),
+          new THREE.Euler(Math.PI, 0, 0),
+          new THREE.Euler(0, 0, Math.PI / 2),
+          new THREE.Euler(0, 0, -Math.PI / 2),
+          new THREE.Euler(0, 0, 0),
+          new THREE.Euler(Math.PI / 2, 0, 0),
+        ];
+        const target = angleByValue[game.diceValue] ?? angleByValue[1]!;
+        const rollCount = Number(die.userData.rollCount ?? 0) + 1;
+        die.userData.rollCount = rollCount;
+        die.userData.targetX = target.x + Math.PI * 4 * rollCount;
+        die.userData.targetY = target.y + Math.PI * 4 * rollCount;
+        die.userData.targetZ = target.z;
+      }
     }
   };
 
@@ -477,9 +519,20 @@ function createScene(
     setCameraPosition();
     tokenMeshes.forEach((token) => {
       const target = token.userData.target;
-      if (target) token.position.lerp(target, 0.22);
+      if (target) {
+        token.position.lerp(target, 0.22);
+        const legalBob = token.userData.legal ? Math.sin(Date.now() * 0.006) * 0.045 : 0;
+        token.position.y = target.y + legalBob;
+      }
       const legal = Boolean(token.userData.legal);
       const pulse = legal ? 1 + Math.sin(Date.now() * 0.006) * 0.07 : 1;
+      const halo = token.userData.halo;
+      if (halo) {
+        halo.visible = legal;
+        const haloPulse = legal ? 1 + Math.sin(Date.now() * 0.006) * 0.12 : 1;
+        halo.scale.setScalar(haloPulse);
+        (halo.material as THREE.MeshBasicMaterial).opacity = legal ? 0.48 + Math.sin(Date.now() * 0.006) * 0.12 : 0;
+      }
       const body = token.children[2] as THREE.Mesh;
       body.scale.setScalar(pulse);
       const material = body.material as THREE.MeshStandardMaterial;
@@ -524,33 +577,56 @@ function createScene(
       }
     },
     setPreset: (preset) => {
+      activePreset.value = preset;
       if (preset === 'top') {
-        cameraGoal.theta = 0.01;
-        cameraGoal.phi = 0.12;
-        cameraGoal.distance = 28;
+        cameraGoal.theta = 0;
+        cameraGoal.phi = 0.06;
+        cameraGoal.distance = fitDistance.value * 0.96;
       } else if (preset === 'cinematic') {
-        cameraGoal.theta = 0.9;
-        cameraGoal.phi = 1.19;
-        cameraGoal.distance = 35;
+        cameraGoal.theta = 0.78;
+        cameraGoal.phi = 1.02;
+        cameraGoal.distance = fitDistance.value * 0.98;
       } else {
-        cameraGoal.theta = 0.73;
-        cameraGoal.phi = 0.78;
-        cameraGoal.distance = 38;
+        cameraGoal.theta = 0.68;
+        cameraGoal.phi = 0.72;
+        cameraGoal.distance = fitDistance.value * 1.06;
       }
     },
     setOrientation: (color) => {
       const order = LUDO_PLAYER_COLORS.indexOf(color);
-      // Keep the local player's yard in the near-left quarter like the design reference.
+      // Keep the local player's yard in the near-left quarter without changing camera preset.
       const seatRotation = [Math.PI / 2, Math.PI, -Math.PI / 2, 0] as const;
       boardRoot.rotation.y = seatRotation[order] ?? 0;
-      cameraGoal.theta = 0.73;
+    },
+    resize: (nextWidth, nextHeight) => {
+      const safeWidth = Math.max(nextWidth, 1);
+      const safeHeight = Math.max(nextHeight, 1);
+      fitDistance.value = getFitDistance(safeWidth, safeHeight);
+      camera.aspect = safeWidth / safeHeight;
+      camera.updateProjectionMatrix();
+      canvas.width = safeWidth;
+      canvas.height = safeHeight;
+      canvas.clientWidth = safeWidth;
+      canvas.clientHeight = safeHeight;
+      renderer.setSize(safeWidth, safeHeight, false);
+      if (activePreset.value === 'top') {
+        cameraGoal.distance = fitDistance.value * 0.96;
+      } else if (activePreset.value === 'cinematic') {
+        cameraGoal.distance = fitDistance.value * 0.98;
+      } else {
+        cameraGoal.distance = fitDistance.value * 1.06;
+      }
     },
     orbit: (dx, dy) => {
       cameraGoal.theta -= dx * 0.008;
       cameraGoal.phi = THREE.MathUtils.clamp(cameraGoal.phi + dy * 0.005, 0.22, 1.35);
     },
     zoom: (scale) => {
-      cameraGoal.distance = THREE.MathUtils.clamp(cameraGoal.distance / scale, 19, 48);
+      cameraGoal.distance = THREE.MathUtils.clamp(
+        cameraGoal.distance / scale,
+        fitDistance.value * 0.62,
+        fitDistance.value * 1.45,
+      );
     },
     hitTest: (x, y) => {
       pointer.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
@@ -598,7 +674,7 @@ function createScene(
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.16;
+  renderer.toneMappingExposure = 1.2;
 
   const animate = () => {
     if (stopped) return;
@@ -648,9 +724,11 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props
     sceneApi.current?.setPreset(cameraPreset);
   }, [cameraPreset]);
 
+  const glContext = useRef<ExpoWebGLRenderingContext | null>(null);
   const onContextCreate = useCallback(
     (gl: ExpoWebGLRenderingContext) => {
       try {
+        glContext.current = gl;
         surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
         const api = createScene(gl, gl.drawingBufferWidth, gl.drawingBufferHeight, (error) => {
           sceneApi.current?.dispose();
@@ -757,6 +835,11 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props
           width: event.nativeEvent.layout.width,
           height: event.nativeEvent.layout.height,
         };
+        const gl = glContext.current;
+        if (gl && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0) {
+          surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+          sceneApi.current?.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
+        }
       }}
       {...panResponder.panHandlers}
     >
