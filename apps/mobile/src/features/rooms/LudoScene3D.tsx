@@ -1063,21 +1063,35 @@ function createScene(
   renderer.setSize(width, height, false);
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  // Keep the authored player palette literal; display sRGB values without filmic desaturation.
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.toneMappingExposure = 1;
 
-  const animate = () => {
+  let lastFrameAt = 0;
+  let loggedFirstFrame = false;
+  const tick = (timestamp: number) => {
+    frameHandle = 0;
     if (stopped) return;
     try {
-      render();
+      const deltaMs = lastFrameAt === 0 ? 16 : Math.min(50, Math.max(1, timestamp - lastFrameAt));
+      lastFrameAt = timestamp;
+      const animating = render(deltaMs);
       renderer.render(scene, camera);
       gl.endFrameEXP();
-      if (!stopped) frameHandle = requestAnimationFrame(animate);
+      if (!loggedFirstFrame) {
+        loggedFirstFrame = true;
+        console.info('[LudoScene3D] first-frame draw calls', renderer.info.render.calls);
+      }
+      if (animating && !stopped) frameHandle = requestAnimationFrame(tick);
     } catch (cause) {
-      reportError('LudoScene3D requestAnimationFrame/render', cause);
+      reportError('LudoScene3D on-demand render', cause);
     }
   };
-  frameHandle = requestAnimationFrame(animate);
+  scheduleRender = () => {
+    if (stopped || frameHandle !== 0) return;
+    frameHandle = requestAnimationFrame(tick);
+  };
+  scheduleRender();
   return api;
 }
 
