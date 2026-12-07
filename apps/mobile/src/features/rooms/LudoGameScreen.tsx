@@ -10,6 +10,8 @@ import { getLudoBoardMode } from './ludoBoardMode.js';
 import { LudoScene3D } from './LudoScene3D';
 
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
+type GraphicsQuality = 'high' | 'standard';
+type SceneDiagnostics = { drawCalls: number; frameTimeMs: number; graphicsQuality: GraphicsQuality };
 type Props = {
   visible: boolean;
   game: LudoPublicView;
@@ -67,6 +69,8 @@ function LudoGameScreenContent({
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
   const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
   const [board3dEnabled, setBoard3dEnabled] = useState(false);
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('high');
+  const [sceneDiagnostics, setSceneDiagnostics] = useState<SceneDiagnostics>({ drawCalls: 0, frameTimeMs: 0, graphicsQuality: 'high' });
   const [clockNow, setClockNow] = useState(Date.now());
   useEffect(() => {
     let active = true;
@@ -89,6 +93,14 @@ function LudoGameScreenContent({
     setSceneError({ message: error.message, stack: error.stack });
     setSceneErrorDismissed(false);
   }, []);
+  const handleGraphicsQualityChange = useCallback((quality: GraphicsQuality) => {
+    setGraphicsQuality(quality);
+    setSceneDiagnostics((current) => ({ ...current, graphicsQuality: quality }));
+  }, []);
+  const handleSceneDiagnostics = useCallback((diagnostics: SceneDiagnostics) => {
+    setSceneDiagnostics(diagnostics);
+    if (diagnostics.graphicsQuality !== graphicsQuality) setGraphicsQuality(diagnostics.graphicsQuality);
+  }, [graphicsQuality]);
   const players = useMemo(
     () =>
       game.players.map((player) => {
@@ -265,6 +277,9 @@ function LudoGameScreenContent({
                 cameraPreset={camera}
                 onTokenPress={onMove}
                 onError={handleSceneError}
+                graphicsQuality={graphicsQuality}
+                onGraphicsQualityChange={handleGraphicsQualityChange}
+                onDiagnostics={handleSceneDiagnostics}
               />
             )}
             {game.phase === 'awaiting_move' && isMyTurn ? (
@@ -393,6 +408,32 @@ function LudoGameScreenContent({
                 >
                   <View style={[styles.toggleKnob, board3dEnabled && styles.toggleKnobOn]} />
                 </Pressable>
+              </View>
+              <Text style={styles.settingsLabel}>GRAPHICS</Text>
+              <View style={styles.cameraOptions}>
+                {(['high', 'standard'] as const).map((quality) => (
+                  <Pressable
+                    key={quality}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: graphicsQuality === quality }}
+                    onPress={() => setGraphicsQuality(quality)}
+                    style={[styles.cameraOption, graphicsQuality === quality && styles.cameraOptionSelected]}
+                  >
+                    <Text style={[styles.cameraOptionText, graphicsQuality === quality && styles.cameraOptionTextSelected]}>
+                      {quality === 'high' ? 'High · Shadows' : 'Standard · No shadows'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <View style={styles.settingRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.settingTitle}>Diagnostics</Text>
+                  <Text style={styles.settingSubtitle}>
+                    {sceneDiagnostics.drawCalls} draw calls · {sceneDiagnostics.frameTimeMs.toFixed(1)} ms average render
+                  </Text>
+                  <Text style={styles.settingSubtitle}>High drops to Standard if average render time exceeds 28 ms for 3 seconds.</Text>
+                </View>
+                <Text style={styles.settingActive}>{graphicsQuality.toUpperCase()}</Text>
               </View>
               <Text style={styles.settingsLabel}>CAMERA VIEW</Text>
               <View style={styles.cameraOptions}>
