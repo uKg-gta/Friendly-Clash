@@ -168,8 +168,8 @@ function addBox(
   );
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
 }
@@ -188,8 +188,10 @@ function addInstancedBoxes(
       color: 0xffffff,
       roughness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.24 : 0.34,
       metalness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.88 : 0.35,
-      emissive: materialKey === 'board-lane-top-material' ? 0x282018 : 0x000000,
-      emissiveIntensity: materialKey === 'board-lane-top-material' ? 0.28 : 0,
+      emissive: materialKey.startsWith('board-track-start-') || materialKey.startsWith('board-lane-top-')
+        ? COLORS[materialKey.slice(materialKey.lastIndexOf('-') + 1) as LudoPlayerColor]
+        : 0x000000,
+      emissiveIntensity: materialKey.startsWith('board-track-start-') ? 0.22 : materialKey.startsWith('board-lane-top-') ? 0.28 : 0,
     }),
   );
   const mesh = new THREE.InstancedMesh(geometry, material, items.length);
@@ -579,9 +581,9 @@ function createScene(
   addInstancedBoxes(
     boardRoot,
     baseQuads.map((base) => ({ x: base.x, y: 0.02, z: base.z, color: YARD_FILL[base.color] })),
-    6.05,
-    0.34,
-    6.05,
+    5.82,
+    0.14,
+    5.82,
     'board-base-material',
   );
   const outlineBars = baseQuads.flatMap((base) => [
@@ -590,18 +592,21 @@ function createScene(
     { x: base.x - 3.025, y: 0.225, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
     { x: base.x + 3.025, y: 0.225, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
   ]);
-  addInstancedBoxes(boardRoot, outlineBars, 6.05, 0.22, 0.18, 'board-outline-material');
+  addInstancedBoxes(boardRoot, outlineBars, 5.82, 0.16, 0.18, 'board-outline-material');
   addInstancedBoxes(
     boardRoot,
-    baseQuads.map((base) => ({ x: base.x, y: 0.225, z: base.z, color: 0x0e152b })),
-    4.88,
-    0.07,
-    4.88,
+    baseQuads.map((base) => ({ x: base.x, y: 0.04, z: base.z, color: 0x0e152b })),
+    4.55,
+    0.16,
+    4.55,
     'board-yard-inset-material',
   );
 
   const trackBase: Array<{ x: number; y: number; z: number; color: number }> = [];
   const trackTop: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackStartByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
+    red: [], green: [], yellow: [], blue: [],
+  };
   const safeStars: Array<{ x: number; z: number }> = [];
   LUDO_TRACK_COORDINATES.forEach((position, index) => {
     const startColor = LUDO_PLAYER_COLORS.find((color) => LUDO_START_INDICES[color] === index);
@@ -612,29 +617,37 @@ function createScene(
       z: position.row - 7,
       color: startColor ? YARD_FILL[startColor] : isSafe ? SAFE_TILE_COLOR : TRACK_COLOR,
     });
-    trackTop.push({
+    const tileTop = {
       x: position.col - 7,
       y: 0.095,
       z: position.row - 7,
       color: startColor ? YARD_FILL[startColor] : isSafe ? SAFE_TILE_INSET : TRACK_INSET_COLOR,
-    });
+    };
+    if (startColor) trackStartByColor[startColor].push(tileTop);
+    else trackTop.push(tileTop);
     if (isSafe) {
       safeStars.push({ x: position.col - 7, z: position.row - 7 });
     }
   });
   addInstancedBoxes(boardRoot, trackBase, 0.91, 0.13, 0.91, 'board-track-base-material');
   addInstancedBoxes(boardRoot, trackTop, 0.76, 0.045, 0.76, 'board-track-top-material');
+  LUDO_PLAYER_COLORS.forEach((color) => {
+    addInstancedBoxes(boardRoot, trackStartByColor[color], 0.76, 0.045, 0.76, 'board-track-start-' + color);
+  });
   addInstancedStars(boardRoot, safeStars);
 
   const laneBase: Array<{ x: number; y: number; z: number; color: number }> = [];
   const laneTop: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const laneTopByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
+    red: [], green: [], yellow: [], blue: [],
+  };
   const yardDiscs: Array<{ x: number; y: number; z: number; color: number }> = [];
   const yardEdges: Array<{ x: number; y: number; z: number; color: number }> = [];
   const yardSymbols: Array<{ color: LudoPlayerColor; x: number; z: number }> = [];
   LUDO_PLAYER_COLORS.forEach((color) => {
     LUDO_HOME_LANES[color].forEach((position) => {
       laneBase.push({ x: position.col - 7, y: 0.02, z: position.row - 7, color: YARD_FILL[color] });
-      laneTop.push({ x: position.col - 7, y: 0.1, z: position.row - 7, color: YARD_FILL[color] });
+      laneTopByColor[color].push({ x: position.col - 7, y: 0.1, z: position.row - 7, color: YARD_FILL[color] });
     });
     LUDO_YARD_POSITIONS[color].forEach((position) => {
       const x = position.col - 7,
@@ -645,7 +658,9 @@ function createScene(
     });
   });
   addInstancedBoxes(boardRoot, laneBase, 0.91, 0.14, 0.91, 'board-lane-base-material');
-  addInstancedBoxes(boardRoot, laneTop, 0.74, 0.04, 0.74, 'board-lane-top-material');
+  LUDO_PLAYER_COLORS.forEach((color) => {
+    addInstancedBoxes(boardRoot, laneTopByColor[color], 0.74, 0.04, 0.74, 'board-lane-top-' + color);
+  });
   const yardDiscMesh = new THREE.InstancedMesh(
     sharedGeometry('yard-disc-geometry', () => new THREE.CylinderGeometry(0.42, 0.46, 0.08, 24)),
     sharedMaterial(
@@ -677,6 +692,7 @@ function createScene(
   if (yardDiscMesh.instanceColor) yardDiscMesh.instanceColor.needsUpdate = true;
   if (yardEdgeMesh.instanceColor) yardEdgeMesh.instanceColor.needsUpdate = true;
   yardDiscMesh.receiveShadow = true;
+  yardDiscMesh.castShadow = true;
   boardRoot.add(yardDiscMesh, yardEdgeMesh);
   addInstancedYardSymbols(boardRoot, yardSymbols);
   // Four small wedges form the classic colored home centre.
@@ -817,6 +833,37 @@ function createScene(
   const raycaster = new THREE.Raycaster();
   raycaster.layers.set(1);
   const pointer = new THREE.Vector2();
+  const updateTargetBeacon = (game: LudoPublicView | null) => {
+    if (!game) return;
+    const selectedIsLegal = selectedTokenIndex !== null && game.legalTokenIndices.includes(selectedTokenIndex);
+    const beaconTokenIndex = selectedIsLegal
+      ? selectedTokenIndex
+      : game.legalTokenIndices.length === 1 ? game.legalTokenIndices[0]! : null;
+    const activePlayer = game.players.find((player) => player.id === game.viewerPlayerId);
+    if (game.phase !== 'awaiting_move' || game.currentPlayerId !== game.viewerPlayerId || !activePlayer || beaconTokenIndex === null || game.diceValue === null) {
+      targetBeacon.visible = false;
+      return;
+    }
+    const currentSteps = activePlayer.tokens[beaconTokenIndex] ?? -1;
+    const targetSteps = currentSteps < 0 ? 0 : currentSteps + game.diceValue;
+    const destination = targetSteps <= 50 ? getLudoBoardPosition(activePlayer.color, targetSteps, beaconTokenIndex) : null;
+    if (!destination) {
+      targetBeacon.visible = false;
+      return;
+    }
+    const trackIndex = (LUDO_START_INDICES[activePlayer.color] + targetSteps) % 52;
+    const safeDestination = LUDO_SAFE_TRACK_INDICES.includes(trackIndex as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
+    const willCapture = !safeDestination && game.players.some((player) =>
+      player.id !== activePlayer.id && player.tokens.some((steps) =>
+        steps >= 0 && steps <= 50 && (LUDO_START_INDICES[player.color] + steps) % 52 === trackIndex,
+      ),
+    );
+    targetBeacon.position.set(destination.col - 7, 0.14, destination.row - 7);
+    const beaconColor = willCapture ? 0xff3b5c : GOLD;
+    (targetBeacon.userData.ringMaterial as THREE.MeshBasicMaterial).color.setHex(beaconColor);
+    (targetBeacon.userData.glowMaterial as THREE.MeshBasicMaterial).color.setHex(beaconColor);
+    targetBeacon.visible = true;
+  };
 
   const update = (game: LudoPublicView, previousGame: LudoPublicView | null, diceRollSequence: number) => {
     const now = Date.now();
@@ -958,29 +1005,7 @@ function createScene(
       if (selectedTokenIndex !== null && !game.legalTokenIndices.includes(selectedTokenIndex)) selectedTokenIndex = null;
     }
     if (selectedTokenIndex !== null && !game.legalTokenIndices.includes(selectedTokenIndex)) selectedTokenIndex = null;
-    const activePlayer = game.players.find((player) => player.id === game.viewerPlayerId);
-    const beaconTokenIndex = selectedTokenIndex !== null && game.legalTokenIndices.includes(selectedTokenIndex)
-      ? selectedTokenIndex
-      : game.legalTokenIndices.length === 1 ? game.legalTokenIndices[0]! : null;
-    if (game.phase === 'awaiting_move' && game.currentPlayerId === game.viewerPlayerId && activePlayer && beaconTokenIndex !== null && game.diceValue !== null) {
-      const currentSteps = activePlayer.tokens[beaconTokenIndex] ?? -1;
-      const targetSteps = currentSteps < 0 ? 0 : currentSteps + game.diceValue;
-      const destination = targetSteps <= 50 ? getLudoBoardPosition(activePlayer.color, targetSteps, beaconTokenIndex) : null;
-      if (destination) {
-        const trackIndex = (LUDO_START_INDICES[activePlayer.color] + targetSteps) % 52;
-        const safeDestination = LUDO_SAFE_TRACK_INDICES.includes(trackIndex as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
-        const willCapture = !safeDestination && game.players.some((player) =>
-          player.id !== activePlayer.id && player.tokens.some((steps) =>
-            steps >= 0 && steps <= 50 && (LUDO_START_INDICES[player.color] + steps) % 52 === trackIndex,
-          ),
-        );
-        targetBeacon.position.set(destination.col - 7, 0.14, destination.row - 7);
-        const beaconColor = willCapture ? 0xff3b5c : GOLD;
-        (targetBeacon.userData.ringMaterial as THREE.MeshBasicMaterial).color.setHex(beaconColor);
-        (targetBeacon.userData.glowMaterial as THREE.MeshBasicMaterial).color.setHex(beaconColor);
-        targetBeacon.visible = true;
-      } else targetBeacon.visible = false;
-    } else targetBeacon.visible = false;
+    updateTargetBeacon(game);
     scheduleRender();
   };    scheduleRender();
   };
@@ -1077,6 +1102,7 @@ function createScene(
         die.userData.rollAnimation = undefined;
       } else animating = true;
     }
+    updateTargetBeacon(gameRef.current);
     if (targetBeacon.visible) {
       targetBeacon.scale.setScalar(0.95 + pulse * 0.16);
       animating = true;
