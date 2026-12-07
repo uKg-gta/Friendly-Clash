@@ -1,17 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
-import {
-  Alert,
-  Modal,
-  Pressable,
-  ScrollView,
-  Share,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 import type { LobbyView } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -179,7 +169,9 @@ function LudoGameScreenContent({
                       <Text style={styles.avatarText}>{initials(player.name)}</Text>
                     </View>
                     <View style={styles.playerInfo}>
-                      <Text numberOfLines={1} style={styles.playerName}>{player.name}</Text>
+                      <Text numberOfLines={1} style={styles.playerName}>
+                        {player.name}
+                      </Text>
                       <View style={styles.playerMeta}>
                         <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[player.color] }]} />
                         <Text style={styles.playerState}>
@@ -191,7 +183,9 @@ function LudoGameScreenContent({
                       <View style={styles.opponentRoll}>
                         <Text style={styles.opponentRollText}>{game.diceValue}</Text>
                       </View>
-                    ) : active ? <View style={[styles.activeDot, { backgroundColor: PLAYER_COLOR[player.color] }]} /> : null}
+                    ) : active ? (
+                      <View style={[styles.activeDot, { backgroundColor: PLAYER_COLOR[player.color] }]} />
+                    ) : null}
                   </View>
                 );
               })}
@@ -257,13 +251,14 @@ function LudoGameScreenContent({
             <View
               style={[
                 styles.localPlayerCard,
-                isMyTurn && game.phase !== 'finished' && {
-                  borderColor: PLAYER_COLOR[localPlayer.color],
-                  shadowColor: PLAYER_COLOR[localPlayer.color],
-                  shadowOpacity: 0.3,
-                  shadowRadius: 8,
-                  elevation: 3,
-                },
+                isMyTurn &&
+                  game.phase !== 'finished' && {
+                    borderColor: PLAYER_COLOR[localPlayer.color],
+                    shadowColor: PLAYER_COLOR[localPlayer.color],
+                    shadowOpacity: 0.3,
+                    shadowRadius: 8,
+                    elevation: 3,
+                  },
               ]}
             >
               <View style={[styles.avatar, styles.localAvatar, { backgroundColor: PLAYER_COLOR[localPlayer.color] }]}>
@@ -644,7 +639,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   resultButtonText: { color: '#18140b', fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
-  settingsBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.52)', justifyContent: 'flex-end', zIndex: 12 },
+  settingsBackdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0,0,0,0.52)',
+    justifyContent: 'flex-end',
+    zIndex: 12,
+  },
   settingsPanel: {
     backgroundColor: '#101725',
     borderTopLeftRadius: 26,

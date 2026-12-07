@@ -211,14 +211,7 @@ function buildDie(parent: THREE.Group): THREE.Group {
       [0.2, 0.2],
     ];
     // Face order: +Z=1, -Z=6, +X=3, -X=4, +Y=5, -Y=2.
-    const layouts = [
-      [4],
-      [0, 2, 3, 5, 6, 8],
-      [0, 4, 8],
-      [0, 2, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 8],
-    ];
+    const layouts = [[4], [0, 2, 3, 5, 6, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 8]];
     (layouts[faceIndex] ?? []).forEach((coordinateIndex) => {
       const point = coords[coordinateIndex]!;
       addPip(pipGroup, new THREE.Vector3(point[0], point[1], 0), new THREE.Euler(0, 0, 0));
@@ -379,10 +372,26 @@ function createScene(
   const centerColors = [COLORS.red, COLORS.green, COLORS.yellow, COLORS.blue];
   // ShapeGeometry is rotated -PI/2 around X, so local Y is inverted into world Z.
   const wedgePoints = [
-    [[-1.48, 1.48], [-1.48, -1.48], [0, 0]],
-    [[-1.48, 1.48], [1.48, 1.48], [0, 0]],
-    [[1.48, 1.48], [1.48, -1.48], [0, 0]],
-    [[1.48, -1.48], [-1.48, -1.48], [0, 0]],
+    [
+      [-1.48, 1.48],
+      [-1.48, -1.48],
+      [0, 0],
+    ],
+    [
+      [-1.48, 1.48],
+      [1.48, 1.48],
+      [0, 0],
+    ],
+    [
+      [1.48, 1.48],
+      [1.48, -1.48],
+      [0, 0],
+    ],
+    [
+      [1.48, -1.48],
+      [-1.48, -1.48],
+      [0, 0],
+    ],
   ];
   wedgePoints.forEach((points, index) => {
     const shape = new THREE.Shape();
@@ -461,9 +470,7 @@ function createScene(
       }
       if (!record.position) return;
 
-      const stack = record.steps >= 0
-        ? stackedTokens.get(record.position.row + ':' + record.position.col) ?? []
-        : [];
+      const stack = record.steps >= 0 ? (stackedTokens.get(record.position.row + ':' + record.position.col) ?? []) : [];
       const stackIndex = stack.findIndex((entry) => entry.key === record.key);
       const pileOffsets: ReadonlyArray<readonly [number, number]> = [
         [-0.19, -0.19],
