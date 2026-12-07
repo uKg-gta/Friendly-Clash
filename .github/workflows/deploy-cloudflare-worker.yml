@@ -40,6 +40,11 @@ jobs:
           npm run build --workspace @friendly-clash/room-core
           npm run build --workspace @friendly-clash/protocol
 
+      - name: Validate Cloudflare Worker
+        run: |
+          npm run typecheck --workspace @friendly-clash/cloudflare
+          npm run test --workspace @friendly-clash/cloudflare
+
       - name: Prepare Worker secrets
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
