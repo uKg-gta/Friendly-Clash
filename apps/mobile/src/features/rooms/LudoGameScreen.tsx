@@ -15,6 +15,8 @@ import {
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 import type { LobbyView } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LudoBoard } from './LudoBoard';
+import { getLudoBoardMode } from './ludoBoardMode.js';
 import { LudoScene3D } from './LudoScene3D';
 
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
@@ -165,26 +167,47 @@ function LudoGameScreenContent({
         </View>
 
         <View style={[styles.boardStage, { height: boardHeight }]}>
-          {sceneError ? (
-            <View style={styles.crashPanel}>
-              <Text style={styles.crashTitle}>The 3D board stopped safely</Text>
-              <Text selectable style={styles.crashDetails}>
-                {sceneError.message}
-                {sceneError.stack ? `\n\n${sceneError.stack}` : ''}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() =>
-                  void Share.share({ message: [sceneError.message, sceneError.stack].filter(Boolean).join('\n\n') })
-                }
-                style={styles.crashAction}
-              >
-                <Text style={styles.crashActionText}>Copy error</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={onBackToRoom} style={styles.crashActionSecondary}>
-                <Text style={styles.crashActionSecondaryText}>Back to room</Text>
-              </Pressable>
-            </View>
+          {getLudoBoardMode(sceneError) === '2d-fallback' ? (
+            <>
+              <View style={styles.fallbackBoard}>
+                <LudoBoard
+                  game={game}
+                  currentUserId={currentUserId}
+                  spectator={spectator}
+                  reducedMotion={false}
+                  onTokenPress={onMove}
+                />
+              </View>
+              <View style={styles.sceneFallbackPanel}>
+                <Text style={styles.sceneFallbackTitle}>2D board active · 3D board stopped</Text>
+                <ScrollView style={styles.sceneFallbackDetailsScroll} nestedScrollEnabled>
+                  <Text selectable style={styles.crashDetails}>
+                    {sceneError?.message ?? 'Unknown 3D renderer error'}
+                    {sceneError?.stack ? `\n\n${sceneError.stack}` : ''}
+                  </Text>
+                </ScrollView>
+                <Text style={styles.sceneFallbackHint}>Long-press the error text to copy it.</Text>
+                <View style={styles.sceneFallbackActions}>
+                  <Pressable accessibilityRole="button" onPress={() => setSceneError(null)} style={styles.sceneFallbackRetry}>
+                    <Text style={styles.sceneFallbackRetryText}>Retry 3D board</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      void Share.share({
+                        message: [sceneError?.message, sceneError?.stack].filter(Boolean).join('\n\n'),
+                      })
+                    }
+                    style={styles.sceneFallbackShare}
+                  >
+                    <Text style={styles.sceneFallbackShareText}>Share error</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={onBackToRoom} style={styles.sceneFallbackShare}>
+                    <Text style={styles.sceneFallbackShareText}>Back to room</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </>
           ) : (
             <LudoScene3D game={game} cameraPreset={camera} onTokenPress={onMove} onError={handleSceneError} />
           )}
@@ -445,6 +468,29 @@ const styles = StyleSheet.create({
   playerState: { color: '#8793aa', fontSize: 7, letterSpacing: 0.65, fontWeight: '800' },
   activeDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#E6BC5C' },
   boardStage: { flex: 1, minHeight: 310, marginTop: 8, marginBottom: 5, position: 'relative' },
+  fallbackBoard: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  sceneFallbackPanel: {
+    position: 'absolute',
+    left: 7,
+    right: 7,
+    bottom: 7,
+    maxHeight: 142,
+    padding: 9,
+    gap: 5,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#8a4850',
+    backgroundColor: 'rgba(17,23,37,0.97)',
+    zIndex: 5,
+  },
+  sceneFallbackTitle: { color: '#F4F6FF', fontSize: 11, fontWeight: '900' },
+  sceneFallbackDetailsScroll: { maxHeight: 48 },
+  sceneFallbackHint: { color: '#aab4c8', fontSize: 9 },
+  sceneFallbackActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
+  sceneFallbackRetry: { backgroundColor: '#E6BC5C', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
+  sceneFallbackRetryText: { color: '#18140b', fontSize: 9, fontWeight: '900' },
+  sceneFallbackShare: { borderWidth: 1, borderColor: '#59647a', paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8 },
+  sceneFallbackShareText: { color: '#F4F6FF', fontSize: 9, fontWeight: '800' },
   boardLabel: {
     position: 'absolute',
     left: 8,

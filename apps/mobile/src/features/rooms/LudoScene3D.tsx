@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import * as THREE from 'three';
+import { createThreeRenderer } from './createThreeRenderer.js';
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 import {
   getLudoBoardPosition,
@@ -479,8 +480,8 @@ function createScene(
       if (target) token.position.lerp(target, 0.22);
       const legal = Boolean(token.userData.legal);
       const pulse = legal ? 1 + Math.sin(Date.now() * 0.006) * 0.07 : 1;
-      token.scale.setScalar(0.86 * pulse);
-      const body = token.children[1] as THREE.Mesh;
+      const body = token.children[2] as THREE.Mesh;
+      body.scale.setScalar(pulse);
       const material = body.material as THREE.MeshStandardMaterial;
       material.emissive.setHex(
         legal
@@ -591,12 +592,7 @@ function createScene(
     removeEventListener: () => undefined,
     getContext: () => gl,
   };
-  const renderer = new THREE.WebGLRenderer({
-    canvas: canvas as unknown as HTMLCanvasElement,
-    context: gl as unknown as WebGLRenderingContext,
-    antialias: true,
-    alpha: false,
-  });
+  const renderer = createThreeRenderer(gl, canvas as unknown as HTMLCanvasElement);
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   renderer.shadowMap.enabled = false;
