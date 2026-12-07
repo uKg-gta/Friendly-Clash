@@ -64,6 +64,11 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.match(scene, /raycaster\.layers\.set\(1\)/);
   assert.match(scene, /scheduleRender = \(\) =>/);
   assert.match(scene, /renderer\.info\.render\.calls/);
+  assert.match(scene, /beforeEstimated: 343/);
+  assert.match(scene, /afterActual: renderer\.info\.render\.calls/);
+  assert.match(scene, /tokenByKey\.size > 0/);
+  assert.match(scene, /distanceDelta > 3/);
+  assert.match(scene, /nearestDistance = Math\.min\(viewportSize\.width, viewportSize\.height\) \* 0\.06/);
   assert.match(scene, /THREE\.NoToneMapping/);
   assert.doesNotMatch(scene, /requestAnimationFrame\(animate\)/);
   assert.match(screen, /turnSecondsRemaining/);
@@ -72,6 +77,8 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.match(screen, /minHeight: 48/);
   assert.match(fallback, /PLAYER_SYMBOLS/);
   assert.match(fallback, /LUDO_YARD_POSITIONS/);
+  assert.match(fallback, /hitSize = Math\.max\(48, diameter\)/);
+  assert.match(fallback, /tokenHitTarget/);
   assert.match(rooms, /joined\.onMessage\('turn_timer'/);
   assert.match(rooms, /event\.type === 'dice_rolled'/);
   assert.equal(appConfig.expo.android.versionCode, 9);
