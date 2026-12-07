@@ -8,7 +8,6 @@ import {
   LUDO_PLAYER_COLORS,
   LUDO_START_INDICES,
   LUDO_TRACK_COORDINATES,
-  LUDO_YARD_POSITIONS,
   isSafeTrackIndex,
 } from '@friendly-clash/game-core';
 
@@ -168,17 +167,6 @@ export function LudoBoard({ game, currentUserId, spectator, reducedMotion, onTok
                 height={cell - inset * 2}
                 r={cell * 0.12}
                 color={PALE_COLORS[color]}
-              />
-            )),
-          )}
-          {LUDO_PLAYER_COLORS.flatMap((color) =>
-            LUDO_YARD_POSITIONS[color].map((position, index) => (
-              <Circle
-                key={`yard-${color}-${index}`}
-                cx={(position.col + 0.5) * cell}
-                cy={(position.row + 0.5) * cell}
-                r={cell * 0.34}
-                color="#FFFCF5"
               />
             )),
           )}
