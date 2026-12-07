@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseClientMessage } from '../dist/index.js';
+import { getLudoSpectatorView, ludoGame } from '@friendly-clash/game-core';
+import { parseClientMessage, parseLudoGameView } from '../dist/index.js';
 
 test('accepts every supported client message shape', () => {
   const messages = [
@@ -45,5 +46,61 @@ test('rejects malformed game actions and token indexes outside the four token sl
     { type: 'move_token', tokenIndex: Number.POSITIVE_INFINITY },
   ]) {
     assert.equal(parseClientMessage({ type: 'game_action', action }), null);
+  }
+});
+
+
+function createInitialLudoState() {
+  return ludoGame.createInitialState({
+    players: [
+      { id: 'player-1', color: 'red' },
+      { id: 'player-2', color: 'green' },
+    ],
+  });
+}
+
+test('accepts the real Ludo public view generated for a seated player', () => {
+  const view = ludoGame.getPublicView(createInitialLudoState(), 'player-1');
+  const parsed = parseLudoGameView(view);
+
+  assert.equal(parsed.ok, true, parsed.ok ? undefined : parsed.message);
+  if (parsed.ok) {
+    assert.equal(parsed.value.viewerPlayerId, 'player-1');
+    assert.equal(parsed.value.players.length, 2);
+  }
+});
+
+test('accepts spectator views with a null or omitted viewerPlayerId', () => {
+  const spectatorView = getLudoSpectatorView(createInitialLudoState(), 'spectator-1');
+  const { viewerPlayerId: _viewerPlayerId, ...withoutViewerPlayerId } = spectatorView;
+  const compatibleViews = [
+    { ...spectatorView, viewerPlayerId: null },
+    withoutViewerPlayerId,
+  ];
+
+  for (const view of compatibleViews) {
+    const parsed = parseLudoGameView(view);
+    assert.equal(parsed.ok, true, parsed.ok ? undefined : parsed.message);
+  }
+});
+
+test('accepts a finished Ludo public view generated from terminal game state', () => {
+  const initial = createInitialLudoState();
+  const finishedState = {
+    ...initial,
+    tokens: [
+      [56, 56, 56, 56],
+      [-1, -1, -1, -1],
+    ],
+    phase: 'finished',
+    winnerId: 'player-1',
+  };
+  const finishedView = ludoGame.getPublicView(finishedState, 'player-1');
+  const parsed = parseLudoGameView(finishedView);
+
+  assert.equal(parsed.ok, true, parsed.ok ? undefined : parsed.message);
+  if (parsed.ok) {
+    assert.equal(parsed.value.phase, 'finished');
+    assert.equal(parsed.value.winnerId, 'player-1');
   }
 });
