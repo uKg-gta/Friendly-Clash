@@ -49,7 +49,6 @@ test('rejects malformed game actions and token indexes outside the four token sl
   }
 });
 
-
 function createInitialLudoState() {
   return ludoGame.createInitialState({
     players: [
@@ -73,10 +72,7 @@ test('accepts the real Ludo public view generated for a seated player', () => {
 test('accepts spectator views with a null or omitted viewerPlayerId', () => {
   const spectatorView = getLudoSpectatorView(createInitialLudoState(), 'spectator-1');
   const { viewerPlayerId: _viewerPlayerId, ...withoutViewerPlayerId } = spectatorView;
-  const compatibleViews = [
-    { ...spectatorView, viewerPlayerId: null },
-    withoutViewerPlayerId,
-  ];
+  const compatibleViews = [{ ...spectatorView, viewerPlayerId: null }, withoutViewerPlayerId];
 
   for (const view of compatibleViews) {
     const parsed = parseLudoGameView(view);

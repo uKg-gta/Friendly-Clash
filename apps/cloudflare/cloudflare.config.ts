@@ -1,9 +1,9 @@
 import { bindings, defineConfig, exports } from 'cf/config';
 import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
-const gitCommitSha = (
-  globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }
-).process?.env?.GIT_COMMIT_SHA ?? 'unknown';
+const gitCommitSha =
+  (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env
+    ?.GIT_COMMIT_SHA ?? 'unknown';
 
 export default defineConfig(({ mode }) => ({
   accountId: '08731348d4b004a5d2fc4d47d16156b6',

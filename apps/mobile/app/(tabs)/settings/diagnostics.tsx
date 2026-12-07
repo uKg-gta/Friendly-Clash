@@ -84,15 +84,21 @@ export default function DiagnosticsScreen() {
         <View style={styles.section}>
           <Text style={styles.eyebrow}>APPLICATION</Text>
           <Text style={styles.label}>App version</Text>
-          <Text selectable style={styles.value}>{appVersion}</Text>
+          <Text selectable style={styles.value}>
+            {appVersion}
+          </Text>
           <Text style={styles.label}>Android versionCode</Text>
-          <Text selectable style={styles.value}>{String(androidVersionCode)}</Text>
+          <Text selectable style={styles.value}>
+            {String(androidVersionCode)}
+          </Text>
         </View>
 
         <View style={styles.section}>
           <Text style={styles.eyebrow}>ROOM SERVER</Text>
           <Text style={styles.label}>Worker /health version</Text>
-          <Text selectable style={styles.value}>{workerVersion}</Text>
+          <Text selectable style={styles.value}>
+            {workerVersion}
+          </Text>
           {workerStatus ? <Text style={styles.helper}>Status: {workerStatus}</Text> : null}
           {workerError ? <Text style={styles.error}>{workerError}</Text> : null}
           {loadingWorker ? <ActivityIndicator color={colors.gold} /> : null}
@@ -106,13 +112,19 @@ export default function DiagnosticsScreen() {
           {crash ? (
             <>
               <Text style={styles.label}>Timestamp</Text>
-              <Text selectable style={styles.value}>{new Date(crash.timestamp).toLocaleString()}</Text>
+              <Text selectable style={styles.value}>
+                {new Date(crash.timestamp).toLocaleString()}
+              </Text>
               <Text style={styles.label}>Fatal</Text>
               <Text style={styles.value}>{crash.isFatal ? 'Yes' : 'No'}</Text>
               <Text style={styles.label}>Message</Text>
-              <Text selectable style={styles.message}>{crash.message}</Text>
+              <Text selectable style={styles.message}>
+                {crash.message}
+              </Text>
               <Text style={styles.label}>Stack</Text>
-              <Text selectable style={styles.stack}>{crash.stack ?? 'No stack was recorded.'}</Text>
+              <Text selectable style={styles.stack}>
+                {crash.stack ?? 'No stack was recorded.'}
+              </Text>
               <Button variant="ghost" onPress={() => void clearSavedCrash()} disabled={clearing}>
                 {clearing ? 'Clearing…' : 'Clear saved crash'}
               </Button>
@@ -149,7 +161,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   eyebrow: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs, letterSpacing: 1.4 },
-  label: { color: colors.textMuted, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.xs, marginTop: spacing[1] },
+  label: {
+    color: colors.textMuted,
+    fontFamily: 'Manrope_600SemiBold',
+    fontSize: typography.size.xs,
+    marginTop: spacing[1],
+  },
   value: { color: colors.text, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.body },
   message: { color: colors.text, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm, lineHeight: 21 },
   stack: { color: colors.textMuted, fontFamily: 'monospace', fontSize: 11, lineHeight: 16 },
