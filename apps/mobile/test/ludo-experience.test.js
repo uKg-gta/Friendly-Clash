@@ -69,7 +69,9 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.match(scene, /tokenByKey\.size > 0/);
   assert.match(scene, /distanceDelta > 3/);
   assert.match(scene, /nearestDistance = Math\.min\(viewportSize\.width, viewportSize\.height\) \* 0\.06/);
-  assert.match(scene, /THREE\.NoToneMapping/);
+  assert.match(scene, /THREE\\.ACESFilmicToneMapping/);
+  assert.match(scene, /THREE\\.LinearSRGBColorSpace/);
+  assert.match(scene, /THREE\\.ColorManagement\\.enabled = false/);
   assert.doesNotMatch(scene, /requestAnimationFrame\(animate\)/);
   assert.match(screen, /turnSecondsRemaining/);
   assert.match(screen, /!player\.connected/);
@@ -81,5 +83,5 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.match(fallback, /tokenHitTarget/);
   assert.match(rooms, /joined\.onMessage\('turn_timer'/);
   assert.match(rooms, /event\.type === 'dice_rolled'/);
-  assert.equal(appConfig.expo.android.versionCode, 9);
+  assert.equal(appConfig.expo.android.versionCode, 11);
 });
