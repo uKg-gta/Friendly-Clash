@@ -469,10 +469,10 @@ function createScene(
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
     const corners = [
-      [-7.875, -7.875],
-      [-7.875, 7.875],
-      [7.875, -7.875],
-      [7.875, 7.875],
+      [-8.06, -8.06],
+      [-8.06, 8.06],
+      [8.06, -8.06],
+      [8.06, 8.06],
     ];
     const fits = (distance: number): boolean => {
       fitCamera.position.copy(direction).multiplyScalar(distance).add(cameraTarget);
@@ -616,6 +616,7 @@ function createScene(
     red: [], green: [], yellow: [], blue: [],
   };
   const trackTop: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackTopSafe: Array<{ x: number; y: number; z: number; color: number }> = [];
   const trackStartByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
     red: [], green: [], yellow: [], blue: [],
   };
@@ -639,6 +640,7 @@ function createScene(
       color: startColor ? YARD_FILL[startColor] : isSafe ? SAFE_TILE_INSET : TRACK_INSET_COLOR,
     };
     if (startColor) trackStartByColor[startColor].push(tileTop);
+    else if (isSafe) trackTopSafe.push(tileTop);
     else trackTop.push(tileTop);
     if (isSafe) {
       safeStars.push({ x: position.col - 7, z: position.row - 7 });
@@ -649,7 +651,8 @@ function createScene(
   LUDO_PLAYER_COLORS.forEach((color) => {
     addInstancedBoxes(boardRoot, trackBaseStartByColor[color], 0.91, 0.13, 0.91, 'board-track-start-base-' + color);
   });
-  addInstancedBoxes(boardRoot, trackTop, 0.76, 0.045, 0.76, 'board-track-top-material');
+  addInstancedBoxes(boardRoot, trackTop, 0.76, 0.045, 0.76, 'board-track-base-material');
+  addInstancedBoxes(boardRoot, trackTopSafe, 0.76, 0.045, 0.76, 'board-track-safe-material');
   LUDO_PLAYER_COLORS.forEach((color) => {
     addInstancedBoxes(boardRoot, trackStartByColor[color], 0.76, 0.045, 0.76, 'board-track-start-' + color);
   });
