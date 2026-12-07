@@ -1,4 +1,5 @@
-import { Component, useCallback, useMemo, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useState } from 'react';
+import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
 import {
   Alert,
@@ -72,6 +73,19 @@ function LudoGameScreenContent({
   const [camera, setCamera] = useState<CameraPreset>('isometric');
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
+  const [board3dEnabled, setBoard3dEnabled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void SecureStore.getItemAsync('ludo.experimental-3d-board').then((value) => {
+      if (active) setBoard3dEnabled(value === 'true');
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const setExperimentalBoard = (enabled: boolean) => {
+    setBoard3dEnabled(enabled);
+    setSceneError(null);
+    void SecureStore.setItemAsync('ludo.experimental-3d-board', String(enabled)).catch(() => undefined);
+  };
   const handleSceneError = useCallback((error: Error) => {
     setSceneError({ message: error.message, stack: error.stack });
   }, []);
@@ -167,7 +181,7 @@ function LudoGameScreenContent({
         </View>
 
         <View style={[styles.boardStage, { height: boardHeight }]}>
-          {getLudoBoardMode(sceneError) === '2d-fallback' ? (
+          {getLudoBoardMode(sceneError, board3dEnabled) === '2d-fallback' ? (
             <>
               <View style={styles.fallbackBoard}>
                 <LudoBoard
@@ -178,39 +192,17 @@ function LudoGameScreenContent({
                   onTokenPress={onMove}
                 />
               </View>
-              <View style={styles.sceneFallbackPanel}>
-                <Text style={styles.sceneFallbackTitle}>2D board active · 3D board stopped</Text>
-                <ScrollView style={styles.sceneFallbackDetailsScroll} nestedScrollEnabled>
-                  <Text selectable style={styles.crashDetails}>
-                    {sceneError?.message ?? 'Unknown 3D renderer error'}
-                    {sceneError?.stack ? `\n\n${sceneError.stack}` : ''}
-                  </Text>
-                </ScrollView>
-                <Text style={styles.sceneFallbackHint}>Long-press the error text to copy it.</Text>
-                <View style={styles.sceneFallbackActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setSceneError(null)}
-                    style={styles.sceneFallbackRetry}
-                  >
-                    <Text style={styles.sceneFallbackRetryText}>Retry 3D board</Text>
+              {sceneError ? (
+                <View style={styles.sceneErrorBanner}>
+                  <Text numberOfLines={2} style={styles.sceneFallbackTitle}>3D board unavailable: {sceneError.message}</Text>
+                  <Pressable accessibilityRole="button" onPress={() => setExperimentalBoard(true)} style={styles.sceneFallbackRetry}>
+                    <Text style={styles.sceneFallbackRetryText}>Retry 3D</Text>
                   </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() =>
-                      void Share.share({
-                        message: [sceneError?.message, sceneError?.stack].filter(Boolean).join('\n\n'),
-                      })
-                    }
-                    style={styles.sceneFallbackShare}
-                  >
-                    <Text style={styles.sceneFallbackShareText}>Share error</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" onPress={onBackToRoom} style={styles.sceneFallbackShare}>
-                    <Text style={styles.sceneFallbackShareText}>Back to room</Text>
+                  <Pressable accessibilityRole="button" onPress={() => setSceneError(null)} style={styles.bannerDismiss}>
+                    <Text style={styles.sceneFallbackShareText}>Dismiss</Text>
                   </Pressable>
                 </View>
-              </View>
+              ) : null}
             </>
           ) : (
             <LudoScene3D game={game} cameraPreset={camera} onTokenPress={onMove} onError={handleSceneError} />
@@ -349,6 +341,16 @@ function LudoGameScreenContent({
                   <Text style={styles.settingsClose}>✕</Text>
                 </Pressable>
               </View>
+              <Text style={styles.settingsLabel}>BOARD</Text>
+              <View style={styles.settingRow}>
+                <View>
+                  <Text style={styles.settingTitle}>3D board (experimental)</Text>
+                  <Text style={styles.settingSubtitle}>Off by default until device verification</Text>
+                </View>
+                <Pressable accessibilityRole="switch" accessibilityState={{ checked: board3dEnabled }} onPress={() => setExperimentalBoard(!board3dEnabled)} style={[styles.toggle, board3dEnabled && styles.toggleOn]}>
+                  <View style={[styles.toggleKnob, board3dEnabled && styles.toggleKnobOn]} />
+                </Pressable>
+              </View>
               <Text style={styles.settingsLabel}>CAMERA VIEW</Text>
               <View style={styles.cameraOptions}>
                 {(
@@ -471,8 +473,10 @@ const styles = StyleSheet.create({
   colorDot: { width: 5, height: 5, borderRadius: 3 },
   playerState: { color: '#8793aa', fontSize: 7, letterSpacing: 0.65, fontWeight: '800' },
   activeDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#E6BC5C' },
-  boardStage: { flex: 1, minHeight: 310, marginTop: 8, marginBottom: 5, position: 'relative' },
+  boardStage: { flex: 1, minHeight: 290, marginTop: 0, marginBottom: 5, position: 'relative' },
   fallbackBoard: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  sceneErrorBanner: { flexDirection: 'row', alignItems: 'center', gap: 7, marginHorizontal: 3, marginBottom: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 9, borderWidth: 1, borderColor: '#8a4850', backgroundColor: '#111725' },
+  bannerDismiss: { paddingHorizontal: 5, paddingVertical: 6 },
   sceneFallbackPanel: {
     position: 'absolute',
     left: 7,
