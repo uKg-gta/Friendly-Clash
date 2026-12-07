@@ -8,7 +8,6 @@ import {
   LUDO_PLAYER_COLORS,
   LUDO_START_INDICES,
   LUDO_TRACK_COORDINATES,
-  LUDO_YARD_POSITIONS,
   isSafeTrackIndex,
 } from '@friendly-clash/game-core';
 
