@@ -191,7 +191,15 @@ function LudoGameScreenContent({
               })}
           </View>
 
-          <View style={styles.boardStage}>
+          <View
+            style={styles.boardStage}
+            accessible
+            accessibilityLabel={
+              game.phase === 'awaiting_move' && isMyTurn
+                ? `Ludo board with ${game.legalTokenIndices.map((tokenIndex) => tokenIndex).length} highlighted legal tokens. Tap one on the board.`
+                : 'Ludo game board'
+            }
+          >
             {getLudoBoardMode(sceneError, board3dEnabled) === '2d-fallback' ? (
               <>
                 <View style={styles.fallbackBoard}>
