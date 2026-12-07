@@ -8,19 +8,29 @@ if (typeof globalThis.FinalizationRegistry === 'undefined') {
     // The native API accepts arguments; this fallback intentionally ignores them.
     constructor() {}
     register() {}
-    unregister() { return false; }
+    unregister() {
+      return false;
+    }
   }
   Object.defineProperty(globalThis, 'FinalizationRegistry', {
-    configurable: true, writable: true, value: NoopFinalizationRegistry,
+    configurable: true,
+    writable: true,
+    value: NoopFinalizationRegistry,
   });
 }
 
 if (typeof globalThis.WeakRef === 'undefined') {
   class StrongRef {
-    constructor(target) { this.target = target; }
-    deref() { return this.target; }
+    constructor(target) {
+      this.target = target;
+    }
+    deref() {
+      return this.target;
+    }
   }
   Object.defineProperty(globalThis, 'WeakRef', {
-    configurable: true, writable: true, value: StrongRef,
+    configurable: true,
+    writable: true,
+    value: StrongRef,
   });
 }
