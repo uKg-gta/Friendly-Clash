@@ -22,15 +22,6 @@ Open **Profile → Settings → Diagnostics** to view the app version and Androi
 
 Crash persistence is best-effort, not guaranteed for fatal JavaScript errors: SecureStore writes are asynchronous, and the native fatal-error handler may terminate the process before the write completes. The app starts the write immediately before delegating to the default fatal handler, but no synchronous durability guarantee is possible through this API.
 
-## Android release versioning
-
-The Android `versionCode` is manually maintained in `apps/mobile/app.json`. It is currently `7`. Before each new Android APK / Play Store release, manually increase it by one; do not derive it from CI runs or commits. Keep the Expo display version (`expo.version`) updated separately when preparing a user-facing release.
-
-## Diagnostics
-
-Open **Profile → Settings → Diagnostics** to view the app version and Android `versionCode`, the Worker `/health` version, and the last saved JavaScript crash. The crash record is stored with Expo SecureStore and can be cleared from that screen.
-
-Crash persistence is best-effort, not guaranteed for fatal JavaScript errors: SecureStore writes are asynchronous, and the native fatal-error handler may terminate the process before the write completes. The app starts the write immediately before delegating to the default fatal handler, but no synchronous durability guarantee is possible through this API.
 
 ## Room-server connection
 
