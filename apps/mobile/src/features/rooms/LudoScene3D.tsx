@@ -153,12 +153,10 @@ function addInstancedBoxes(
   materialKey: string,
 ): THREE.InstancedMesh {
   const geometry = sharedGeometry(`box-${width}-${height}-${depth}`, () => new THREE.BoxGeometry(width, height, depth));
-  const material = sharedMaterial(
-    materialKey,
-    () =>
-      materialKey === 'board-outline-material'
-        ? new THREE.MeshBasicMaterial({ color: 0xffffff })
-        : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0.08 }),
+  const material = sharedMaterial(materialKey, () =>
+    materialKey === 'board-outline-material'
+      ? new THREE.MeshBasicMaterial({ color: 0xffffff })
+      : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0.08 }),
   );
   const mesh = new THREE.InstancedMesh(geometry, material, items.length);
   const transform = new THREE.Object3D();
