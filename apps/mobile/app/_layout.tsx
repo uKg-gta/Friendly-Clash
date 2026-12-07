@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import '@/lib/install-crash-handler';
 import { StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';

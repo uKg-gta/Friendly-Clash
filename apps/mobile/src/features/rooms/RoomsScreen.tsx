@@ -13,32 +13,6 @@ import { useAuth } from '@/context/AuthContext';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
 
-const LAST_CRASH_STORAGE_KEY = 'friendlyclash.diagnostics.last-crash';
-type NativeGlobalErrorUtils = {
-  getGlobalHandler?: () => (error: Error, isFatal?: boolean) => void;
-  setGlobalHandler?: (handler: (error: Error, isFatal?: boolean) => void) => void;
-};
-type GuardedGlobal = typeof globalThis & {
-  ErrorUtils?: NativeGlobalErrorUtils;
-  __friendlyClashGlobalErrorHandlerInstalled__?: boolean;
-};
-const guardedGlobal = globalThis as GuardedGlobal;
-const nativeErrorUtils = guardedGlobal.ErrorUtils;
-if (nativeErrorUtils?.setGlobalHandler && !guardedGlobal.__friendlyClashGlobalErrorHandlerInstalled__) {
-  const defaultHandler = nativeErrorUtils.getGlobalHandler?.();
-  nativeErrorUtils.setGlobalHandler((error, isFatal) => {
-    const lastCrash = {
-      message: error?.message ?? String(error),
-      stack: error?.stack ?? null,
-      timestamp: new Date().toISOString(),
-      isFatal: Boolean(isFatal),
-    };
-    void SecureStore.setItemAsync(LAST_CRASH_STORAGE_KEY, JSON.stringify(lastCrash)).catch(() => undefined);
-    defaultHandler?.(error, isFatal);
-  });
-  guardedGlobal.__friendlyClashGlobalErrorHandlerInstalled__ = true;
-}
-
 let loggedFirstGameViewShape = false;
 
 type LobbySnapshot = LobbyView;
