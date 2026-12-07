@@ -187,8 +187,16 @@ function addInstancedBoxes(
   const material = sharedMaterial(materialKey, () =>
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.24 : 0.34,
-      metalness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.88 : 0.35,
+      roughness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.24
+        : materialKey === 'board-base-material' ? 0.35
+          : materialKey === 'board-yard-inset-material' ? 0.42
+            : materialKey === 'board-track-base-material' ? 0.38
+              : materialKey === 'board-track-safe-material' ? 0.32
+                : materialKey.startsWith('board-track-start-') || materialKey.startsWith('board-lane-top-') ? 0.3 : 0.34,
+      metalness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.88
+        : materialKey === 'board-base-material' ? 0.32
+          : materialKey === 'board-yard-inset-material' ? 0.25
+            : materialKey === 'board-track-base-material' ? 0.28 : 0.35,
       emissive: materialKey.startsWith('board-track-start-') || materialKey.startsWith('board-lane-top-')
         ? COLORS[materialKey.slice(materialKey.lastIndexOf('-') + 1) as LudoPlayerColor]
         : 0x000000,
@@ -556,8 +564,7 @@ function createScene(
 
   const boardRoot = new THREE.Group();
   scene.add(boardRoot);
-  addBox(boardRoot, 0, -0.44, 0, 16.05, 0.62, 16.05, 0x060914);
-  addBox(boardRoot, 0, -0.11, 0, 15.55, 0.14, 15.55, 0x0f162b);
+  addBox(boardRoot, 0, -0.36, 0, 15.9, 0.68, 15.9, 0x0b1020);
   // Subtle Midnight & Gold outer trim rails
   addInstancedBoxes(
     boardRoot,
@@ -604,6 +611,10 @@ function createScene(
   );
 
   const trackBase: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackBaseSafe: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackBaseStartByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
+    red: [], green: [], yellow: [], blue: [],
+  };
   const trackTop: Array<{ x: number; y: number; z: number; color: number }> = [];
   const trackStartByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
     red: [], green: [], yellow: [], blue: [],
@@ -612,12 +623,15 @@ function createScene(
   LUDO_TRACK_COORDINATES.forEach((position, index) => {
     const startColor = LUDO_PLAYER_COLORS.find((color) => LUDO_START_INDICES[color] === index);
     const isSafe = LUDO_SAFE_TRACK_INDICES.includes(index as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
-    trackBase.push({
+    const baseTile = {
       x: position.col - 7,
       y: 0.02,
       z: position.row - 7,
       color: startColor ? YARD_FILL[startColor] : isSafe ? SAFE_TILE_COLOR : TRACK_COLOR,
-    });
+    };
+    if (startColor) trackBaseStartByColor[startColor].push(baseTile);
+    else if (isSafe) trackBaseSafe.push(baseTile);
+    else trackBase.push(baseTile);
     const tileTop = {
       x: position.col - 7,
       y: 0.095,
@@ -631,6 +645,10 @@ function createScene(
     }
   });
   addInstancedBoxes(boardRoot, trackBase, 0.91, 0.13, 0.91, 'board-track-base-material');
+  addInstancedBoxes(boardRoot, trackBaseSafe, 0.91, 0.13, 0.91, 'board-track-safe-material');
+  LUDO_PLAYER_COLORS.forEach((color) => {
+    addInstancedBoxes(boardRoot, trackBaseStartByColor[color], 0.91, 0.13, 0.91, 'board-track-start-base-' + color);
+  });
   addInstancedBoxes(boardRoot, trackTop, 0.76, 0.045, 0.76, 'board-track-top-material');
   LUDO_PLAYER_COLORS.forEach((color) => {
     addInstancedBoxes(boardRoot, trackStartByColor[color], 0.76, 0.045, 0.76, 'board-track-start-' + color);
