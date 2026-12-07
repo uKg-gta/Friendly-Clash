@@ -673,8 +673,8 @@ function createScene(
     LUDO_YARD_POSITIONS[color].forEach((position) => {
       const x = position.col - 7,
         z = position.row - 7;
-      yardDiscs.push({ x, y: 0.24, z, color: 0x17203f });
-      yardEdges.push({ x, y: 0.28, z, color: COLORS[color] });
+      yardDiscs.push({ x, y: 0.14, z, color: 0x17203f });
+      yardEdges.push({ x, y: 0.18, z, color: COLORS[color] });
       yardSymbols.push({ color, x, z });
     });
   });
@@ -1082,8 +1082,8 @@ function createScene(
         const to = animation.points[segmentIndex]!;
         token.position.lerpVectors(from, to, eased);
         const hop = animation.capture
-          ? Math.sin(progress * Math.PI) * 0.82
-          : Math.sin(segmentProgress * Math.PI) * 0.17;
+          ? Math.sin(progress * Math.PI) * 3.2
+          : Math.sin(segmentProgress * Math.PI) * 0.92;
         token.position.y += hop;
         if (progress >= 1) {
           if (target) token.position.copy(target);
