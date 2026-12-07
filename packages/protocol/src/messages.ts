@@ -85,7 +85,6 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
   }
 }
 
-
 export type LudoGameViewShape = {
   readonly rootType: string;
   readonly rootKeys: readonly string[];
@@ -98,7 +97,12 @@ export type LudoGameViewShape = {
 
 export type LudoGameViewParseResult =
   | { readonly ok: true; readonly value: LudoPublicView; readonly shape: LudoGameViewShape }
-  | { readonly ok: false; readonly message: string; readonly issues: readonly string[]; readonly shape: LudoGameViewShape };
+  | {
+      readonly ok: false;
+      readonly message: string;
+      readonly issues: readonly string[];
+      readonly shape: LudoGameViewShape;
+    };
 
 /** Validate the untrusted personalized game view before any scene/UI code reads it. */
 export function parseLudoGameView(value: unknown): LudoGameViewParseResult {
@@ -129,18 +133,21 @@ export function parseLudoGameView(value: unknown): LudoGameViewParseResult {
     }
 
     if (!hasField('diceValue')) issues.push('diceValue: missing field');
-    else if (record.diceValue !== null && (
-      typeof record.diceValue !== 'number' ||
-      !Number.isInteger(record.diceValue) ||
-      record.diceValue < 1 ||
-      record.diceValue > 6
-    )) issues.push('diceValue: expected null or an integer from 1 to 6');
+    else if (
+      record.diceValue !== null &&
+      (typeof record.diceValue !== 'number' ||
+        !Number.isInteger(record.diceValue) ||
+        record.diceValue < 1 ||
+        record.diceValue > 6)
+    )
+      issues.push('diceValue: expected null or an integer from 1 to 6');
 
     if (!hasField('legalTokenIndices')) issues.push('legalTokenIndices: missing field');
     else if (
       !Array.isArray(record.legalTokenIndices) ||
       !record.legalTokenIndices.every((index) => Number.isSafeInteger(index) && index >= 0 && index < 4)
-    ) issues.push('legalTokenIndices: expected an array of token indices from 0 to 3');
+    )
+      issues.push('legalTokenIndices: expected an array of token indices from 0 to 3');
 
     if (!hasField('viewerPlayerId')) issues.push('viewerPlayerId: missing field');
     else if (record.viewerPlayerId !== null && typeof record.viewerPlayerId !== 'string') {
@@ -155,13 +162,19 @@ export function parseLudoGameView(value: unknown): LudoGameViewParseResult {
     rootType: Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value,
     rootKeys: record ? Object.keys(record).sort() : [],
     players: record && Array.isArray(record.players) ? `array(${record.players.length})` : typeof record?.players,
-    tokens: record && Array.isArray(record.players)
-      ? record.players.map((player) => isRecord(player) ? (Array.isArray(player.tokens) ? 'array' : typeof player.tokens) : 'invalid-player')
-      : 'unavailable',
+    tokens:
+      record && Array.isArray(record.players)
+        ? record.players.map((player) =>
+            isRecord(player) ? (Array.isArray(player.tokens) ? 'array' : typeof player.tokens) : 'invalid-player',
+          )
+        : 'unavailable',
     diceValue: record && hasField('diceValue') ? String(record.diceValue) : 'missing',
-    legalTokenIndices: record && hasField('legalTokenIndices')
-      ? Array.isArray(record.legalTokenIndices) ? 'array' : typeof record.legalTokenIndices
-      : 'missing',
+    legalTokenIndices:
+      record && hasField('legalTokenIndices')
+        ? Array.isArray(record.legalTokenIndices)
+          ? 'array'
+          : typeof record.legalTokenIndices
+        : 'missing',
     viewerPlayerId: record && hasField('viewerPlayerId') ? typeof record.viewerPlayerId : 'missing',
   };
 

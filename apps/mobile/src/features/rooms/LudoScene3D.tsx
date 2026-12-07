@@ -652,27 +652,32 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props
     sceneApi.current?.setPreset(cameraPreset);
   }, [cameraPreset]);
 
-  const onContextCreate = useCallback((gl: ExpoWebGLRenderingContext) => {
-    try {
-      surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
-      const api = createScene(gl, gl.drawingBufferWidth, gl.drawingBufferHeight, (error) => {
+  const onContextCreate = useCallback(
+    (gl: ExpoWebGLRenderingContext) => {
+      try {
+        surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+        const api = createScene(gl, gl.drawingBufferWidth, gl.drawingBufferHeight, (error) => {
+          sceneApi.current?.dispose();
+          sceneApi.current = null;
+          onError(error);
+        });
+        sceneApi.current = api;
+        api.update(gameRef.current);
+        api.setOrientation(
+          gameRef.current.players.find((p) => p.id === gameRef.current.viewerPlayerId)?.color ?? 'blue',
+        );
+        api.setPreset(cameraPresetRef.current);
+      } catch (cause) {
         sceneApi.current?.dispose();
         sceneApi.current = null;
-        onError(error);
-      });
-      sceneApi.current = api;
-      api.update(gameRef.current);
-      api.setOrientation(gameRef.current.players.find((p) => p.id === gameRef.current.viewerPlayerId)?.color ?? 'blue');
-      api.setPreset(cameraPresetRef.current);
-    } catch (cause) {
-      sceneApi.current?.dispose();
-      sceneApi.current = null;
-      const error = cause instanceof Error ? cause : new Error(String(cause));
-      const reported = new Error(`LudoScene3D onContextCreate/createScene: ${error.message}`);
-      reported.stack = error.stack ?? reported.stack;
-      onError(reported);
-    }
-  }, [onError]);
+        const error = cause instanceof Error ? cause : new Error(String(cause));
+        const reported = new Error(`LudoScene3D onContextCreate/createScene: ${error.message}`);
+        reported.stack = error.stack ?? reported.stack;
+        onError(reported);
+      }
+    },
+    [onError],
+  );
 
   const panResponder = useMemo(
     () =>

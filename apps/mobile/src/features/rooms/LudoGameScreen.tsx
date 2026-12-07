@@ -169,11 +169,14 @@ function LudoGameScreenContent({
             <View style={styles.crashPanel}>
               <Text style={styles.crashTitle}>The 3D board stopped safely</Text>
               <Text selectable style={styles.crashDetails}>
-                {sceneError.message}{sceneError.stack ? `\n\n${sceneError.stack}` : ''}
+                {sceneError.message}
+                {sceneError.stack ? `\n\n${sceneError.stack}` : ''}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => void Share.share({ message: [sceneError.message, sceneError.stack].filter(Boolean).join('\n\n') })}
+                onPress={() =>
+                  void Share.share({ message: [sceneError.message, sceneError.stack].filter(Boolean).join('\n\n') })
+                }
                 style={styles.crashAction}
               >
                 <Text style={styles.crashActionText}>Copy error</Text>
@@ -612,7 +615,11 @@ const styles = StyleSheet.create({
   leaveButtonText: { color: '#F18C95', fontSize: 12, fontWeight: '800' },
 });
 
-type LudoGameErrorBoundaryProps = { readonly children: ReactNode; readonly onExit: () => void; readonly onBackToRoom: () => void };
+type LudoGameErrorBoundaryProps = {
+  readonly children: ReactNode;
+  readonly onExit: () => void;
+  readonly onBackToRoom: () => void;
+};
 type LudoGameErrorBoundaryState = { readonly error: Error | null; readonly componentStack: string };
 
 class LudoGameErrorBoundary extends Component<LudoGameErrorBoundaryProps, LudoGameErrorBoundaryState> {
@@ -635,8 +642,14 @@ class LudoGameErrorBoundary extends Component<LudoGameErrorBoundaryProps, LudoGa
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.crashPanel}>
           <Text style={styles.crashTitle}>The Ludo screen encountered an error</Text>
-          <Text selectable style={styles.crashDetails}>{report}</Text>
-          <Pressable accessibilityRole="button" onPress={() => void Share.share({ message: report })} style={styles.crashAction}>
+          <Text selectable style={styles.crashDetails}>
+            {report}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void Share.share({ message: report })}
+            style={styles.crashAction}
+          >
             <Text style={styles.crashActionText}>Copy error</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={this.props.onBackToRoom} style={styles.crashActionSecondary}>
@@ -655,4 +668,3 @@ export function LudoGameScreen(props: Props) {
     </LudoGameErrorBoundary>
   );
 }
-

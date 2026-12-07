@@ -13,7 +13,6 @@ import { useAuth } from '@/context/AuthContext';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
 
-
 const LAST_CRASH_STORAGE_KEY = 'friendlyclash.diagnostics.last-crash';
 type NativeGlobalErrorUtils = {
   getGlobalHandler?: () => (error: Error, isFatal?: boolean) => void;
