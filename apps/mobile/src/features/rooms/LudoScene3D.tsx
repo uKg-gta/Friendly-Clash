@@ -3,6 +3,8 @@ import { PanResponder, StyleSheet, View } from 'react-native';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import * as THREE from 'three';
 import { createThreeRenderer } from './createThreeRenderer.js';
+import { createDieFaceDataTexture, createMidnightBackdropDataTexture } from './ludoSceneTextures.js';
+
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 import {
   getLudoBoardPosition,
@@ -13,6 +15,9 @@ import {
   LUDO_TRACK_COORDINATES,
   LUDO_YARD_POSITIONS,
 } from '@friendly-clash/game-core';
+
+// Match the r128-authored colour values before applying the native linear output pipeline.
+THREE.ColorManagement.enabled = false;
 
 const COLORS: Record<LudoPlayerColor, number> = {
   red: 0xe54858,
@@ -83,6 +88,24 @@ function createSymbolGeometry(color: LudoPlayerColor, size: number): THREE.Buffe
   return sharedGeometry(`symbol-${color}-${size}`, () => new THREE.ShapeGeometry(shape));
 }
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
+type GraphicsQuality = 'high' | 'standard';
+type SceneDiagnostics = { drawCalls: number; frameTimeMs: number; graphicsQuality: GraphicsQuality };
+
+const CAMERA_PRESETS: Record<CameraPreset, { theta: number; phi: number; targetY: number }> = {
+  isometric: { theta: 0, phi: 0.66, targetY: -0.15 },
+  cinematic: { theta: 0.28, phi: 0.96, targetY: 0.15 },
+  top: { theta: 0, phi: 0.12, targetY: 0 },
+};
+const SEAT_ROTATION_BY_COLOR: Record<LudoPlayerColor, number> = {
+  red: Math.PI,
+  green: -Math.PI / 2,
+  yellow: 0,
+  blue: Math.PI / 2,
+};
+// Flip the full board by 180 degrees without changing the per-seat layout.
+const FLIP_BOARD_FOR_SEAT = false;
+const MAX_RENDER_FPS = 30;
+const FRAME_BUDGET_MS = 28;
 type TokenAnimation = {
   readonly points: THREE.Vector3[];
   readonly startedAt: number;
@@ -98,6 +121,7 @@ type TokenMesh = THREE.Group & {
     legal?: boolean;
     target?: THREE.Vector3;
     halo?: THREE.Mesh;
+    bodyMaterial?: THREE.MeshStandardMaterial;
     animation?: TokenAnimation;
     [key: string]: unknown;
   };
@@ -105,6 +129,8 @@ type TokenMesh = THREE.Group & {
 type SceneApi = {
   setPreset: (preset: CameraPreset) => void;
   setOrientation: (color: LudoPlayerColor) => void;
+  setGraphicsQuality: (quality: GraphicsQuality) => void;
+  selectToken: (tokenIndex: number | null) => void;
   resize: (width: number, height: number) => void;
   syncViewport: () => void;
   dispose: () => void;
@@ -115,6 +141,9 @@ type Props = {
   cameraPreset: CameraPreset;
   onTokenPress: (tokenIndex: number) => void;
   onError: (error: Error) => void;
+  graphicsQuality?: GraphicsQuality;
+  onGraphicsQualityChange?: (quality: GraphicsQuality) => void;
+  onDiagnostics?: (diagnostics: SceneDiagnostics) => void;
 };
 
 function addBox(
@@ -134,14 +163,14 @@ function addBox(
     () =>
       new THREE.MeshStandardMaterial({
         color,
-        roughness: radius ? 0.72 : 0.88,
-        metalness: radius ? 0.12 : 0.04,
+        roughness: radius ? 0.48 : 0.42,
+        metalness: radius ? 0.24 : 0.35,
       }),
   );
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
 }
@@ -155,10 +184,34 @@ function addInstancedBoxes(
   materialKey: string,
 ): THREE.InstancedMesh {
   const geometry = sharedGeometry(`box-${width}-${height}-${depth}`, () => new THREE.BoxGeometry(width, height, depth));
+  const isRailMaterial = materialKey.includes('rail') || materialKey === 'board-outline-material';
+  const isSafeTrackMaterial = materialKey.startsWith('board-track-safe-');
+  const isStartTrackMaterial = materialKey.startsWith('board-track-start-');
+  const isHomeLaneMaterial = materialKey.startsWith('board-lane-');
+  const isTrackMaterial = materialKey.startsWith('board-track-');
+  const materialColor = materialKey.slice(materialKey.lastIndexOf('-') + 1) as LudoPlayerColor;
   const material = sharedMaterial(materialKey, () =>
-    materialKey === 'board-outline-material'
-      ? new THREE.MeshBasicMaterial({ color: 0xffffff })
-      : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.28 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: isRailMaterial
+        ? 0.24
+        : isSafeTrackMaterial
+          ? 0.32
+          : isStartTrackMaterial || isHomeLaneMaterial
+            ? 0.3
+            : isTrackMaterial
+              ? 0.38
+              : 0.34,
+      metalness: isRailMaterial
+        ? 0.88
+        : isSafeTrackMaterial || isStartTrackMaterial || isHomeLaneMaterial
+          ? 0.35
+          : isTrackMaterial
+            ? 0.28
+            : 0.35,
+      emissive: isStartTrackMaterial || materialKey.startsWith('board-lane-top-') ? COLORS[materialColor] : 0x000000,
+      emissiveIntensity: isStartTrackMaterial ? 0.22 : materialKey.startsWith('board-lane-top-') ? 0.28 : 0,
+    }),
   );
   const mesh = new THREE.InstancedMesh(geometry, material, items.length);
   const transform = new THREE.Object3D();
@@ -172,6 +225,8 @@ function addInstancedBoxes(
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
 }
@@ -211,20 +266,25 @@ function addInstancedStars(parent: THREE.Group, positions: readonly { x: number;
     else shape.lineTo(x, y);
   }
   shape.closePath();
-  const geometry = sharedGeometry('safe-star-geometry', () => new THREE.ShapeGeometry(shape));
+  const geometry = sharedGeometry('safe-star-geometry', () => {
+    const extruded = new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: false });
+    extruded.rotateX(-Math.PI / 2);
+    return extruded;
+  });
   const material = sharedMaterial(
     'safe-star-material',
-    () => new THREE.MeshBasicMaterial({ color: GOLD, side: THREE.DoubleSide }),
+    () => new THREE.MeshStandardMaterial({ color: GOLD, metalness: 0.82, roughness: 0.24 }),
   );
   const mesh = new THREE.InstancedMesh(geometry, material, positions.length);
   const transform = new THREE.Object3D();
   positions.forEach((position, index) => {
-    transform.position.set(position.x, 0.145, position.z);
-    transform.rotation.set(-Math.PI / 2, 0, 0);
+    transform.position.set(position.x, 0.105, position.z);
+    transform.rotation.set(0, 0, 0);
     transform.updateMatrix();
     mesh.setMatrixAt(index, transform.matrix);
   });
   mesh.instanceMatrix.needsUpdate = true;
+  mesh.receiveShadow = true;
   parent.add(mesh);
 }
 
@@ -232,78 +292,73 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
   const group = new THREE.Group() as TokenMesh;
   group.userData = { legal: false };
   const colorValue = COLORS[color];
-
-  const base = new THREE.Mesh(
-    sharedGeometry('token-base-geometry', () => new THREE.CylinderGeometry(0.31, 0.31, 0.1, 20)),
-    sharedMaterial(
-      'token-base-material',
-      () => new THREE.MeshStandardMaterial({ color: 0x090d18, metalness: 0.42, roughness: 0.48 }),
-    ),
-  );
-  base.position.y = 0.08;
-  group.add(base);
-
-  const ring = new THREE.Mesh(
-    sharedGeometry('token-ring-geometry', () => new THREE.TorusGeometry(0.28, 0.022, 6, 20)),
-    sharedMaterial(
-      `token-ring-material-${colorValue}`,
-      () => new THREE.MeshStandardMaterial({ color: colorValue, emissive: colorValue, emissiveIntensity: 0.14 }),
-    ),
-  );
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.14;
-  group.add(ring);
-
+  const bodyMaterial = sharedMaterial(
+    'pawn-body-material-' + color,
+    () => new THREE.MeshStandardMaterial({
+      color: colorValue,
+      roughness: 0.22,
+      metalness: 0.28,
+      emissive: YARD_FILL[color],
+      emissiveIntensity: 0.22,
+    }),
+  ) as THREE.MeshStandardMaterial;
+  const profile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.34, 0.0),
+    new THREE.Vector2(0.35, 0.08),
+    new THREE.Vector2(0.28, 0.16),
+    new THREE.Vector2(0.20, 0.32),
+    new THREE.Vector2(0.14, 0.56),
+    new THREE.Vector2(0.21, 0.62),
+    new THREE.Vector2(0.12, 0.69),
+    new THREE.Vector2(0.22, 0.84),
+    new THREE.Vector2(0.19, 0.99),
+    new THREE.Vector2(0.09, 1.07),
+    new THREE.Vector2(0.0, 1.09),
+  ];
   const body = new THREE.Mesh(
-    sharedGeometry('token-body-geometry', () => new THREE.CylinderGeometry(0.235, 0.3, 0.48, 20, 1, false)),
-    sharedMaterial(
-      `token-body-material-${colorValue}`,
-      () => new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.42, metalness: 0.08 }),
-    ),
+    sharedGeometry('pawn-lathe-geometry', () => new THREE.LatheGeometry(profile, 28)),
+    bodyMaterial,
   );
-  body.position.y = 0.39;
+  body.castShadow = true;
+  body.receiveShadow = true;
   group.add(body);
+  group.userData.bodyMaterial = bodyMaterial;
 
-  const dome = new THREE.Mesh(
-    sharedGeometry(
-      'token-dome-geometry',
-      () => new THREE.SphereGeometry(0.235, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-    ),
-    sharedMaterial(
-      `token-dome-material-${colorValue}`,
-      () => new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.38, metalness: 0.06 }),
-    ),
+  const goldMaterial = sharedMaterial(
+    'pawn-gold-ring-material',
+    () => new THREE.MeshStandardMaterial({ color: GOLD, metalness: 0.88, roughness: 0.22 }),
   );
-  dome.position.y = 0.63;
-  group.add(dome);
-
-  const symbol = new THREE.Mesh(
-    createSymbolGeometry(color, 0.19),
-    sharedMaterial(
-      'token-symbol-material',
-      () => new THREE.MeshBasicMaterial({ color: 0x08101b, side: THREE.DoubleSide }),
-    ),
+  const baseRing = new THREE.Mesh(
+    sharedGeometry('pawn-base-ring-geometry', () => new THREE.TorusGeometry(0.335, 0.024, 10, 28)),
+    goldMaterial,
   );
-  symbol.rotation.x = -Math.PI / 2;
-  symbol.position.y = 0.857;
-  group.add(symbol);
+  baseRing.rotation.x = Math.PI / 2;
+  baseRing.position.y = 0.04;
+  group.add(baseRing);
+  const collarRing = new THREE.Mesh(
+    sharedGeometry('pawn-collar-ring-geometry', () => new THREE.TorusGeometry(0.205, 0.022, 10, 28)),
+    goldMaterial,
+  );
+  collarRing.rotation.x = Math.PI / 2;
+  collarRing.position.y = 0.62;
+  group.add(collarRing);
 
   const halo = new THREE.Mesh(
-    sharedGeometry('token-halo-geometry', () => new THREE.TorusGeometry(0.42, 0.035, 6, 24)),
+    sharedGeometry('token-halo-geometry', () => new THREE.RingGeometry(0.38, 0.5, 32)),
     sharedMaterial(
       'token-halo-material-gold',
-      () =>
-        new THREE.MeshBasicMaterial({
-          color: GOLD,
-          transparent: true,
-          opacity: 0.85,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        }),
+      () => new THREE.MeshBasicMaterial({
+        color: 0xffe699,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
     ),
   );
-  halo.rotation.x = Math.PI / 2;
-  halo.position.y = 0.135;
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = 0.025;
   halo.visible = false;
   group.add(halo);
   group.userData.halo = halo;
@@ -315,77 +370,51 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
       () => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false }),
     ),
   );
-  hitProxy.position.y = 0.43;
+  hitProxy.position.y = 0.5;
   hitProxy.layers.set(1);
   group.add(hitProxy);
-  group.scale.setScalar(1.1);
   return group;
 }
 
 function buildDie(parent: THREE.Group): THREE.Group {
   const die = new THREE.Group();
+  const faceValues = [3, 4, 1, 6, 2, 5];
+  const faceMaterials = faceValues.map((value) => new THREE.MeshStandardMaterial({
+    map: createDieFaceDataTexture(value),
+    roughness: 0.24,
+    metalness: 0.32,
+  }));
   const cube = new THREE.Mesh(
-    sharedGeometry('die-cube-geometry', () => new THREE.BoxGeometry(0.96, 0.96, 0.96)),
-    sharedMaterial(
-      'die-cube-material',
-      () => new THREE.MeshStandardMaterial({ color: 0x1b2233, roughness: 0.32, metalness: 0.36 }),
-    ),
+    sharedGeometry('die-cube-geometry', () => new THREE.BoxGeometry(0.95, 0.95, 0.95)),
+    faceMaterials,
   );
+  cube.castShadow = true;
+  cube.receiveShadow = true;
   die.add(cube);
   const edge = new THREE.LineSegments(
-    sharedGeometry('die-edge-geometry', () => new THREE.EdgesGeometry(new THREE.BoxGeometry(0.98, 0.98, 0.98))),
+    sharedGeometry('die-edge-geometry', () => new THREE.EdgesGeometry(new THREE.BoxGeometry(0.97, 0.97, 0.97))),
     sharedMaterial('die-edge-material', () => new THREE.LineBasicMaterial({ color: GOLD })),
   );
   die.add(edge);
-
-  const faceOffsets = [
-    { normal: new THREE.Vector3(0, 0, 1), rot: new THREE.Euler(0, 0, 0) },
-    { normal: new THREE.Vector3(0, 0, -1), rot: new THREE.Euler(0, Math.PI, 0) },
-    { normal: new THREE.Vector3(1, 0, 0), rot: new THREE.Euler(0, Math.PI / 2, 0) },
-    { normal: new THREE.Vector3(-1, 0, 0), rot: new THREE.Euler(0, -Math.PI / 2, 0) },
-    { normal: new THREE.Vector3(0, 1, 0), rot: new THREE.Euler(-Math.PI / 2, 0, 0) },
-    { normal: new THREE.Vector3(0, -1, 0), rot: new THREE.Euler(Math.PI / 2, 0, 0) },
-  ];
-  const layouts = [[4], [0, 2, 3, 5, 6, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 8]];
-  const coords = [
-    [-0.2, -0.2],
-    [0, -0.2],
-    [0.2, -0.2],
-    [-0.2, 0],
-    [0, 0],
-    [0.2, 0],
-    [-0.2, 0.2],
-    [0, 0.2],
-    [0.2, 0.2],
-  ];
-  const pipCount = layouts.reduce((count, layout) => count + layout.length, 0);
-  const pips = new THREE.InstancedMesh(
-    sharedGeometry('die-pip-geometry', () => new THREE.SphereGeometry(0.07, 8, 6)),
-    sharedMaterial('die-pip-material', () => new THREE.MeshStandardMaterial({ color: 0xe7eaf1, roughness: 0.5 })),
-    pipCount,
-  );
-  const transform = new THREE.Object3D();
-  let pipIndex = 0;
-  faceOffsets.forEach((face, faceIndex) => {
-    const rotation = new THREE.Quaternion().setFromEuler(face.rot);
-    (layouts[faceIndex] ?? []).forEach((coordinateIndex) => {
-      const point = coords[coordinateIndex]!;
-      transform.position
-        .set(point[0], point[1], 0)
-        .applyQuaternion(rotation)
-        .add(face.normal.clone().multiplyScalar(0.486));
-      transform.quaternion.copy(rotation);
-      transform.scale.setScalar(1);
-      transform.updateMatrix();
-      pips.setMatrixAt(pipIndex, transform.matrix);
-      pipIndex += 1;
-    });
-  });
-  pips.instanceMatrix.needsUpdate = true;
-  die.add(pips);
-  die.position.y = 1.03;
+  die.position.y = 1.38;
+  die.rotation.set(Math.PI, 0, 0);
+  die.userData.restY = 1.38;
   parent.add(die);
   return die;
+}
+
+function createStarShape(outerRadius: number, innerRadius: number): THREE.Shape {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i += 1) {
+    const radius = i % 2 === 0 ? outerRadius : innerRadius;
+    const angle = (i * Math.PI) / 5 - Math.PI / 2;
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  return shape;
 }
 
 function createScene(
@@ -393,6 +422,9 @@ function createScene(
   width: number,
   height: number,
   onError: (error: Error) => void,
+  initialGraphicsQuality: GraphicsQuality = 'high',
+  onGraphicsQualityChange?: (quality: GraphicsQuality) => void,
+  onDiagnostics?: (diagnostics: SceneDiagnostics) => void,
 ): SceneApi & {
   update: (game: LudoPublicView, diceRollSequence: number) => void;
   hitTest: (x: number, y: number) => number | null;
@@ -402,6 +434,10 @@ function createScene(
   let frameHandle = 0;
   let stopped = false;
   let scheduleRender = () => undefined;
+  let graphicsQuality = initialGraphicsQuality;
+  let applyGraphicsQuality = (quality: GraphicsQuality) => { graphicsQuality = quality; };
+  const cameraShake = { until: 0, intensity: 0 };
+  let selectedTokenIndex: number | null = null;
   const stopAnimation = () => {
     if (stopped) return;
     stopped = true;
@@ -417,14 +453,15 @@ function createScene(
   };
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x060913);
+  scene.background = createMidnightBackdropDataTexture();
+  scene.fog = new THREE.FogExp2(0x060913, 0.0065);
 
-  const camera = new THREE.PerspectiveCamera(36, width / Math.max(height, 1), 0.1, 120);
-  const cameraTarget = new THREE.Vector3(0, 0.12, 0);
+  const camera = new THREE.PerspectiveCamera(42, width / Math.max(height, 1), 0.1, 220);
+  const cameraTarget = new THREE.Vector3(0, -0.15, 0);
   const viewportSize = { width, height };
-  const orbit = { theta: 0.68, phi: 0.72 };
+  const orbit = { theta: 0, phi: 0.66 };
   const boardRotation = { value: 0 };
-  const fitCamera = new THREE.PerspectiveCamera(camera.fov, width / Math.max(height, 1), 0.1, 120);
+  const fitCamera = new THREE.PerspectiveCamera(camera.fov, width / Math.max(height, 1), 0.1, 220);
   const getFitDistance = (
     viewportWidth: number,
     viewportHeight: number,
@@ -482,28 +519,58 @@ function createScene(
   const cameraDistance = { value: fitDistance.value };
   const cameraGoal = { theta: orbit.theta, phi: orbit.phi, distance: cameraDistance.value };
   const activePreset: { value: CameraPreset } = { value: 'isometric' };
-  const setCameraPosition = () => {
+  const setCameraPosition = (now = Date.now()) => {
     const distance = cameraDistance.value;
     camera.position.set(
       Math.sin(orbit.theta) * Math.sin(orbit.phi) * distance,
       Math.cos(orbit.phi) * distance,
       Math.cos(orbit.theta) * Math.sin(orbit.phi) * distance,
     );
+    const remaining = Math.max(0, cameraShake.until - now);
+    if (remaining > 0) {
+      const fade = remaining / 240;
+      const strength = cameraShake.intensity * fade;
+      camera.position.x += Math.sin(now * 0.045) * strength;
+      camera.position.y += Math.cos(now * 0.052) * strength * 0.55;
+      camera.position.z += Math.sin(now * 0.038 + 1.2) * strength;
+    }
     camera.lookAt(cameraTarget);
+  };
+  const triggerCameraShake = (intensity: number) => {
+    cameraShake.intensity = Math.max(cameraShake.intensity, intensity);
+    cameraShake.until = Date.now() + 240;
+    scheduleRender();
   };
   setCameraPosition();
 
-  scene.add(new THREE.HemisphereLight(0xc9d8ff, 0x0b1020, 1.45));
-  const keyLight = new THREE.DirectionalLight(0xfff3d6, 2.35);
-  keyLight.position.set(-9, 19, 11);
-  keyLight.castShadow = false;
+  scene.add(new THREE.HemisphereLight(0xc9d8ff, 0x0b1020, 1.15));
+  const keyLight = new THREE.DirectionalLight(0xfff3d6, 2.7);
+  keyLight.position.set(10, 20, 12);
+  keyLight.castShadow = graphicsQuality === 'high';
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.camera.near = 4;
+  keyLight.shadow.camera.far = 45;
+  keyLight.shadow.camera.left = -11;
+  keyLight.shadow.camera.right = 11;
+  keyLight.shadow.camera.top = 11;
+  keyLight.shadow.camera.bottom = -11;
+  keyLight.shadow.bias = -0.0005;
   scene.add(keyLight);
-  const rimLight = new THREE.DirectionalLight(0xf2c14e, 1.05);
-  rimLight.position.set(-10, 10, -10);
+  const rimLight = new THREE.PointLight(0xf2c14e, 17.6, 35, 1);
+  rimLight.position.set(-10, 9, -10);
   scene.add(rimLight);
-  const fillLight = new THREE.DirectionalLight(0x4b7cf0, 0.9);
-  fillLight.position.set(11, 11, 9);
+  const fillLight = new THREE.PointLight(0x4b7cf0, 10.4, 32, 1);
+  fillLight.position.set(11, 7, -9);
   scene.add(fillLight);
+
+  const table = new THREE.Mesh(
+    sharedGeometry('ludo-table-geometry', () => new THREE.PlaneGeometry(80, 80)),
+    sharedMaterial('ludo-table-material', () => new THREE.MeshStandardMaterial({ color: 0x060914, roughness: 0.85, metalness: 0.15, side: THREE.DoubleSide })),
+  );
+  table.rotation.x = -Math.PI / 2;
+  table.position.y = -0.72;
+  table.receiveShadow = true;
+  scene.add(table);
 
   const boardRoot = new THREE.Group();
   scene.add(boardRoot);
@@ -513,15 +580,15 @@ function createScene(
   addInstancedBoxes(
     boardRoot,
     [
-      { x: 0, y: -0.02, z: -7.82, color: GOLD },
-      { x: 0, y: -0.02, z: 7.82, color: GOLD },
-      { x: -7.82, y: -0.02, z: 0, color: GOLD, rotationY: Math.PI / 2 },
-      { x: 7.82, y: -0.02, z: 0, color: GOLD, rotationY: Math.PI / 2 },
+      { x: 0, y: -0.02, z: -7.96, color: GOLD },
+      { x: 0, y: -0.02, z: 7.96, color: GOLD },
+      { x: -7.96, y: -0.02, z: 0, color: GOLD, rotationY: Math.PI / 2 },
+      { x: 7.96, y: -0.02, z: 0, color: GOLD, rotationY: Math.PI / 2 },
     ],
-    15.72,
-    0.045,
-    0.06,
-    'board-outline-material',
+    16.12,
+    0.16,
+    0.2,
+    'board-gold-rail-material',
   );
 
   const baseQuads: Array<{ color: LudoPlayerColor; x: number; z: number }> = [
@@ -533,84 +600,110 @@ function createScene(
   addInstancedBoxes(
     boardRoot,
     baseQuads.map((base) => ({ x: base.x, y: 0.02, z: base.z, color: YARD_FILL[base.color] })),
-    6.05,
-    0.34,
-    6.05,
+    5.82,
+    0.14,
+    5.82,
     'board-base-material',
   );
   const outlineBars = baseQuads.flatMap((base) => [
-    { x: base.x, y: 0.225, z: base.z - 3.025, color: COLORS[base.color] },
-    { x: base.x, y: 0.225, z: base.z + 3.025, color: COLORS[base.color] },
-    { x: base.x - 3.025, y: 0.225, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
-    { x: base.x + 3.025, y: 0.225, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
+    { x: base.x, y: 0.1, z: base.z - 3.025, color: COLORS[base.color] },
+    { x: base.x, y: 0.1, z: base.z + 3.025, color: COLORS[base.color] },
+    { x: base.x - 3.025, y: 0.1, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
+    { x: base.x + 3.025, y: 0.1, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
   ]);
-  addInstancedBoxes(boardRoot, outlineBars, 6.05, 0.05, 0.08, 'board-outline-material');
+  addInstancedBoxes(boardRoot, outlineBars, 5.82, 0.16, 0.18, 'board-outline-material');
   addInstancedBoxes(
     boardRoot,
-    baseQuads.map((base) => ({ x: base.x, y: 0.225, z: base.z, color: 0x0e152b })),
-    4.88,
-    0.07,
-    4.88,
+    baseQuads.map((base) => ({ x: base.x, y: 0.04, z: base.z, color: 0x0e152b })),
+    4.55,
+    0.16,
+    4.55,
     'board-yard-inset-material',
   );
 
   const trackBase: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackSafeBase: Array<{ x: number; y: number; z: number; color: number }> = [];
   const trackTop: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackSafeTop: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackStartBaseByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
+    red: [], green: [], yellow: [], blue: [],
+  };
+  const trackStartByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
+    red: [], green: [], yellow: [], blue: [],
+  };
   const safeStars: Array<{ x: number; z: number }> = [];
   LUDO_TRACK_COORDINATES.forEach((position, index) => {
     const startColor = LUDO_PLAYER_COLORS.find((color) => LUDO_START_INDICES[color] === index);
     const isSafe = LUDO_SAFE_TRACK_INDICES.includes(index as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
-    trackBase.push({
+    const baseTile = {
       x: position.col - 7,
       y: 0.02,
       z: position.row - 7,
       color: startColor ? YARD_FILL[startColor] : isSafe ? SAFE_TILE_COLOR : TRACK_COLOR,
-    });
-    trackTop.push({
+    };
+    const tileTop = {
       x: position.col - 7,
       y: 0.095,
       z: position.row - 7,
-      color: startColor ? COLORS[startColor] : isSafe ? SAFE_TILE_INSET : TRACK_INSET_COLOR,
-    });
-    if (isSafe) {
-      safeStars.push({ x: position.col - 7, z: position.row - 7 });
+      color: startColor ? YARD_FILL[startColor] : isSafe ? SAFE_TILE_INSET : TRACK_INSET_COLOR,
+    };
+    if (startColor) {
+      trackStartBaseByColor[startColor].push(baseTile);
+      trackStartByColor[startColor].push(tileTop);
+    } else if (isSafe) {
+      trackSafeBase.push(baseTile);
+      trackSafeTop.push(tileTop);
+    } else {
+      trackBase.push(baseTile);
+      trackTop.push(tileTop);
     }
+    if (isSafe) safeStars.push({ x: position.col - 7, z: position.row - 7 });
   });
   addInstancedBoxes(boardRoot, trackBase, 0.91, 0.13, 0.91, 'board-track-base-material');
+  addInstancedBoxes(boardRoot, trackSafeBase, 0.91, 0.13, 0.91, 'board-track-safe-base-material');
   addInstancedBoxes(boardRoot, trackTop, 0.76, 0.045, 0.76, 'board-track-top-material');
+  addInstancedBoxes(boardRoot, trackSafeTop, 0.76, 0.045, 0.76, 'board-track-safe-top-material');
+  LUDO_PLAYER_COLORS.forEach((color) => {
+    addInstancedBoxes(boardRoot, trackStartBaseByColor[color], 0.91, 0.13, 0.91, 'board-track-start-base-' + color);
+    addInstancedBoxes(boardRoot, trackStartByColor[color], 0.76, 0.045, 0.76, 'board-track-start-top-' + color);
+  });
   addInstancedStars(boardRoot, safeStars);
 
   const laneBase: Array<{ x: number; y: number; z: number; color: number }> = [];
-  const laneTop: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const laneTopByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
+    red: [], green: [], yellow: [], blue: [],
+  };
   const yardDiscs: Array<{ x: number; y: number; z: number; color: number }> = [];
   const yardEdges: Array<{ x: number; y: number; z: number; color: number }> = [];
   const yardSymbols: Array<{ color: LudoPlayerColor; x: number; z: number }> = [];
   LUDO_PLAYER_COLORS.forEach((color) => {
     LUDO_HOME_LANES[color].forEach((position) => {
       laneBase.push({ x: position.col - 7, y: 0.02, z: position.row - 7, color: YARD_FILL[color] });
-      laneTop.push({ x: position.col - 7, y: 0.1, z: position.row - 7, color: LANE_FILL[color] });
+      laneTopByColor[color].push({ x: position.col - 7, y: 0.1, z: position.row - 7, color: YARD_FILL[color] });
     });
     LUDO_YARD_POSITIONS[color].forEach((position) => {
       const x = position.col - 7,
         z = position.row - 7;
-      yardDiscs.push({ x, y: 0.26, z, color: YARD_FILL[color] });
-      yardEdges.push({ x, y: 0.32, z, color: COLORS[color] });
+      yardDiscs.push({ x, y: 0.14, z, color: 0x17203f });
+      yardEdges.push({ x, y: 0.18, z, color: COLORS[color] });
       yardSymbols.push({ color, x, z });
     });
   });
   addInstancedBoxes(boardRoot, laneBase, 0.91, 0.14, 0.91, 'board-lane-base-material');
-  addInstancedBoxes(boardRoot, laneTop, 0.74, 0.04, 0.74, 'board-lane-top-material');
+  LUDO_PLAYER_COLORS.forEach((color) => {
+    addInstancedBoxes(boardRoot, laneTopByColor[color], 0.74, 0.04, 0.74, 'board-lane-top-' + color);
+  });
   const yardDiscMesh = new THREE.InstancedMesh(
-    sharedGeometry('yard-disc-geometry', () => new THREE.CylinderGeometry(0.37, 0.37, 0.1, 20)),
+    sharedGeometry('yard-disc-geometry', () => new THREE.CylinderGeometry(0.42, 0.46, 0.08, 24)),
     sharedMaterial(
       'yard-disc-material',
-      () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, metalness: 0.24 }),
+      () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.35 }),
     ),
     yardDiscs.length,
   );
   const yardEdgeMesh = new THREE.InstancedMesh(
-    sharedGeometry('yard-edge-geometry', () => new THREE.TorusGeometry(0.31, 0.02, 6, 24)),
-    sharedMaterial('yard-edge-material', () => new THREE.MeshBasicMaterial({ color: 0xffffff })),
+    sharedGeometry('yard-edge-geometry', () => new THREE.TorusGeometry(0.42, 0.028, 10, 28)),
+    sharedMaterial('yard-edge-material', () => new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.65, roughness: 0.25 })),
     yardEdges.length,
   );
   const yardTransform = new THREE.Object3D();
@@ -620,7 +713,7 @@ function createScene(
     yardTransform.updateMatrix();
     yardDiscMesh.setMatrixAt(index, yardTransform.matrix);
     yardDiscMesh.setColorAt(index, new THREE.Color(item.color));
-    yardTransform.position.set(item.x, item.y + 0.06, item.z);
+    yardTransform.position.set(item.x, item.y + 0.04, item.z);
     yardTransform.rotation.set(Math.PI / 2, 0, 0);
     yardTransform.updateMatrix();
     yardEdgeMesh.setMatrixAt(index, yardTransform.matrix);
@@ -630,6 +723,8 @@ function createScene(
   yardEdgeMesh.instanceMatrix.needsUpdate = true;
   if (yardDiscMesh.instanceColor) yardDiscMesh.instanceColor.needsUpdate = true;
   if (yardEdgeMesh.instanceColor) yardEdgeMesh.instanceColor.needsUpdate = true;
+  yardDiscMesh.receiveShadow = true;
+  yardDiscMesh.castShadow = true;
   boardRoot.add(yardDiscMesh, yardEdgeMesh);
   addInstancedYardSymbols(boardRoot, yardSymbols);
   // Four small wedges form the classic colored home centre.
@@ -663,32 +758,72 @@ function createScene(
     shape.lineTo(points[1]![0], points[1]![1]);
     shape.lineTo(points[2]![0], points[2]![1]);
     shape.closePath();
+    const wedgeGeometry = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.18,
+      bevelEnabled: true,
+      bevelThickness: 0.03,
+      bevelSize: 0.03,
+      bevelSegments: 2,
+    });
+    wedgeGeometry.rotateX(Math.PI / 2);
+    const color = (['red', 'green', 'yellow', 'blue'] as const)[index]!;
     const wedge = new THREE.Mesh(
-      new THREE.ShapeGeometry(shape),
-      new THREE.MeshStandardMaterial({ color: centerColors[index], side: THREE.DoubleSide, roughness: 0.5 }),
+      wedgeGeometry,
+      new THREE.MeshStandardMaterial({
+        color: centerColors[index],
+        side: THREE.DoubleSide,
+        roughness: 0.25,
+        metalness: 0.35,
+        emissive: YARD_FILL[color],
+        emissiveIntensity: 0.25,
+      }),
     );
-    wedge.rotation.x = -Math.PI / 2;
-    wedge.position.y = 0.205;
+    wedge.position.y = 0.22;
+    wedge.receiveShadow = true;
     boardRoot.add(wedge);
   });
-  const centerMedallion = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.86, 0.86, 0.12, 40),
-    new THREE.MeshStandardMaterial({ color: 0x0b111d, metalness: 0.55, roughness: 0.38 }),
+  const centerPedestal = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.58, 0.68, 0.26, 32),
+    new THREE.MeshStandardMaterial({ color: GOLD, metalness: 0.88, roughness: 0.24 }),
   );
-  centerMedallion.position.y = 0.28;
-  boardRoot.add(centerMedallion);
-  const medallionRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.78, 0.025, 8, 40),
-    new THREE.MeshStandardMaterial({ color: GOLD, emissive: GOLD, emissiveIntensity: 0.12 }),
+  centerPedestal.position.y = 0.18;
+  centerPedestal.castShadow = true;
+  boardRoot.add(centerPedestal);
+  const finialGeometry = new THREE.ExtrudeGeometry(createStarShape(0.36, 0.16), {
+    depth: 0.09,
+    bevelEnabled: true,
+    bevelSize: 0.02,
+    bevelThickness: 0.02,
+    bevelSegments: 2,
+  });
+  finialGeometry.center();
+  const finial = new THREE.Mesh(
+    finialGeometry,
+    new THREE.MeshStandardMaterial({ color: GOLD, metalness: 0.88, roughness: 0.22 }),
   );
-  medallionRing.rotation.x = Math.PI / 2;
-  medallionRing.position.y = 0.35;
-  boardRoot.add(medallionRing);
+  finial.position.y = 0.64;
+  finial.castShadow = true;
+  boardRoot.add(finial);
+
+  const targetBeacon = new THREE.Group();
+  const beaconRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.42, 0.04, 12, 32),
+    new THREE.MeshBasicMaterial({ color: GOLD }),
+  );
+  beaconRing.rotation.x = Math.PI / 2;
+  const beaconGlow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.38, 32),
+    new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.26, depthWrite: false }),
+  );
+  beaconGlow.rotation.x = -Math.PI / 2;
+  targetBeacon.add(beaconRing, beaconGlow);
+  targetBeacon.userData.ringMaterial = beaconRing.material;
+  targetBeacon.userData.glowMaterial = beaconGlow.material;
+  targetBeacon.visible = false;
+  boardRoot.add(targetBeacon);
 
   // The die mirrors the authoritative roll while remaining clear of the four home wedges.
   const die = buildDie(boardRoot);
-  die.position.set(0, 0.76, 0);
-  die.scale.setScalar(0.82);
   let lastRollSequence = -1;
 
   const tokenMeshes: TokenMesh[] = [];
@@ -707,12 +842,12 @@ function createScene(
     ripples.push({ mesh, born: Date.now(), duration: 520 });
   };
   const spawnCaptureBurst = (x: number, z: number, color: number) => {
-    const count = 12;
+    const count = 24;
     for (let i = 0; i < count; i += 1) {
       const angle = (i / count) * Math.PI * 2;
       const speed = 1.8 + (i % 3) * 0.65;
       const mesh = new THREE.Mesh(
-        sharedGeometry('fx-spark-geo', () => new THREE.SphereGeometry(0.065, 6, 6)),
+        sharedGeometry('fx-spark-geo', () => new THREE.OctahedronGeometry(0.075, 0)),
         new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? GOLD : color, transparent: true, opacity: 0.95 }),
       );
       mesh.position.set(x, 0.35, z);
@@ -730,6 +865,37 @@ function createScene(
   const raycaster = new THREE.Raycaster();
   raycaster.layers.set(1);
   const pointer = new THREE.Vector2();
+  const updateTargetBeacon = (game: LudoPublicView | null) => {
+    if (!game) return;
+    const selectedIsLegal = selectedTokenIndex !== null && game.legalTokenIndices.includes(selectedTokenIndex);
+    const beaconTokenIndex = selectedIsLegal
+      ? selectedTokenIndex
+      : game.legalTokenIndices.length === 1 ? game.legalTokenIndices[0]! : null;
+    const activePlayer = game.players.find((player) => player.id === game.viewerPlayerId);
+    if (game.phase !== 'awaiting_move' || game.currentPlayerId !== game.viewerPlayerId || !activePlayer || beaconTokenIndex === null || game.diceValue === null) {
+      targetBeacon.visible = false;
+      return;
+    }
+    const currentSteps = activePlayer.tokens[beaconTokenIndex] ?? -1;
+    const targetSteps = currentSteps < 0 ? 0 : currentSteps + game.diceValue;
+    const destination = targetSteps <= 56 ? getLudoBoardPosition(activePlayer.color, targetSteps, beaconTokenIndex) : null;
+    if (!destination) {
+      targetBeacon.visible = false;
+      return;
+    }
+    const trackIndex = targetSteps <= 50 ? (LUDO_START_INDICES[activePlayer.color] + targetSteps) % 52 : null;
+    const safeDestination = trackIndex === null || LUDO_SAFE_TRACK_INDICES.includes(trackIndex as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
+    const willCapture = trackIndex !== null && !safeDestination && game.players.some((player) =>
+      player.id !== activePlayer.id && player.tokens.some((steps) =>
+        steps >= 0 && steps <= 50 && (LUDO_START_INDICES[player.color] + steps) % 52 === trackIndex,
+      ),
+    );
+    targetBeacon.position.set(destination.col - 7, 0.14, destination.row - 7);
+    const beaconColor = willCapture ? 0xff3b5c : GOLD;
+    (targetBeacon.userData.ringMaterial as THREE.MeshBasicMaterial).color.setHex(beaconColor);
+    (targetBeacon.userData.glowMaterial as THREE.MeshBasicMaterial).color.setHex(beaconColor);
+    targetBeacon.visible = true;
+  };
 
   const update = (game: LudoPublicView, previousGame: LudoPublicView | null, diceRollSequence: number) => {
     const now = Date.now();
@@ -778,7 +944,7 @@ function createScene(
       token.scale.setScalar(stack.length > 1 ? 1 : 1.2);
       const target = new THREE.Vector3(
         record.position.col - 7 + offset[0],
-        record.steps === -1 ? 0.28 : 0.09,
+        record.steps === -1 ? 0.18 : 0.12,
         record.position.row - 7 + offset[1],
       );
       const priorPlayer = previousGame?.players.find((player) => player.id === record.player.id);
@@ -793,7 +959,7 @@ function createScene(
           const firstStep = priorSteps < 0 ? 0 : priorSteps + 1;
           for (let step = firstStep; step <= record.steps; step += 1) {
             const position = getLudoBoardPosition(record.player.color, step, record.tokenIndex);
-            if (position) points.push(new THREE.Vector3(position.col - 7, 0.09, position.row - 7));
+            if (position) points.push(new THREE.Vector3(position.col - 7, 0.12, position.row - 7));
           }
           if (points.length > 0) points[points.length - 1] = target.clone();
         }
@@ -804,6 +970,7 @@ function createScene(
           } else {
             spawnRipple(target.x, target.z, GOLD);
           }
+          if (isCapture) triggerCameraShake(0.14);
           token.userData.animation = {
             start,
             points,
@@ -848,22 +1015,29 @@ function createScene(
 
     if (diceRollSequence !== lastRollSequence && game.diceValue !== null) {
       lastRollSequence = diceRollSequence;
-      const angleByValue = [
-        new THREE.Euler(0, 0, 0),
-        new THREE.Euler(-Math.PI / 2, 0, 0),
-        new THREE.Euler(Math.PI, 0, 0),
-        new THREE.Euler(0, 0, Math.PI / 2),
-        new THREE.Euler(0, 0, -Math.PI / 2),
-        new THREE.Euler(0, 0, 0),
-        new THREE.Euler(Math.PI / 2, 0, 0),
-      ];
-      const target = angleByValue[game.diceValue] ?? angleByValue[1]!;
+      const targetEulerByValue: Record<number, THREE.Euler> = {
+        1: new THREE.Euler(0, 0, 0),
+        2: new THREE.Euler(-Math.PI / 2, 0, 0),
+        3: new THREE.Euler(0, 0, Math.PI / 2),
+        4: new THREE.Euler(0, 0, -Math.PI / 2),
+        5: new THREE.Euler(Math.PI / 2, 0, 0),
+        6: new THREE.Euler(Math.PI, 0, 0),
+      };
+      const targetEuler = targetEulerByValue[game.diceValue] ?? targetEulerByValue[1]!;
       const rollCount = Number(die.userData.rollCount ?? 0) + 1;
       die.userData.rollCount = rollCount;
-      die.userData.targetX = target.x + Math.PI * 4 * rollCount;
-      die.userData.targetY = target.y + Math.PI * 4 * rollCount;
-      die.userData.targetZ = target.z;
+      die.userData.rollAnimation = {
+        startedAt: now,
+        duration: 760,
+        startQuaternion: die.quaternion.clone(),
+        targetQuaternion: new THREE.Quaternion().setFromEuler(targetEuler),
+        spinAxis: new THREE.Vector3(0.72 + (rollCount % 3) * 0.12, 0.9, 0.46).normalize(),
+      };
+      if (game.diceValue === 6) triggerCameraShake(0.075);
+      if (selectedTokenIndex !== null && !game.legalTokenIndices.includes(selectedTokenIndex)) selectedTokenIndex = null;
     }
+    if (selectedTokenIndex !== null && !game.legalTokenIndices.includes(selectedTokenIndex)) selectedTokenIndex = null;
+    updateTargetBeacon(game);
     scheduleRender();
   };
 
@@ -871,6 +1045,7 @@ function createScene(
     const now = Date.now();
     const blend = 1 - Math.exp(-Math.max(1, deltaMs) / 95);
     let animating = false;
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
     const cameraDelta =
       Math.abs(cameraGoal.theta - orbit.theta) +
       Math.abs(cameraGoal.phi - orbit.phi) +
@@ -879,9 +1054,13 @@ function createScene(
       orbit.theta += (cameraGoal.theta - orbit.theta) * blend;
       orbit.phi += (cameraGoal.phi - orbit.phi) * blend;
       cameraDistance.value += (cameraGoal.distance - cameraDistance.value) * blend;
-      setCameraPosition();
+      setCameraPosition(now);
       animating = true;
     }
+    if (cameraShake.until > now) {
+      setCameraPosition(now);
+      animating = true;
+    } else cameraShake.intensity = 0;
 
     tokenMeshes.forEach((token) => {
       const animation = token.userData.animation;
@@ -914,28 +1093,52 @@ function createScene(
           token.position.copy(target);
         }
       }
+      const halo = token.userData.halo;
+      if (token.userData.legal && halo) {
+        halo.visible = true;
+        halo.scale.setScalar(1 + pulse * 0.14);
+        (halo.material as THREE.MeshBasicMaterial).opacity = 0.55 + pulse * 0.4;
+        if (token.userData.bodyMaterial) token.userData.bodyMaterial.emissiveIntensity = 0.35 + pulse * 0.35;
+        animating = true;
+      } else if (halo) {
+        halo.visible = false;
+        (halo.material as THREE.MeshBasicMaterial).opacity = 0;
+        if (token.userData.bodyMaterial) token.userData.bodyMaterial.emissiveIntensity = 0.22;
+      }
     });
 
-    const dieTargetX = die.userData.targetX as number | undefined;
-    const dieTargetY = die.userData.targetY as number | undefined;
-    const dieTargetZ = die.userData.targetZ as number | undefined;
-    if (dieTargetX !== undefined && dieTargetY !== undefined && dieTargetZ !== undefined) {
-      die.rotation.x += (dieTargetX - die.rotation.x) * blend;
-      die.rotation.y += (dieTargetY - die.rotation.y) * blend;
-      die.rotation.z += (dieTargetZ - die.rotation.z) * blend;
-      const remaining =
-        Math.abs(dieTargetX - die.rotation.x) +
-        Math.abs(dieTargetY - die.rotation.y) +
-        Math.abs(dieTargetZ - die.rotation.z);
-      if (remaining < 0.012) {
-        die.rotation.set(dieTargetX, dieTargetY, dieTargetZ);
-        die.userData.targetX = undefined;
-        die.userData.targetY = undefined;
-        die.userData.targetZ = undefined;
+    const rollAnimation = die.userData.rollAnimation as {
+      startedAt: number;
+      duration: number;
+      startQuaternion: THREE.Quaternion;
+      targetQuaternion: THREE.Quaternion;
+      spinAxis: THREE.Vector3;
+    } | undefined;
+    if (rollAnimation) {
+      const progress = THREE.MathUtils.clamp((now - rollAnimation.startedAt) / rollAnimation.duration, 0, 1);
+      if (progress < 0.74) {
+        const spin = new THREE.Quaternion().setFromAxisAngle(rollAnimation.spinAxis, (progress / 0.74) * Math.PI * 6.5);
+        die.quaternion.copy(rollAnimation.startQuaternion).premultiply(spin);
       } else {
-        animating = true;
+        const settle = THREE.MathUtils.clamp((progress - 0.74) / 0.26, 0, 1);
+        const easedSettle = settle * settle * (3 - 2 * settle);
+        const spin = new THREE.Quaternion().setFromAxisAngle(rollAnimation.spinAxis, Math.PI * 6.5);
+        const settleStart = rollAnimation.startQuaternion.clone().premultiply(spin);
+        die.quaternion.copy(settleStart).slerp(rollAnimation.targetQuaternion, easedSettle);
       }
+      die.position.y = 1.38 + Math.sin(progress * Math.PI * 2) * (1 - progress) * 0.23;
+      if (progress >= 1) {
+        die.quaternion.copy(rollAnimation.targetQuaternion);
+        die.position.y = 1.38;
+        die.userData.rollAnimation = undefined;
+      } else animating = true;
     }
+    updateTargetBeacon(gameRef.current);
+    if (targetBeacon.visible) {
+      targetBeacon.scale.setScalar(0.95 + pulse * 0.16);
+      animating = true;
+    }
+    if (animating) finial.rotation.y += (deltaMs / 1000) * 0.85;
     for (let i = ripples.length - 1; i >= 0; i -= 1) {
       const fx = ripples[i]!;
       const t = (now - fx.born) / fx.duration;
@@ -987,27 +1190,25 @@ function createScene(
     },
     setPreset: (preset) => {
       activePreset.value = preset;
-      if (preset === 'top') {
-        cameraGoal.theta = 0;
-        cameraGoal.phi = 0.06;
-      } else if (preset === 'cinematic') {
-        cameraGoal.theta = 0.78;
-        cameraGoal.phi = 1.02;
-      } else {
-        cameraGoal.theta = 0.68;
-        cameraGoal.phi = 0.72;
-      }
+      const config = CAMERA_PRESETS[preset];
+      cameraGoal.theta = config.theta;
+      cameraGoal.phi = config.phi;
+      cameraTarget.y = config.targetY;
       cameraGoal.distance = getFitDistance(viewportSize.width, viewportSize.height, cameraGoal.theta, cameraGoal.phi);
       fitDistance.value = cameraGoal.distance;
       scheduleRender();
     },
     setOrientation: (color) => {
-      const order = LUDO_PLAYER_COLORS.indexOf(color);
-      const seatRotation = [Math.PI / 2, Math.PI, -Math.PI / 2, 0] as const;
-      boardRotation.value = seatRotation[order] ?? 0;
+      const seatRotation = SEAT_ROTATION_BY_COLOR[color];
+      boardRotation.value = FLIP_BOARD_FOR_SEAT ? seatRotation + Math.PI : seatRotation;
       boardRoot.rotation.y = boardRotation.value;
       fitDistance.value = getFitDistance(viewportSize.width, viewportSize.height, cameraGoal.theta, cameraGoal.phi);
       cameraGoal.distance = fitDistance.value;
+      scheduleRender();
+    },
+    setGraphicsQuality: (quality) => applyGraphicsQuality(quality),
+    selectToken: (tokenIndex) => {
+      selectedTokenIndex = tokenIndex;
       scheduleRender();
     },
     resize: (nextWidth, nextHeight) => {
@@ -1099,19 +1300,26 @@ function createScene(
       const localMaterials = new Set<THREE.Material>();
       const cachedGeometries = new Set(sharedGeometries.values());
       const cachedMaterials = new Set(sharedMaterials.values());
+      const localTextures = new Set<THREE.Texture>();
+      if (scene.background instanceof THREE.Texture) localTextures.add(scene.background);
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         if (mesh.geometry && !cachedGeometries.has(mesh.geometry)) localGeometries.add(mesh.geometry);
         if (Array.isArray(mesh.material)) {
           mesh.material.forEach((material) => {
             if (!cachedMaterials.has(material)) localMaterials.add(material);
+            const map = (material as THREE.MeshStandardMaterial).map;
+            if (map) localTextures.add(map);
           });
         } else if (mesh.material && !cachedMaterials.has(mesh.material)) {
           localMaterials.add(mesh.material);
+          const map = (mesh.material as THREE.MeshStandardMaterial).map;
+          if (map) localTextures.add(map);
         }
       });
       localGeometries.forEach((geometry) => geometry.dispose());
       localMaterials.forEach((material) => material.dispose());
+      localTextures.forEach((texture) => texture.dispose());
       renderer.dispose();
       activeSceneCount = Math.max(0, activeSceneCount - 1);
       if (activeSceneCount === 0) {
@@ -1138,20 +1346,39 @@ function createScene(
   activeSceneCount += 1;
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
-  renderer.shadowMap.enabled = false;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  // Keep the authored player palette literal; display sRGB values without filmic desaturation.
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.toneMappingExposure = 1;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  applyGraphicsQuality = (quality) => {
+    graphicsQuality = quality;
+    const enabled = quality === 'high';
+    renderer.shadowMap.enabled = enabled;
+    keyLight.castShadow = enabled;
+    renderer.shadowMap.needsUpdate = true;
+    onGraphicsQualityChange?.(quality);
+    scheduleRender();
+  };
+  applyGraphicsQuality(graphicsQuality);
 
   let lastFrameAt = 0;
+  let lastRenderedAt = 0;
+  let lastDiagnosticsAt = 0;
+  let overBudgetSince = 0;
   let loggedPopulatedFrame = false;
+  const frameSamples: number[] = [];
   const tick = (timestamp: number) => {
     frameHandle = 0;
     if (stopped) return;
     try {
-      const deltaMs = lastFrameAt === 0 ? 16 : Math.min(50, Math.max(1, timestamp - lastFrameAt));
+      if (lastRenderedAt > 0 && timestamp - lastRenderedAt < 1000 / MAX_RENDER_FPS) {
+        frameHandle = requestAnimationFrame(tick);
+        return;
+      }
+      const deltaMs = lastFrameAt === 0 ? 1000 / MAX_RENDER_FPS : Math.min(80, Math.max(1, timestamp - lastFrameAt));
       lastFrameAt = timestamp;
+      lastRenderedAt = timestamp;
+      const renderStartedAt = Date.now();
       if (
         gl.drawingBufferWidth > 0 &&
         gl.drawingBufferHeight > 0 &&
@@ -1163,6 +1390,18 @@ function createScene(
       const animating = render(deltaMs);
       renderer.render(scene, camera);
       gl.endFrameEXP();
+      const frameTimeMs = Math.max(0, Date.now() - renderStartedAt);
+      frameSamples.push(frameTimeMs);
+      if (frameSamples.length > 90) frameSamples.shift();
+      const averageFrameTime = frameSamples.reduce((sum, sample) => sum + sample, 0) / Math.max(1, frameSamples.length);
+      if (averageFrameTime > FRAME_BUDGET_MS) {
+        if (overBudgetSince === 0) overBudgetSince = Date.now();
+        else if (graphicsQuality === 'high' && Date.now() - overBudgetSince >= 3000) applyGraphicsQuality('standard');
+      } else overBudgetSince = 0;
+      if (onDiagnostics && Date.now() - lastDiagnosticsAt >= 750) {
+        lastDiagnosticsAt = Date.now();
+        onDiagnostics({ drawCalls: renderer.info.render.calls, frameTimeMs: averageFrameTime, graphicsQuality });
+      }
       if (!loggedPopulatedFrame && tokenByKey.size > 0) {
         loggedPopulatedFrame = true;
         console.info('[LudoScene3D] draw calls (source estimate vs populated runtime frame)', {
@@ -1185,12 +1424,24 @@ function createScene(
   return api;
 }
 
-export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress, onError }: Props) {
+export function LudoScene3D({
+  game,
+  diceRollSequence,
+  cameraPreset,
+  onTokenPress,
+  onError,
+  graphicsQuality = 'high',
+  onGraphicsQualityChange,
+  onDiagnostics,
+}: Props) {
   const sceneApi = useRef<ReturnType<typeof createScene> | null>(null);
   const gameRef = useRef(game);
   const diceRollSequenceRef = useRef(diceRollSequence);
   const cameraPresetRef = useRef(cameraPreset);
   const onTokenPressRef = useRef(onTokenPress);
+  const graphicsQualityRef = useRef(graphicsQuality);
+  const onGraphicsQualityChangeRef = useRef(onGraphicsQualityChange);
+  const onDiagnosticsRef = useRef(onDiagnostics);
   const layoutSize = useRef({ width: 390, height: 410 });
   const surfaceSize = useRef({ width: 390, height: 410 });
   const gesture = useRef({
@@ -1216,6 +1467,14 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
   useEffect(() => {
     onTokenPressRef.current = onTokenPress;
   }, [onTokenPress]);
+  useEffect(() => {
+    graphicsQualityRef.current = graphicsQuality;
+    sceneApi.current?.setGraphicsQuality(graphicsQuality);
+  }, [graphicsQuality]);
+  useEffect(() => {
+    onGraphicsQualityChangeRef.current = onGraphicsQualityChange;
+    onDiagnosticsRef.current = onDiagnostics;
+  }, [onGraphicsQualityChange, onDiagnostics]);
   useEffect(() => {
     cameraPresetRef.current = cameraPreset;
     sceneApi.current?.setPreset(cameraPreset);
@@ -1243,11 +1502,19 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
       try {
         glContext.current = gl;
         surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
-        const api = createScene(gl, gl.drawingBufferWidth, gl.drawingBufferHeight, (error) => {
-          sceneApi.current?.dispose();
-          sceneApi.current = null;
-          onError(error);
-        });
+        const api = createScene(
+          gl,
+          gl.drawingBufferWidth,
+          gl.drawingBufferHeight,
+          (error) => {
+            sceneApi.current?.dispose();
+            sceneApi.current = null;
+            onError(error);
+          },
+          graphicsQualityRef.current,
+          (quality) => onGraphicsQualityChangeRef.current?.(quality),
+          (diagnostics) => onDiagnosticsRef.current?.(diagnostics),
+        );
         sceneApi.current = api;
         api.update(gameRef.current, diceRollSequenceRef.current);
         api.setOrientation(
@@ -1342,11 +1609,12 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
                   (y / Math.max(layoutSize.current.height, 1)) * surfaceSize.current.height,
                 ) ?? null;
               if (tokenIndex !== null) {
+                sceneApi.current?.selectToken(tokenIndex);
                 tapActionTimeout.current = setTimeout(() => {
                   tapActionTimeout.current = null;
                   onTokenPressRef.current(tokenIndex);
                 }, 280);
-              }
+              } else sceneApi.current?.selectToken(null);
             }
           } else {
             gesture.current.lastTapAt = 0;

@@ -3,7 +3,14 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { Button } from '@/components/Button';
-import { clearCrashRecord, readCrashRecord, type CrashRecord } from '@/lib/diagnostics';
+import {
+  clearCrashRecord,
+  readCrashRecord,
+  readLudoGraphicsDiagnostics,
+  subscribeLudoGraphicsDiagnostics,
+  type CrashRecord,
+  type LudoGraphicsDiagnostics,
+} from '@/lib/diagnostics';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
 
@@ -15,6 +22,7 @@ type WorkerHealth = {
 
 export default function DiagnosticsScreen() {
   const [crash, setCrash] = useState<CrashRecord | null>(null);
+  const [ludoGraphics, setLudoGraphics] = useState<LudoGraphicsDiagnostics | null>(() => readLudoGraphicsDiagnostics());
   const [workerVersion, setWorkerVersion] = useState('Not checked');
   const [workerStatus, setWorkerStatus] = useState<string | null>(null);
   const [workerError, setWorkerError] = useState<string | null>(null);
@@ -61,6 +69,8 @@ export default function DiagnosticsScreen() {
     void refreshCrash();
   }, [refreshWorker, refreshCrash]);
 
+  useEffect(() => subscribeLudoGraphicsDiagnostics(setLudoGraphics), []);
+
   const clearSavedCrash = async () => {
     setClearing(true);
     setMessage(null);
@@ -91,6 +101,27 @@ export default function DiagnosticsScreen() {
           <Text selectable style={styles.value}>
             {String(androidVersionCode)}
           </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.eyebrow}>LUDO GRAPHICS</Text>
+          {ludoGraphics ? (
+            <>
+              <Text style={styles.label}>Graphics quality</Text>
+              <Text selectable style={styles.value}>
+                {ludoGraphics.graphicsQuality === 'high' ? 'High · shadows enabled' : 'Standard · shadows disabled'}
+              </Text>
+              <Text style={styles.label}>Draw calls</Text>
+              <Text selectable style={styles.value}>{ludoGraphics.drawCalls}</Text>
+              <Text style={styles.label}>Average frame time</Text>
+              <Text selectable style={styles.value}>{ludoGraphics.frameTimeMs.toFixed(1)} ms</Text>
+              <Text style={styles.helper}>Last sampled {new Date(ludoGraphics.recordedAt).toLocaleTimeString()}</Text>
+            </>
+          ) : (
+            <Text style={styles.helper}>
+              No 3D scene sample yet. Open a 3D Ludo match to collect renderer diagnostics.
+            </Text>
+          )}
         </View>
 
         <View style={styles.section}>
