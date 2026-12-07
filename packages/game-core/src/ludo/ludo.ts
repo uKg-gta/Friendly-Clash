@@ -61,7 +61,8 @@ export type LudoEvent =
 
 export interface LudoPublicView {
   readonly gameId: 'ludo';
-  readonly viewerPlayerId: string;
+  /** Absent/null in spectator payloads that do not identify a seated viewer. */
+  readonly viewerPlayerId?: string | null;
   readonly players: readonly {
     readonly id: string;
     readonly color: LudoPlayerColor;
