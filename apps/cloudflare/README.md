@@ -1,10 +1,10 @@
 # Friendly Clash Cloudflare room server
 
-This is the new authoritative Ludo backend, implemented with Cloudflare Workers and one SQLite-backed Durable Object per private room. It is being introduced alongside the existing Colyseus server; the old server is retained as a rollback path until Cloudflare passes integrated testing.
+This is the authoritative Ludo backend, implemented with Cloudflare Workers and one SQLite-backed Durable Object per private room. The existing Colyseus server remains available as a rollback/reference implementation.
 
 ## Configuration
 
-Copy `.dev.vars.example` to `.dev.vars` and set the Supabase project URL and publishable key. The file is git-ignored and is used for local development and by the deploy script's `--secrets-file` option. Do not commit it. The Worker verifies access tokens through Supabase Auth `/auth/v1/user`, then reads the authenticated player's own profile using the same JWT and existing profile RLS. No service-role key is used.
+Copy `.dev.vars.example` to `.dev.vars` and set the Supabase project URL and publishable key. The file is git-ignored and is used for local development and deployment secrets. Do not commit it. The Worker verifies access tokens through Supabase Auth `/auth/v1/user`, then reads the authenticated player's own profile using the same JWT and existing profile RLS. No service-role key is used.
 
 ## Local development
 
@@ -15,9 +15,9 @@ npm install
 npm run dev --workspace @friendly-clash/cloudflare
 ```
 
-The Worker exposes `GET /health`, `POST /api/rooms` and `GET /api/rooms/:code/connect` (WebSocket upgrade).
+The Worker exposes `GET /health`, `POST /api/rooms` and `GET /api/rooms/:code/connect` (WebSocket upgrade). The health response includes the deployed commit in `version` and `gitCommitSha`.
 
-## Tests and deployment
+## Tests
 
 ```bash
 npm run test --workspace @friendly-clash/cloudflare
@@ -25,12 +25,33 @@ npm run typecheck --workspace @friendly-clash/cloudflare
 npm run build --workspace @friendly-clash/cloudflare
 ```
 
-The project uses the Cloudflare CLI `cf` and `cloudflare.config.ts`, not Wrangler configuration. Configure the two required Worker secrets in Cloudflare before deploying, then run:
+## Deploy the latest `main` Worker manually
+
+This repository uses Cloudflare's `cf` CLI with `cloudflare.config.ts`, not Wrangler. The `cf deploy` command does not accept Wrangler's `--var` flag. Instead, the typed Worker environment binding reads `GIT_COMMIT_SHA` from the process environment at build/deploy time.
+
+From the repository root:
 
 ```bash
+git switch main
+git pull --ff-only
+npm ci
 cp apps/cloudflare/.dev.vars.example apps/cloudflare/.dev.vars
-# Edit apps/cloudflare/.dev.vars with the connected Supabase project's values.
-npm run deploy --workspace @friendly-clash/cloudflare
+# Edit apps/cloudflare/.dev.vars with the production Supabase URL and publishable key.
+GIT_COMMIT_SHA="$(git rev-parse HEAD)" npm run deploy --workspace @friendly-clash/cloudflare
 ```
+
+The deploy script reads the `.dev.vars` secrets file and injects the commit SHA using the `GIT_COMMIT_SHA` process environment variable. Do not commit `.dev.vars`.
+
+The `Deploy Friendly Clash Cloudflare Worker` workflow runs on relevant pushes to `main` and can be run manually with GitHub Actions → **Deploy Friendly Clash Cloudflare Worker** → **Run workflow**. Add these repository Actions secrets first:
+
+- `CLOUDFLARE_API_TOKEN` — an API token scoped to deploy this Worker.
+- `SUPABASE_URL` — the production Supabase project URL.
+- `SUPABASE_PUBLISHABLE_KEY` — the production Supabase publishable key.
+
+The workflow injects `GIT_COMMIT_SHA=${GITHUB_SHA}`, prepares the ignored `.dev.vars` file from the Supabase secrets, runs a `cf deploy --dry-run`, then deploys.
+
+## Free-plan compatibility
+
+The Worker retains its existing SQLite-backed Durable Object configuration. The deployment workflow adds no paid-only plan settings, CPU overrides, or paid-only products. Cloudflare account plan and billing remain controlled in the Cloudflare account, not by this workflow.
 
 Room snapshots, seats, Ludo state, turn deadlines and reconnect deadlines are persisted to each Durable Object's SQLite storage. WebSockets use Cloudflare's Hibernation API so idle connected rooms can hibernate.
