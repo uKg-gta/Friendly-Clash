@@ -3,7 +3,7 @@ import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'rea
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
-import { parseLudoGameView, type ClientMessage, type LobbyView } from '@friendly-clash/protocol';
+import { parseLudoGameView, type ClientMessage, type LobbyView, type ServerPayload } from '@friendly-clash/protocol';
 import { Button, Card, Chip, Screen } from '@/components';
 import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
@@ -28,6 +28,8 @@ export function RoomsScreen() {
   const [room, setRoom] = useState<CloudflareRoom | null>(null);
   const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
   const [game, setGame] = useState<LudoPublicView | null>(null);
+  const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
+  const [diceRollSequence, setDiceRollSequence] = useState(0);
   const [gameScreenVisible, setGameScreenVisible] = useState(true);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -62,6 +64,8 @@ export function RoomsScreen() {
       setRoom(joined);
       setLobby(null);
       setGame(null);
+      setTurnTimer(null);
+      setDiceRollSequence(0);
       setSpectator(joined.role === 'spectator');
       setError(null);
       setCode(joined.roomId);
@@ -90,7 +94,10 @@ export function RoomsScreen() {
         }
         setGame(parsed.value);
       });
+      joined.onMessage('turn_timer', (payload) => setTurnTimer(payload));
+      joined.onMessage('turn_timed_out', () => setTurnTimer(null));
       joined.onMessage('game_events', ({ events }) => {
+        if (events.some((event) => event.type === 'dice_rolled')) setDiceRollSequence((sequence) => sequence + 1);
         const hasAction = events.some((event) => event.type === 'dice_rolled' || event.type === 'token_moved');
         const hasMilestone = events.some((event) => event.type === 'token_captured' || event.type === 'game_won');
         if (hasAction || hasMilestone) playSound();
@@ -112,6 +119,7 @@ export function RoomsScreen() {
         setRoom(null);
         setLobby(null);
         setGame(null);
+        setTurnTimer(null);
         setGameScreenVisible(false);
         setSpectator(false);
         void SecureStore.deleteItemAsync(RECONNECTION_KEY);
@@ -379,6 +387,8 @@ export function RoomsScreen() {
           visible={gameScreenVisible}
           game={game}
           lobby={lobby}
+          turnTimer={turnTimer}
+          diceRollSequence={diceRollSequence}
           currentUserId={session?.user.id ?? ''}
           spectator={spectator}
           soundEnabled={soundEnabled}
