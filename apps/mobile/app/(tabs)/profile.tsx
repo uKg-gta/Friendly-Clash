@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,6 +11,7 @@ import { colors, radii, spacing, typography } from '@/theme';
 
 export default function ProfileScreen() {
   const { session, profile, saveProfile, signOut, deleteAccount } = useAuth();
+  const router = useRouter();
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [username, setUsername] = useState(profile?.username ?? '');
   const [saving, setSaving] = useState(false);
@@ -150,6 +152,16 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        <View style={styles.settingsPanel}>
+          <View style={styles.settingsCopy}>
+            <Text style={styles.avatarHeading}>Settings</Text>
+            <Text style={styles.helper}>App preferences and diagnostic information</Text>
+          </View>
+          <Button variant="secondary" onPress={() => router.push('/(tabs)/settings')}>
+            Open settings
+          </Button>
+        </View>
+
         <View style={styles.fieldGroup}>
           <Text style={styles.label}>DISPLAY NAME</Text>
           <TextInput
@@ -241,6 +253,15 @@ const styles = StyleSheet.create({
   avatarText: { flex: 1, gap: spacing[2] },
   avatarHeading: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.body },
   helper: { color: colors.textMuted, fontFamily: 'Manrope_400Regular', fontSize: typography.size.xs },
+  settingsPanel: {
+    gap: spacing[3],
+    padding: spacing[4],
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  settingsCopy: { gap: spacing[1] },
   fieldGroup: { gap: spacing[2] },
   label: {
     color: colors.textMuted,
