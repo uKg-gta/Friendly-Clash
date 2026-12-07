@@ -7,7 +7,7 @@ import {
   createMidnightBackdropDataTexture,
 } from '../src/features/rooms/ludoSceneTextures.js';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { URL, fileURLToPath } from 'node:url';
 
 const scenePath = new URL('../src/features/rooms/LudoScene3D.tsx', import.meta.url);
 
