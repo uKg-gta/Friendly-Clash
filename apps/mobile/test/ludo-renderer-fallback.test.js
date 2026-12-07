@@ -68,8 +68,11 @@ test('createThreeRenderer restores the global when the renderer constructor thro
   assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, WEBGL1_GLOBAL), fakeDescriptor);
 });
 
-test('Ludo uses the 3D scene until it reports an error, then selects the 2D fallback', () => {
-  assert.equal(getLudoBoardMode(null), '3d');
-  assert.equal(getLudoBoardMode(undefined), '3d');
-  assert.equal(getLudoBoardMode(new Error('renderer failed')), '2d-fallback');
+test('Ludo defaults to 2D, allows opt-in 3D, and falls back to 2D after a scene error', () => {
+  assert.equal(getLudoBoardMode(null), '2d-fallback');
+  assert.equal(getLudoBoardMode(undefined), '2d-fallback');
+  assert.equal(getLudoBoardMode(null, false), '2d-fallback');
+  assert.equal(getLudoBoardMode(null, true), '3d');
+  assert.equal(getLudoBoardMode(undefined, true), '3d');
+  assert.equal(getLudoBoardMode(new Error('renderer failed'), true), '2d-fallback');
 });
