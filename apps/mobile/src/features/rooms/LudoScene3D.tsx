@@ -478,11 +478,12 @@ function createScene(
         record.steps === -1 ? 0.28 : 0.09,
         record.position.row - 7 + offset[1],
       );
+      const tokenIndex = record.tokenIndex;
       token.userData.legal =
         game.phase === 'awaiting_move' &&
         game.currentPlayerId === game.viewerPlayerId &&
         record.player.id === game.viewerPlayerId &&
-        game.legalTokenIndices.includes(record.tokenIndex);
+        game.legalTokenIndices.includes(tokenIndex);
     });
 
     for (const [key, token] of tokenByKey) {
