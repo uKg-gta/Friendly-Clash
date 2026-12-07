@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
-import { saveCrashRecord } from '@/lib/diagnostics';
 import type { LudoPublicView } from '@friendly-clash/game-core';
 import { parseLudoGameView, type ClientMessage, type LobbyView } from '@friendly-clash/protocol';
 import { Button, Card, Chip, Screen } from '@/components';
@@ -13,30 +12,6 @@ import { LudoGameScreen } from './LudoGameScreen';
 import { useAuth } from '@/context/AuthContext';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
-
-type NativeGlobalErrorUtils = {
-  getGlobalHandler?: () => (error: Error, isFatal?: boolean) => void;
-  setGlobalHandler?: (handler: (error: Error, isFatal?: boolean) => void) => void;
-};
-type GuardedGlobal = typeof globalThis & {
-  ErrorUtils?: NativeGlobalErrorUtils;
-  __friendlyClashGlobalErrorHandlerInstalled__?: boolean;
-};
-const guardedGlobal = globalThis as GuardedGlobal;
-const nativeErrorUtils = guardedGlobal.ErrorUtils;
-if (nativeErrorUtils?.setGlobalHandler && !guardedGlobal.__friendlyClashGlobalErrorHandlerInstalled__) {
-  const defaultHandler = nativeErrorUtils.getGlobalHandler?.();
-  nativeErrorUtils.setGlobalHandler((error, isFatal) => {
-    void saveCrashRecord({
-      message: error?.message ?? String(error),
-      stack: error?.stack ?? null,
-      timestamp: new Date().toISOString(),
-      isFatal: Boolean(isFatal),
-    }).catch(() => undefined);
-    defaultHandler?.(error, isFatal);
-  });
-  guardedGlobal.__friendlyClashGlobalErrorHandlerInstalled__ = true;
-}
 
 let loggedFirstGameViewShape = false;
 
