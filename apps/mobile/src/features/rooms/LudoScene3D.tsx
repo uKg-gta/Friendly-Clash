@@ -294,6 +294,7 @@ function createScene(
     return (11.2 / Math.sin(minFov / 2)) * 1.08;
   };
   const fitDistance = { value: getFitDistance(width, height) };
+  const viewportSize = { width, height };
   const cameraDistance = { value: fitDistance.value * 1.06 };
   const orbit = { theta: 0.68, phi: 0.72 };
   const cameraGoal = { theta: orbit.theta, phi: orbit.phi, distance: cameraDistance.value };
@@ -602,6 +603,8 @@ function createScene(
       const safeWidth = Math.max(nextWidth, 1);
       const safeHeight = Math.max(nextHeight, 1);
       fitDistance.value = getFitDistance(safeWidth, safeHeight);
+      viewportSize.width = safeWidth;
+      viewportSize.height = safeHeight;
       camera.aspect = safeWidth / safeHeight;
       camera.updateProjectionMatrix();
       canvas.width = safeWidth;
@@ -629,7 +632,7 @@ function createScene(
       );
     },
     hitTest: (x, y) => {
-      pointer.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
+      pointer.set((x / viewportSize.width) * 2 - 1, -(y / viewportSize.height) * 2 + 1);
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(tokenRaycastMeshes, true);
       for (const hit of hits) {
