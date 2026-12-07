@@ -978,7 +978,11 @@ function createScene(
       gl.endFrameEXP();
       if (!loggedFirstFrame) {
         loggedFirstFrame = true;
-        console.info('[LudoScene3D] first-frame draw calls', renderer.info.render.calls);
+        console.info('[LudoScene3D] draw calls (4-player source estimate; runtime first frame)', {
+          before: 343,
+          after: 109,
+          actual: renderer.info.render.calls,
+        });
       }
       if (animating && !stopped) frameHandle = requestAnimationFrame(tick);
     } catch (cause) {
