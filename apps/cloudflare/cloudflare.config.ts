@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => ({
     env: {
       SUPABASE_URL: mode === 'test' ? bindings.text('https://friendly-clash.test') : bindings.secret(),
       SUPABASE_PUBLISHABLE_KEY: mode === 'test' ? bindings.text('test-publishable-key') : bindings.secret(),
+      GIT_COMMIT_SHA: bindings.text(process.env.GIT_COMMIT_SHA ?? 'unknown'),
     },
     observability: {
       enabled: true,
