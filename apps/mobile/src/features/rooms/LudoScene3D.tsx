@@ -546,7 +546,7 @@ function createScene(
   boardRoot.add(yardDiscMesh, yardEdgeMesh);
   addInstancedYardSymbols(boardRoot, yardSymbols);
   // Four small wedges form the classic colored home centre.
-  const centerColors = [COLORS.red, COLORS.green, COLORS.yellow, COLORS.blue];
+  const centerColors = [LANE_FILL.red, LANE_FILL.green, LANE_FILL.yellow, LANE_FILL.blue];
   // ShapeGeometry is rotated -PI/2 around X, so local Y is inverted into world Z.
   const wedgePoints = [
     [
@@ -661,7 +661,7 @@ function createScene(
         [0.19, 0.19],
       ];
       const offset = stack.length > 1 ? (pileOffsets[stackIndex] ?? [0, 0]) : [0, 0];
-      token.scale.setScalar(stack.length > 1 ? 0.94 : 1.1);
+      token.scale.setScalar(stack.length > 1 ? 1 : 1.2);
       const target = new THREE.Vector3(
         record.position.col - 7 + offset[0],
         record.steps === -1 ? 0.28 : 0.09,
