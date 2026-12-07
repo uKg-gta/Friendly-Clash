@@ -70,7 +70,11 @@ function LudoGameScreenContent({
   const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
   const [board3dEnabled, setBoard3dEnabled] = useState(false);
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('high');
-  const [sceneDiagnostics, setSceneDiagnostics] = useState<SceneDiagnostics>({ drawCalls: 0, frameTimeMs: 0, graphicsQuality: 'high' });
+  const [sceneDiagnostics, setSceneDiagnostics] = useState<SceneDiagnostics>({
+    drawCalls: 0,
+    frameTimeMs: 0,
+    graphicsQuality: 'high',
+  });
   const [clockNow, setClockNow] = useState(Date.now());
   useEffect(() => {
     let active = true;
@@ -97,10 +101,13 @@ function LudoGameScreenContent({
     setGraphicsQuality(quality);
     setSceneDiagnostics((current) => ({ ...current, graphicsQuality: quality }));
   }, []);
-  const handleSceneDiagnostics = useCallback((diagnostics: SceneDiagnostics) => {
-    setSceneDiagnostics(diagnostics);
-    if (diagnostics.graphicsQuality !== graphicsQuality) setGraphicsQuality(diagnostics.graphicsQuality);
-  }, [graphicsQuality]);
+  const handleSceneDiagnostics = useCallback(
+    (diagnostics: SceneDiagnostics) => {
+      setSceneDiagnostics(diagnostics);
+      if (diagnostics.graphicsQuality !== graphicsQuality) setGraphicsQuality(diagnostics.graphicsQuality);
+    },
+    [graphicsQuality],
+  );
   const players = useMemo(
     () =>
       game.players.map((player) => {
@@ -419,7 +426,9 @@ function LudoGameScreenContent({
                     onPress={() => setGraphicsQuality(quality)}
                     style={[styles.cameraOption, graphicsQuality === quality && styles.cameraOptionSelected]}
                   >
-                    <Text style={[styles.cameraOptionText, graphicsQuality === quality && styles.cameraOptionTextSelected]}>
+                    <Text
+                      style={[styles.cameraOptionText, graphicsQuality === quality && styles.cameraOptionTextSelected]}
+                    >
                       {quality === 'high' ? 'High · Shadows' : 'Standard · No shadows'}
                     </Text>
                   </Pressable>
@@ -429,9 +438,12 @@ function LudoGameScreenContent({
                 <View style={{ flex: 1 }}>
                   <Text style={styles.settingTitle}>Diagnostics</Text>
                   <Text style={styles.settingSubtitle}>
-                    {sceneDiagnostics.drawCalls} draw calls · {sceneDiagnostics.frameTimeMs.toFixed(1)} ms average render
+                    {sceneDiagnostics.drawCalls} draw calls · {sceneDiagnostics.frameTimeMs.toFixed(1)} ms average
+                    render
                   </Text>
-                  <Text style={styles.settingSubtitle}>High drops to Standard if average render time exceeds 28 ms for 3 seconds.</Text>
+                  <Text style={styles.settingSubtitle}>
+                    High drops to Standard if average render time exceeds 28 ms for 3 seconds.
+                  </Text>
                 </View>
                 <Text style={styles.settingActive}>{graphicsQuality.toUpperCase()}</Text>
               </View>

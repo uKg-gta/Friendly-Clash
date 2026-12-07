@@ -184,24 +184,45 @@ function addInstancedBoxes(
   materialKey: string,
 ): THREE.InstancedMesh {
   const geometry = sharedGeometry(`box-${width}-${height}-${depth}`, () => new THREE.BoxGeometry(width, height, depth));
-  const material = sharedMaterial(materialKey, () =>
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.24
-        : materialKey === 'board-base-material' ? 0.35
-          : materialKey === 'board-yard-inset-material' ? 0.42
-            : materialKey === 'board-track-base-material' ? 0.38
-              : materialKey === 'board-track-safe-material' ? 0.32
-                : materialKey.startsWith('board-track-start-') || materialKey.startsWith('board-lane-top-') ? 0.3 : 0.34,
-      metalness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.88
-        : materialKey === 'board-base-material' ? 0.32
-          : materialKey === 'board-yard-inset-material' ? 0.25
-            : materialKey === 'board-track-base-material' ? 0.28 : 0.35,
-      emissive: materialKey.startsWith('board-track-start-') || materialKey.startsWith('board-lane-top-')
-        ? COLORS[materialKey.slice(materialKey.lastIndexOf('-') + 1) as LudoPlayerColor]
-        : 0x000000,
-      emissiveIntensity: materialKey.startsWith('board-track-start-') ? 0.22 : materialKey.startsWith('board-lane-top-') ? 0.28 : 0,
-    }),
+  const material = sharedMaterial(
+    materialKey,
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness:
+          materialKey.includes('rail') || materialKey === 'board-outline-material'
+            ? 0.24
+            : materialKey === 'board-base-material'
+              ? 0.35
+              : materialKey === 'board-yard-inset-material'
+                ? 0.42
+                : materialKey === 'board-track-base-material'
+                  ? 0.38
+                  : materialKey === 'board-track-safe-material'
+                    ? 0.32
+                    : materialKey.startsWith('board-track-start-') || materialKey.startsWith('board-lane-top-')
+                      ? 0.3
+                      : 0.34,
+        metalness:
+          materialKey.includes('rail') || materialKey === 'board-outline-material'
+            ? 0.88
+            : materialKey === 'board-base-material'
+              ? 0.32
+              : materialKey === 'board-yard-inset-material'
+                ? 0.25
+                : materialKey === 'board-track-base-material'
+                  ? 0.28
+                  : 0.35,
+        emissive:
+          materialKey.startsWith('board-track-start-') || materialKey.startsWith('board-lane-top-')
+            ? COLORS[materialKey.slice(materialKey.lastIndexOf('-') + 1) as LudoPlayerColor]
+            : 0x000000,
+        emissiveIntensity: materialKey.startsWith('board-track-start-')
+          ? 0.22
+          : materialKey.startsWith('board-lane-top-')
+            ? 0.28
+            : 0,
+      }),
   );
   const mesh = new THREE.InstancedMesh(geometry, material, items.length);
   const transform = new THREE.Object3D();
@@ -284,20 +305,21 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
   const colorValue = COLORS[color];
   const bodyMaterial = sharedMaterial(
     'pawn-body-material-' + color,
-    () => new THREE.MeshStandardMaterial({
-      color: colorValue,
-      roughness: 0.22,
-      metalness: 0.28,
-      emissive: YARD_FILL[color],
-      emissiveIntensity: 0.22,
-    }),
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: colorValue,
+        roughness: 0.22,
+        metalness: 0.28,
+        emissive: YARD_FILL[color],
+        emissiveIntensity: 0.22,
+      }),
   ) as THREE.MeshStandardMaterial;
   const profile = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.34, 0.0),
     new THREE.Vector2(0.35, 0.08),
     new THREE.Vector2(0.28, 0.16),
-    new THREE.Vector2(0.20, 0.32),
+    new THREE.Vector2(0.2, 0.32),
     new THREE.Vector2(0.14, 0.56),
     new THREE.Vector2(0.21, 0.62),
     new THREE.Vector2(0.12, 0.69),
@@ -338,13 +360,14 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
     sharedGeometry('token-halo-geometry', () => new THREE.RingGeometry(0.38, 0.5, 32)),
     sharedMaterial(
       'token-halo-material-gold',
-      () => new THREE.MeshBasicMaterial({
-        color: 0xffe699,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
+      () =>
+        new THREE.MeshBasicMaterial({
+          color: 0xffe699,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
     ),
   );
   halo.rotation.x = -Math.PI / 2;
@@ -369,11 +392,14 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
 function buildDie(parent: THREE.Group): THREE.Group {
   const die = new THREE.Group();
   const faceValues = [3, 4, 1, 6, 2, 5];
-  const faceMaterials = faceValues.map((value) => new THREE.MeshStandardMaterial({
-    map: createDieFaceDataTexture(value),
-    roughness: 0.24,
-    metalness: 0.32,
-  }));
+  const faceMaterials = faceValues.map(
+    (value) =>
+      new THREE.MeshStandardMaterial({
+        map: createDieFaceDataTexture(value),
+        roughness: 0.24,
+        metalness: 0.32,
+      }),
+  );
   const cube = new THREE.Mesh(
     sharedGeometry('die-cube-geometry', () => new THREE.BoxGeometry(0.95, 0.95, 0.95)),
     faceMaterials,
@@ -425,7 +451,9 @@ function createScene(
   let stopped = false;
   let scheduleRender = () => undefined;
   let graphicsQuality = initialGraphicsQuality;
-  let applyGraphicsQuality = (quality: GraphicsQuality) => { graphicsQuality = quality; };
+  let applyGraphicsQuality = (quality: GraphicsQuality) => {
+    graphicsQuality = quality;
+  };
   const cameraShake = { until: 0, intensity: 0 };
   let selectedTokenIndex: number | null = null;
   const stopAnimation = () => {
@@ -555,7 +583,11 @@ function createScene(
 
   const table = new THREE.Mesh(
     sharedGeometry('ludo-table-geometry', () => new THREE.PlaneGeometry(80, 80)),
-    sharedMaterial('ludo-table-material', () => new THREE.MeshStandardMaterial({ color: 0x060914, roughness: 0.85, metalness: 0.15, side: THREE.DoubleSide })),
+    sharedMaterial(
+      'ludo-table-material',
+      () =>
+        new THREE.MeshStandardMaterial({ color: 0x060914, roughness: 0.85, metalness: 0.15, side: THREE.DoubleSide }),
+    ),
   );
   table.rotation.x = -Math.PI / 2;
   table.position.y = -0.72;
@@ -613,12 +645,18 @@ function createScene(
   const trackBase: Array<{ x: number; y: number; z: number; color: number }> = [];
   const trackBaseSafe: Array<{ x: number; y: number; z: number; color: number }> = [];
   const trackBaseStartByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
-    red: [], green: [], yellow: [], blue: [],
+    red: [],
+    green: [],
+    yellow: [],
+    blue: [],
   };
   const trackTop: Array<{ x: number; y: number; z: number; color: number }> = [];
   const trackTopSafe: Array<{ x: number; y: number; z: number; color: number }> = [];
   const trackStartByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
-    red: [], green: [], yellow: [], blue: [],
+    red: [],
+    green: [],
+    yellow: [],
+    blue: [],
   };
   const safeStars: Array<{ x: number; z: number }> = [];
   LUDO_TRACK_COORDINATES.forEach((position, index) => {
@@ -660,7 +698,10 @@ function createScene(
 
   const laneBase: Array<{ x: number; y: number; z: number; color: number }> = [];
   const laneTopByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
-    red: [], green: [], yellow: [], blue: [],
+    red: [],
+    green: [],
+    yellow: [],
+    blue: [],
   };
   const yardDiscs: Array<{ x: number; y: number; z: number; color: number }> = [];
   const yardEdges: Array<{ x: number; y: number; z: number; color: number }> = [];
@@ -692,7 +733,10 @@ function createScene(
   );
   const yardEdgeMesh = new THREE.InstancedMesh(
     sharedGeometry('yard-edge-geometry', () => new THREE.TorusGeometry(0.42, 0.028, 10, 28)),
-    sharedMaterial('yard-edge-material', () => new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.65, roughness: 0.25 })),
+    sharedMaterial(
+      'yard-edge-material',
+      () => new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.65, roughness: 0.25 }),
+    ),
     yardEdges.length,
   );
   const yardTransform = new THREE.Object3D();
@@ -859,26 +903,41 @@ function createScene(
     const selectedIsLegal = selectedTokenIndex !== null && game.legalTokenIndices.includes(selectedTokenIndex);
     const beaconTokenIndex = selectedIsLegal
       ? selectedTokenIndex
-      : game.legalTokenIndices.length === 1 ? game.legalTokenIndices[0]! : null;
+      : game.legalTokenIndices.length === 1
+        ? game.legalTokenIndices[0]!
+        : null;
     const activePlayer = game.players.find((player) => player.id === game.viewerPlayerId);
-    if (game.phase !== 'awaiting_move' || game.currentPlayerId !== game.viewerPlayerId || !activePlayer || beaconTokenIndex === null || game.diceValue === null) {
+    if (
+      game.phase !== 'awaiting_move' ||
+      game.currentPlayerId !== game.viewerPlayerId ||
+      !activePlayer ||
+      beaconTokenIndex === null ||
+      game.diceValue === null
+    ) {
       targetBeacon.visible = false;
       return;
     }
     const currentSteps = activePlayer.tokens[beaconTokenIndex] ?? -1;
     const targetSteps = currentSteps < 0 ? 0 : currentSteps + game.diceValue;
-    const destination = targetSteps <= 56 ? getLudoBoardPosition(activePlayer.color, targetSteps, beaconTokenIndex) : null;
+    const destination =
+      targetSteps <= 56 ? getLudoBoardPosition(activePlayer.color, targetSteps, beaconTokenIndex) : null;
     if (!destination) {
       targetBeacon.visible = false;
       return;
     }
     const trackIndex = targetSteps <= 50 ? (LUDO_START_INDICES[activePlayer.color] + targetSteps) % 52 : null;
-    const safeDestination = trackIndex === null || LUDO_SAFE_TRACK_INDICES.includes(trackIndex as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
-    const willCapture = trackIndex !== null && !safeDestination && game.players.some((player) =>
-      player.id !== activePlayer.id && player.tokens.some((steps) =>
-        steps >= 0 && steps <= 50 && (LUDO_START_INDICES[player.color] + steps) % 52 === trackIndex,
-      ),
-    );
+    const safeDestination =
+      trackIndex === null || LUDO_SAFE_TRACK_INDICES.includes(trackIndex as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
+    const willCapture =
+      trackIndex !== null &&
+      !safeDestination &&
+      game.players.some(
+        (player) =>
+          player.id !== activePlayer.id &&
+          player.tokens.some(
+            (steps) => steps >= 0 && steps <= 50 && (LUDO_START_INDICES[player.color] + steps) % 52 === trackIndex,
+          ),
+      );
     targetBeacon.position.set(destination.col - 7, 0.14, destination.row - 7);
     const beaconColor = willCapture ? 0xff3b5c : GOLD;
     (targetBeacon.userData.ringMaterial as THREE.MeshBasicMaterial).color.setHex(beaconColor);
@@ -1041,7 +1100,8 @@ function createScene(
         spinAxis: new THREE.Vector3(0.72 + (rollCount % 3) * 0.12, 0.9, 0.46).normalize(),
       };
       if (game.diceValue === 6) triggerCameraShake(0.075);
-      if (selectedTokenIndex !== null && !game.legalTokenIndices.includes(selectedTokenIndex)) selectedTokenIndex = null;
+      if (selectedTokenIndex !== null && !game.legalTokenIndices.includes(selectedTokenIndex))
+        selectedTokenIndex = null;
     }
     if (selectedTokenIndex !== null && !game.legalTokenIndices.includes(selectedTokenIndex)) selectedTokenIndex = null;
     updateTargetBeacon(game);
@@ -1081,9 +1141,7 @@ function createScene(
         const from = segmentIndex === 0 ? animation.start : animation.points[segmentIndex - 1]!;
         const to = animation.points[segmentIndex]!;
         token.position.lerpVectors(from, to, eased);
-        const hop = animation.capture
-          ? Math.sin(progress * Math.PI) * 3.2
-          : Math.sin(segmentProgress * Math.PI) * 0.92;
+        const hop = animation.capture ? Math.sin(progress * Math.PI) * 3.2 : Math.sin(segmentProgress * Math.PI) * 0.92;
         token.position.y += hop;
         if (progress >= 1) {
           if (target) token.position.copy(target);
@@ -1114,15 +1172,17 @@ function createScene(
       }
     });
 
-    const rollAnimation = die.userData.rollAnimation as {
-      startedAt: number;
-      duration: number;
-      startPosition: THREE.Vector3;
-      endPosition: THREE.Vector3;
-      startQuaternion: THREE.Quaternion;
-      targetQuaternion: THREE.Quaternion;
-      spinAxis: THREE.Vector3;
-    } | undefined;
+    const rollAnimation = die.userData.rollAnimation as
+      | {
+          startedAt: number;
+          duration: number;
+          startPosition: THREE.Vector3;
+          endPosition: THREE.Vector3;
+          startQuaternion: THREE.Quaternion;
+          targetQuaternion: THREE.Quaternion;
+          spinAxis: THREE.Vector3;
+        }
+      | undefined;
     if (rollAnimation) {
       const progress = THREE.MathUtils.clamp((now - rollAnimation.startedAt) / rollAnimation.duration, 0, 1);
       const travelEase = 1 - Math.pow(1 - progress, 3);

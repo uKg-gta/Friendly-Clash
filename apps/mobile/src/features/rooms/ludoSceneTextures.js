@@ -11,11 +11,7 @@ const PIP_INDICES = {
 
 const clamp = (value) => Math.max(0, Math.min(1, value));
 const mix = (a, b, t) => Math.round(a + (b - a) * clamp(t));
-const mixColor = (a, b, t) => [
-  mix(a[0], b[0], t),
-  mix(a[1], b[1], t),
-  mix(a[2], b[2], t),
-];
+const mixColor = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
 function makeTexture(data, width, height) {
   const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -38,9 +34,15 @@ export function createDieFaceDataTexture(value, size = 256) {
   }
   const data = new Uint8Array(size * size * 4);
   const coords = [
-    [0.28125, 0.28125], [0.5, 0.28125], [0.71875, 0.28125],
-    [0.28125, 0.5], [0.5, 0.5], [0.71875, 0.5],
-    [0.28125, 0.71875], [0.5, 0.71875], [0.71875, 0.71875],
+    [0.28125, 0.28125],
+    [0.5, 0.28125],
+    [0.71875, 0.28125],
+    [0.28125, 0.5],
+    [0.5, 0.5],
+    [0.71875, 0.5],
+    [0.28125, 0.71875],
+    [0.5, 0.71875],
+    [0.71875, 0.71875],
   ];
   const pipCenters = PIP_INDICES[value].map((index) => coords[index]);
   const border = Math.max(3, Math.round(size * 0.047));
@@ -56,12 +58,13 @@ export function createDieFaceDataTexture(value, size = 256) {
       if (edge) {
         const glint = 0.9 + 0.1 * (1 - Math.abs(x - y) / size);
         rgb = [mix(158, 255, glint), mix(113, 220, glint), mix(16, 115, glint)];
-      } else if (inset && (
-        Math.abs(x - border * 2) <= groove ||
-        Math.abs(y - border * 2) <= groove ||
-        Math.abs(x - (size - border * 2 - 1)) <= groove ||
-        Math.abs(y - (size - border * 2 - 1)) <= groove
-      )) {
+      } else if (
+        inset &&
+        (Math.abs(x - border * 2) <= groove ||
+          Math.abs(y - border * 2) <= groove ||
+          Math.abs(x - (size - border * 2 - 1)) <= groove ||
+          Math.abs(y - (size - border * 2 - 1)) <= groove)
+      ) {
         rgb = mixColor(rgb, [242, 193, 78], 0.28);
       }
 
@@ -71,9 +74,10 @@ export function createDieFaceDataTexture(value, size = 256) {
         const distance = Math.hypot(dx, dy);
         if (distance <= pipRadius) {
           const radial = 1 - distance / pipRadius;
-          const pipColor = radial > 0.55
-            ? mixColor([242, 193, 78], [255, 245, 204], (radial - 0.55) / 0.45)
-            : mixColor([158, 113, 16], [242, 193, 78], radial / 0.55);
+          const pipColor =
+            radial > 0.55
+              ? mixColor([242, 193, 78], [255, 245, 204], (radial - 0.55) / 0.45)
+              : mixColor([158, 113, 16], [242, 193, 78], radial / 0.55);
           rgb = pipColor;
           break;
         }
@@ -102,9 +106,8 @@ export function createMidnightBackdropDataTexture(size = 256) {
       const nx = (x / (size - 1) - 0.5) / 0.78;
       const ny = (y / (size - 1) - 0.42) / 0.78;
       const radius = Math.hypot(nx, ny);
-      const rgb = radius < 0.58
-        ? mixColor(centre, middle, radius / 0.58)
-        : mixColor(middle, outer, (radius - 0.58) / 0.5);
+      const rgb =
+        radius < 0.58 ? mixColor(centre, middle, radius / 0.58) : mixColor(middle, outer, (radius - 0.58) / 0.5);
       const offset = (y * size + x) * 4;
       data[offset] = rgb[0];
       data[offset + 1] = rgb[1];
