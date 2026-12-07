@@ -184,15 +184,33 @@ function addInstancedBoxes(
   materialKey: string,
 ): THREE.InstancedMesh {
   const geometry = sharedGeometry(`box-${width}-${height}-${depth}`, () => new THREE.BoxGeometry(width, height, depth));
+  const isRailMaterial = materialKey.includes('rail') || materialKey === 'board-outline-material';
+  const isSafeTrackMaterial = materialKey.startsWith('board-track-safe-');
+  const isStartTrackMaterial = materialKey.startsWith('board-track-start-');
+  const isHomeLaneMaterial = materialKey.startsWith('board-lane-');
+  const isTrackMaterial = materialKey.startsWith('board-track-');
+  const materialColor = materialKey.slice(materialKey.lastIndexOf('-') + 1) as LudoPlayerColor;
   const material = sharedMaterial(materialKey, () =>
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.24 : 0.34,
-      metalness: materialKey.includes('rail') || materialKey === 'board-outline-material' ? 0.88 : 0.35,
-      emissive: materialKey.startsWith('board-track-start-') || materialKey.startsWith('board-lane-top-')
-        ? COLORS[materialKey.slice(materialKey.lastIndexOf('-') + 1) as LudoPlayerColor]
-        : 0x000000,
-      emissiveIntensity: materialKey.startsWith('board-track-start-') ? 0.22 : materialKey.startsWith('board-lane-top-') ? 0.28 : 0,
+      roughness: isRailMaterial
+        ? 0.24
+        : isSafeTrackMaterial
+          ? 0.32
+          : isStartTrackMaterial || isHomeLaneMaterial
+            ? 0.3
+            : isTrackMaterial
+              ? 0.38
+              : 0.34,
+      metalness: isRailMaterial
+        ? 0.88
+        : isSafeTrackMaterial || isStartTrackMaterial || isHomeLaneMaterial
+          ? 0.35
+          : isTrackMaterial
+            ? 0.28
+            : 0.35,
+      emissive: isStartTrackMaterial || materialKey.startsWith('board-lane-top-') ? COLORS[materialColor] : 0x000000,
+      emissiveIntensity: isStartTrackMaterial ? 0.22 : materialKey.startsWith('board-lane-top-') ? 0.28 : 0,
     }),
   );
   const mesh = new THREE.InstancedMesh(geometry, material, items.length);
@@ -604,7 +622,12 @@ function createScene(
   );
 
   const trackBase: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackSafeBase: Array<{ x: number; y: number; z: number; color: number }> = [];
   const trackTop: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackSafeTop: Array<{ x: number; y: number; z: number; color: number }> = [];
+  const trackStartBaseByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
+    red: [], green: [], yellow: [], blue: [],
+  };
   const trackStartByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
     red: [], green: [], yellow: [], blue: [],
   };
@@ -612,28 +635,37 @@ function createScene(
   LUDO_TRACK_COORDINATES.forEach((position, index) => {
     const startColor = LUDO_PLAYER_COLORS.find((color) => LUDO_START_INDICES[color] === index);
     const isSafe = LUDO_SAFE_TRACK_INDICES.includes(index as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
-    trackBase.push({
+    const baseTile = {
       x: position.col - 7,
       y: 0.02,
       z: position.row - 7,
       color: startColor ? YARD_FILL[startColor] : isSafe ? SAFE_TILE_COLOR : TRACK_COLOR,
-    });
+    };
     const tileTop = {
       x: position.col - 7,
       y: 0.095,
       z: position.row - 7,
       color: startColor ? YARD_FILL[startColor] : isSafe ? SAFE_TILE_INSET : TRACK_INSET_COLOR,
     };
-    if (startColor) trackStartByColor[startColor].push(tileTop);
-    else trackTop.push(tileTop);
-    if (isSafe) {
-      safeStars.push({ x: position.col - 7, z: position.row - 7 });
+    if (startColor) {
+      trackStartBaseByColor[startColor].push(baseTile);
+      trackStartByColor[startColor].push(tileTop);
+    } else if (isSafe) {
+      trackSafeBase.push(baseTile);
+      trackSafeTop.push(tileTop);
+    } else {
+      trackBase.push(baseTile);
+      trackTop.push(tileTop);
     }
+    if (isSafe) safeStars.push({ x: position.col - 7, z: position.row - 7 });
   });
   addInstancedBoxes(boardRoot, trackBase, 0.91, 0.13, 0.91, 'board-track-base-material');
+  addInstancedBoxes(boardRoot, trackSafeBase, 0.91, 0.13, 0.91, 'board-track-safe-base-material');
   addInstancedBoxes(boardRoot, trackTop, 0.76, 0.045, 0.76, 'board-track-top-material');
+  addInstancedBoxes(boardRoot, trackSafeTop, 0.76, 0.045, 0.76, 'board-track-safe-top-material');
   LUDO_PLAYER_COLORS.forEach((color) => {
-    addInstancedBoxes(boardRoot, trackStartByColor[color], 0.76, 0.045, 0.76, 'board-track-start-' + color);
+    addInstancedBoxes(boardRoot, trackStartBaseByColor[color], 0.91, 0.13, 0.91, 'board-track-start-base-' + color);
+    addInstancedBoxes(boardRoot, trackStartByColor[color], 0.76, 0.045, 0.76, 'board-track-start-top-' + color);
   });
   addInstancedStars(boardRoot, safeStars);
 
@@ -652,8 +684,8 @@ function createScene(
     LUDO_YARD_POSITIONS[color].forEach((position) => {
       const x = position.col - 7,
         z = position.row - 7;
-      yardDiscs.push({ x, y: 0.24, z, color: 0x17203f });
-      yardEdges.push({ x, y: 0.28, z, color: COLORS[color] });
+      yardDiscs.push({ x, y: 0.14, z, color: 0x17203f });
+      yardEdges.push({ x, y: 0.18, z, color: COLORS[color] });
       yardSymbols.push({ color, x, z });
     });
   });
@@ -681,7 +713,7 @@ function createScene(
     yardTransform.updateMatrix();
     yardDiscMesh.setMatrixAt(index, yardTransform.matrix);
     yardDiscMesh.setColorAt(index, new THREE.Color(item.color));
-    yardTransform.position.set(item.x, item.y + 0.06, item.z);
+    yardTransform.position.set(item.x, item.y + 0.04, item.z);
     yardTransform.rotation.set(Math.PI / 2, 0, 0);
     yardTransform.updateMatrix();
     yardEdgeMesh.setMatrixAt(index, yardTransform.matrix);

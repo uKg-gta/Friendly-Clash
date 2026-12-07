@@ -55,3 +55,16 @@ test('home pawns sit on their gold-ringed yard pedestals while track pawns align
   assert.match(scene, /yardDiscs\.push\(\{ x, y: 0\.14, z, color: 0x17203f \}\)/);
   assert.match(scene, /yardTransform\.position\.set\(item\.x, item\.y \+ 0\.06, item\.z\)/);
 });
+
+
+test('safe and start track materials preserve the reference metalness and roughness', async () => {
+  const scene = await readFile(fileURLToPath(sceneUrl), 'utf8');
+  assert.match(scene, /isSafeTrackMaterial \\? 0\\.32/);
+  assert.match(scene, /isStartTrackMaterial \\|\\| isHomeLaneMaterial[\\s\\S]*?\\? 0\\.3/);
+  assert.match(scene, /isTrackMaterial[\\s\\S]*?\\? 0\\.38/);
+  assert.match(scene, /isTrackMaterial[\\s\\S]*?\\? 0\\.28/);
+  assert.ok(scene.includes('board-track-safe-base-material'));
+  assert.ok(scene.includes('board-track-safe-top-material'));
+  assert.ok(scene.includes('board-track-start-base-'));
+  assert.ok(scene.includes('board-track-start-top-'));
+});
