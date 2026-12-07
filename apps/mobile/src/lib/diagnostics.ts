@@ -40,3 +40,35 @@ export async function readCrashRecord(): Promise<CrashRecord | null> {
 export async function clearCrashRecord(): Promise<void> {
   await SecureStore.deleteItemAsync(LAST_CRASH_STORAGE_KEY);
 }
+
+
+export type LudoGraphicsDiagnostics = {
+  readonly drawCalls: number;
+  readonly frameTimeMs: number;
+  readonly graphicsQuality: 'high' | 'standard';
+  readonly recordedAt: number;
+};
+
+type LudoGraphicsDiagnosticsListener = (value: LudoGraphicsDiagnostics) => void;
+
+let latestLudoGraphicsDiagnostics: LudoGraphicsDiagnostics | null = null;
+const ludoGraphicsDiagnosticsListeners = new Set<LudoGraphicsDiagnosticsListener>();
+
+export function readLudoGraphicsDiagnostics(): LudoGraphicsDiagnostics | null {
+  return latestLudoGraphicsDiagnostics ? { ...latestLudoGraphicsDiagnostics } : null;
+}
+
+export function publishLudoGraphicsDiagnostics(
+  value: Omit<LudoGraphicsDiagnostics, 'recordedAt'>,
+): void {
+  latestLudoGraphicsDiagnostics = { ...value, recordedAt: Date.now() };
+  const snapshot = readLudoGraphicsDiagnostics()!;
+  ludoGraphicsDiagnosticsListeners.forEach((listener) => listener(snapshot));
+}
+
+export function subscribeLudoGraphicsDiagnostics(
+  listener: LudoGraphicsDiagnosticsListener,
+): () => void {
+  ludoGraphicsDiagnosticsListeners.add(listener);
+  return () => ludoGraphicsDiagnosticsListeners.delete(listener);
+}

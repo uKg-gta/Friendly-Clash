@@ -32,3 +32,18 @@ test('native rendering keeps 30 fps throttling and on-demand activity while lega
   assert.ok(scene.includes('renderer.shadowMap.enabled = enabled'));
   assert.ok(scene.includes('renderer.shadowMap.type = THREE.PCFSoftShadowMap'));
 });
+
+
+test('live renderer metrics are connected to the dedicated Diagnostics screen', async () => {
+  const [gameScreen, diagnosticsPage, diagnosticsStore] = await Promise.all([
+    readFile(new URL('../src/features/rooms/LudoGameScreen.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../app/(tabs)/settings/diagnostics.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/lib/diagnostics.ts', import.meta.url), 'utf8'),
+  ]);
+  assert.match(gameScreen, /publishLudoGraphicsDiagnostics\(diagnostics\)/);
+  assert.match(diagnosticsStore, /export function readLudoGraphicsDiagnostics/);
+  assert.match(diagnosticsStore, /export function subscribeLudoGraphicsDiagnostics/);
+  assert.match(diagnosticsPage, /LUDO GRAPHICS/);
+  assert.match(diagnosticsPage, /Draw calls/);
+  assert.match(diagnosticsPage, /Average frame time/);
+});

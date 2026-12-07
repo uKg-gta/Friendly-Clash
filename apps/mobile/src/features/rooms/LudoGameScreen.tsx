@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
+import { publishLudoGraphicsDiagnostics } from '@/lib/diagnostics';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
@@ -98,6 +99,7 @@ function LudoGameScreenContent({
     setSceneDiagnostics((current) => ({ ...current, graphicsQuality: quality }));
   }, []);
   const handleSceneDiagnostics = useCallback((diagnostics: SceneDiagnostics) => {
+    publishLudoGraphicsDiagnostics(diagnostics);
     setSceneDiagnostics(diagnostics);
     if (diagnostics.graphicsQuality !== graphicsQuality) setGraphicsQuality(diagnostics.graphicsQuality);
   }, [graphicsQuality]);
