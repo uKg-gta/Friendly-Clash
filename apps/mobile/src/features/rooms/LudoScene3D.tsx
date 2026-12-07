@@ -114,6 +114,7 @@ type SceneApi = {
 };
 type Props = {
   game: LudoPublicView;
+  diceRollSequence: number;
   cameraPreset: CameraPreset;
   onTokenPress: (tokenIndex: number) => void;
   onError: (error: Error) => void;
@@ -352,7 +353,7 @@ function createScene(
   height: number,
   onError: (error: Error) => void,
 ): SceneApi & {
-  update: (game: LudoPublicView) => void;
+  update: (game: LudoPublicView, diceRollSequence: number) => void;
   hitTest: (x: number, y: number) => number | null;
   orbit: (dx: number, dy: number) => void;
   zoom: (scale: number) => void;
@@ -1095,9 +1096,10 @@ function createScene(
   return api;
 }
 
-export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props) {
+export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress, onError }: Props) {
   const sceneApi = useRef<ReturnType<typeof createScene> | null>(null);
   const gameRef = useRef(game);
+  const diceRollSequenceRef = useRef(diceRollSequence);
   const cameraPresetRef = useRef(cameraPreset);
   const onTokenPressRef = useRef(onTokenPress);
   const layoutSize = useRef({ width: 390, height: 410 });
@@ -1109,17 +1111,19 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props
     lastY: 0,
     startDistance: 0,
     moved: false,
+    lastTapAt: 0,
   });
 
   useEffect(() => {
     gameRef.current = game;
+    diceRollSequenceRef.current = diceRollSequence;
     try {
-      sceneApi.current?.update(game);
+      sceneApi.current?.update(game, diceRollSequence);
     } catch (cause) {
       const error = cause instanceof Error ? cause : new Error(String(cause));
       onError(new Error(`LudoScene3D update effect: ${error.message}`));
     }
-  }, [game, onError]);
+  }, [game, diceRollSequence, onError]);
   useEffect(() => {
     onTokenPressRef.current = onTokenPress;
   }, [onTokenPress]);
@@ -1128,6 +1132,7 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props
     sceneApi.current?.setPreset(cameraPreset);
   }, [cameraPreset]);
 
+  const tapActionTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const glContext = useRef<ExpoWebGLRenderingContext | null>(null);
   const onContextCreate = useCallback(
     (gl: ExpoWebGLRenderingContext) => {
@@ -1140,7 +1145,7 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props
           onError(error);
         });
         sceneApi.current = api;
-        api.update(gameRef.current);
+        api.update(gameRef.current, diceRollSequenceRef.current);
         api.setOrientation(
           gameRef.current.players.find((p) => p.id === gameRef.current.viewerPlayerId)?.color ?? 'blue',
         );
@@ -1205,14 +1210,32 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props
         },
         onPanResponderRelease: (event) => {
           if (!gesture.current.moved) {
-            const x = event.nativeEvent.locationX;
-            const y = event.nativeEvent.locationY;
-            const tokenIndex =
-              sceneApi.current?.hitTest(
-                (x / Math.max(layoutSize.current.width, 1)) * surfaceSize.current.width,
-                (y / Math.max(layoutSize.current.height, 1)) * surfaceSize.current.height,
-              ) ?? null;
-            if (tokenIndex !== null) onTokenPressRef.current(tokenIndex);
+            const now = Date.now();
+            if (gesture.current.lastTapAt > 0 && now - gesture.current.lastTapAt <= 280) {
+              if (tapActionTimeout.current) clearTimeout(tapActionTimeout.current);
+              tapActionTimeout.current = null;
+              gesture.current.lastTapAt = 0;
+              sceneApi.current?.setPreset(cameraPresetRef.current);
+            } else {
+              gesture.current.lastTapAt = now;
+              const x = event.nativeEvent.locationX;
+              const y = event.nativeEvent.locationY;
+              const tokenIndex =
+                sceneApi.current?.hitTest(
+                  (x / Math.max(layoutSize.current.width, 1)) * surfaceSize.current.width,
+                  (y / Math.max(layoutSize.current.height, 1)) * surfaceSize.current.height,
+                ) ?? null;
+              if (tokenIndex !== null) {
+                tapActionTimeout.current = setTimeout(() => {
+                  tapActionTimeout.current = null;
+                  onTokenPressRef.current(tokenIndex);
+                }, 280);
+              }
+            }
+          } else {
+            gesture.current.lastTapAt = 0;
+            if (tapActionTimeout.current) clearTimeout(tapActionTimeout.current);
+            tapActionTimeout.current = null;
           }
           gesture.current.startDistance = 0;
         },
@@ -1225,6 +1248,7 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props
 
   useEffect(
     () => () => {
+      if (tapActionTimeout.current) clearTimeout(tapActionTimeout.current);
       sceneApi.current?.dispose();
       sceneApi.current = null;
     },
