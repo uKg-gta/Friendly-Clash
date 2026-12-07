@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const sceneUrl = new URL('../src/features/rooms/LudoScene3D.tsx', import.meta.url);
+const here = dirname(fileURLToPath(import.meta.url));
+const scenePath = resolve(here, '../src/features/rooms/LudoScene3D.tsx');
 
 test('the native camera presets match the prototype angles, target heights and 42 degree FOV', async () => {
-  const scene = await readFile(fileURLToPath(sceneUrl), 'utf8');
+  const scene = await readFile(scenePath, 'utf8');
   assert.ok(scene.includes("isometric: { theta: 0, phi: 0.66, targetY: -0.15 }"));
   assert.ok(scene.includes("cinematic: { theta: 0.28, phi: 0.96, targetY: 0.15 }"));
   assert.ok(scene.includes("top: { theta: 0, phi: 0.12, targetY: 0 }"));
