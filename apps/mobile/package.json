@@ -17,13 +17,13 @@
     "@friendly-clash/game-core": "0.1.0",
     "@friendly-clash/protocol": "0.1.0",
     "@react-native-google-signin/google-signin": "16.1.5",
-    "@shopify/react-native-skia": "2.6.2",
     "@supabase/supabase-js": "2.120.0",
     "expo": "~56.0.24",
     "expo-asset": "~56.0.25",
     "expo-audio": "~56.0.13",
     "expo-constants": "~56.0.27",
     "expo-font": "~56.0.7",
+    "expo-gl": "~56.0.6",
     "expo-haptics": "~56.0.3",
     "expo-image-picker": "56.0.25",
     "expo-linking": "~56.0.19",
@@ -37,10 +37,12 @@
     "react-native-reanimated": "4.3.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
-    "react-native-worklets": "~0.8.0"
+    "react-native-worklets": "~0.8.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
+    "@types/three": "^0.187.0",
     "babel-preset-expo": "~56.0.0",
     "typescript": "~6.0.3"
   },

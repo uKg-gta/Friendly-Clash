@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
@@ -8,8 +8,7 @@ import { Button, Card, Chip, Screen } from '@/components';
 import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
 import { confirmFeedback, tapFeedback } from '@/lib/haptics';
-import { useReducedMotion } from '@/lib/motion';
-import { LudoBoard } from './LudoBoard';
+import { LudoGameScreen } from './LudoGameScreen';
 import { useAuth } from '@/context/AuthContext';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -33,28 +32,25 @@ export function RoomsScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [spectator, setSpectator] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const audioPlayer = useAudioPlayer(ludoActionSound);
-  const reducedMotion = useReducedMotion();
-  const diceScale = useRef(new Animated.Value(1)).current;
+  const [hapticsEnabled, setHapticsEnabled] = useState(true);
+  const soundEnabledRef = useRef(soundEnabled);
+  const hapticsEnabledRef = useRef(hapticsEnabled);
   useEffect(() => {
-    if (reducedMotion || game?.diceValue === null || game?.diceValue === undefined) {
-      diceScale.setValue(1);
-      return;
-    }
-    Animated.sequence([
-      Animated.timing(diceScale, { toValue: 1.22, duration: 90, useNativeDriver: true }),
-      Animated.spring(diceScale, { toValue: 1, speed: 18, bounciness: 8, useNativeDriver: true }),
-    ]).start();
-  }, [diceScale, game?.diceValue, reducedMotion]);
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+  useEffect(() => {
+    hapticsEnabledRef.current = hapticsEnabled;
+  }, [hapticsEnabled]);
+  const audioPlayer = useAudioPlayer(ludoActionSound);
   const playSound = useCallback(() => {
-    if (!soundEnabled) return;
+    if (!soundEnabledRef.current) return;
     try {
       audioPlayer.seekTo(0);
       audioPlayer.play();
     } catch {
       // Audio is best-effort; it must never block a server-authoritative action.
     }
-  }, [audioPlayer, soundEnabled]);
+  }, [audioPlayer]);
 
   const attach = useCallback(
     (joined: CloudflareRoom) => {
@@ -76,8 +72,10 @@ export function RoomsScreen() {
         const hasAction = events.some((event) => event.type === 'dice_rolled' || event.type === 'token_moved');
         const hasMilestone = events.some((event) => event.type === 'token_captured' || event.type === 'game_won');
         if (hasAction || hasMilestone) playSound();
-        if (hasMilestone) void confirmFeedback();
-        else if (hasAction) void tapFeedback();
+        if (hapticsEnabledRef.current) {
+          if (hasMilestone) void confirmFeedback();
+          else if (hasAction) void tapFeedback();
+        }
       });
       joined.onMessage('room_error', (payload: { message: string }) => setError(payload.message));
       joined.onDrop(() => setNotice('Connection lost. Reconnecting…'));
@@ -344,68 +342,25 @@ export function RoomsScreen() {
               <Text style={styles.muted}>Loading room…</Text>
             </Card>
           )}
-
-          {game ? (
-            <Card style={styles.card}>
-              <Text style={styles.heading}>
-                {game.phase === 'finished' ? 'Match results' : spectator ? 'Watching Ludo' : 'Ludo match'}
-              </Text>
-              <Text style={styles.muted}>
-                {game.phase === 'finished'
-                  ? `Winner: ${lobby?.players.find((player) => player.userId === game.winnerId)?.displayName ?? game.winnerId ?? '—'}`
-                  : spectator
-                    ? `Current turn: ${lobby?.players.find((player) => player.userId === game.currentPlayerId)?.displayName ?? 'A player'}`
-                    : game.currentPlayerId === session?.user.id
-                      ? 'Your turn'
-                      : `Waiting for ${lobby?.players.find((player) => player.userId === game.currentPlayerId)?.displayName ?? 'opponent'}`}
-              </Text>
-              <Animated.Text
-                accessibilityLabel={`Dice value: ${game.diceValue ?? 'not rolled'}`}
-                style={[styles.dice, { transform: [{ scale: diceScale }] }]}
-              >
-                {game.diceValue === null ? '—' : game.diceValue}
-              </Animated.Text>
-              <LudoBoard
-                game={game}
-                currentUserId={session?.user.id ?? ''}
-                spectator={spectator}
-                reducedMotion={reducedMotion}
-                onTokenPress={(tokenIndex) => send({ type: 'game_action', action: { type: 'move_token', tokenIndex } })}
-              />
-              {game.phase === 'awaiting_roll' && !spectator && game.currentPlayerId === session?.user.id ? (
-                <Button onPress={() => send({ type: 'game_action', action: { type: 'roll' } })}>Roll dice</Button>
-              ) : null}
-              {game.phase === 'awaiting_move' && !spectator && game.currentPlayerId === session?.user.id ? (
-                <View style={styles.chips}>
-                  <Text style={styles.muted}>Choose a highlighted token, or use these accessible move controls.</Text>
-                  {game.legalTokenIndices.map((tokenIndex) => (
-                    <Chip
-                      key={tokenIndex}
-                      label={`Move token ${tokenIndex + 1}`}
-                      onPress={() => send({ type: 'game_action', action: { type: 'move_token', tokenIndex } })}
-                    />
-                  ))}
-                </View>
-              ) : null}
-              {spectator ? (
-                <Text style={styles.note}>Spectator mode · You can watch the match but cannot move tokens.</Text>
-              ) : null}
-              <Button variant="ghost" onPress={() => setSoundEnabled((enabled) => !enabled)}>
-                {soundEnabled ? 'Sound on' : 'Sound off'}
-              </Button>
-              {game.phase === 'finished' ? (
-                <>
-                  <Text style={styles.note}>Match complete · Captures and wins are recorded by the room server.</Text>
-                  <Button variant="secondary" onPress={() => void leaveRoom()}>
-                    Return to rooms
-                  </Button>
-                </>
-              ) : null}
-            </Card>
-          ) : null}
         </>
       )}
 
+      {room && lobby && lobby.phase !== 'lobby' && game ? (
+        <LudoGameScreen
+          visible
+          game={game}
+          lobby={lobby}
+          currentUserId={session?.user.id ?? ''}
+          spectator={spectator}
+          soundEnabled={soundEnabled}
+          hapticsEnabled={hapticsEnabled}
+          onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+          onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
+          onRoll={() => send({ type: 'game_action', action: { type: 'roll' } })}
+          onMove={(tokenIndex) => send({ type: 'game_action', action: { type: 'move_token', tokenIndex } })}
+          onExit={() => void leaveRoom()}
+        />
+      ) : null}
       {busy ? <ActivityIndicator color={colors.gold} /> : null}
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
@@ -452,10 +407,9 @@ const styles = StyleSheet.create({
   readyState: { color: colors.textMuted, fontSize: 10, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 0.7 },
   readyOn: { color: colors.success },
   options: { gap: spacing[3], paddingTop: spacing[2] },
-  optionLabel: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
-  dice: { color: colors.gold, fontSize: 52, fontFamily: 'Manrope_800ExtraBold', textAlign: 'center' },
   note: { color: colors.textMuted, fontSize: typography.size.xs, lineHeight: 18, textAlign: 'center' },
+  optionLabel: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   error: { color: colors.danger, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   notice: { color: colors.success, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   footer: { color: colors.textMuted, fontSize: typography.size.xs, textAlign: 'center' },
