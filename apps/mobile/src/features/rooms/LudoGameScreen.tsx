@@ -192,9 +192,9 @@ function LudoGameScreenContent({
                   onTokenPress={onMove}
                 />
               </View>
-              {sceneError ? (
+              {sceneError || !board3dEnabled ? (
                 <View style={styles.sceneErrorBanner}>
-                  <Text numberOfLines={2} style={styles.sceneFallbackTitle}>3D board unavailable: {sceneError.message}</Text>
+                  <Text numberOfLines={2} style={styles.sceneFallbackTitle}>{sceneError ? `3D board unavailable: ${sceneError.message}` : '2D board active · experimental 3D is off'}</Text>
                   <Pressable accessibilityRole="button" onPress={() => setExperimentalBoard(true)} style={styles.sceneFallbackRetry}>
                     <Text style={styles.sceneFallbackRetryText}>Retry 3D</Text>
                   </Pressable>
@@ -473,7 +473,7 @@ const styles = StyleSheet.create({
   colorDot: { width: 5, height: 5, borderRadius: 3 },
   playerState: { color: '#8793aa', fontSize: 7, letterSpacing: 0.65, fontWeight: '800' },
   activeDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#E6BC5C' },
-  boardStage: { flex: 1, minHeight: 290, marginTop: 0, marginBottom: 5, position: 'relative' },
+  boardStage: { flexGrow: 0, flexShrink: 1, minHeight: 290, marginTop: 0, marginBottom: 5, position: 'relative' },
   fallbackBoard: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   sceneErrorBanner: { flexDirection: 'row', alignItems: 'center', gap: 7, marginHorizontal: 3, marginBottom: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 9, borderWidth: 1, borderColor: '#8a4850', backgroundColor: '#111725' },
   bannerDismiss: { paddingHorizontal: 5, paddingVertical: 6 },
