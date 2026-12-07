@@ -75,6 +75,8 @@ function TokenMarker({
   onPress?: () => void;
 }) {
   const diameter = cell * 0.72;
+  const hitSize = Math.max(48, diameter);
+  const hitInset = (hitSize - diameter) / 2;
   const offset = TOKEN_OFFSETS[tokenIndex] ?? TOKEN_OFFSETS[0];
   const position = getLudoBoardPosition(color, steps, tokenIndex) ?? { row: 7, col: 7 };
   const targetX = position.col * cell + cell / 2 - diameter / 2 + offset.x * cell;
@@ -101,8 +103,10 @@ function TokenMarker({
       style={[
         styles.tokenPosition,
         {
-          width: diameter,
-          height: diameter,
+          width: hitSize,
+          height: hitSize,
+          marginLeft: -hitInset,
+          marginTop: -hitInset,
           transform: [{ translateX: animatedPosition.x }, { translateY: animatedPosition.y }],
         },
       ]}
@@ -113,20 +117,24 @@ function TokenMarker({
         accessibilityState={{ disabled: !legal }}
         disabled={!legal}
         onPress={onPress}
-        style={[
-          styles.token,
-          {
-            width: diameter,
-            height: diameter,
-            borderRadius: diameter / 2,
-            backgroundColor: PLAYER_COLORS[color],
-            borderColor: legal ? '#FFF4C6' : '#FFFFFF',
-            borderWidth: legal ? 3 : 1.5,
-          },
-        ]}
+        style={[styles.tokenHitTarget, { width: hitSize, height: hitSize }]}
       >
-        <View style={styles.tokenShine} />
-        <Text style={styles.tokenSymbol}>{PLAYER_SYMBOLS[color]}</Text>
+        <View
+          style={[
+            styles.token,
+            {
+              width: diameter,
+              height: diameter,
+              borderRadius: diameter / 2,
+              backgroundColor: PLAYER_COLORS[color],
+              borderColor: legal ? '#FFF4C6' : '#FFFFFF',
+              borderWidth: legal ? 3 : 1.5,
+            },
+          ]}
+        >
+          <View style={styles.tokenShine} />
+          <Text style={styles.tokenSymbol}>{PLAYER_SYMBOLS[color]}</Text>
+        </View>
       </Pressable>
     </Animated.View>
   );
@@ -252,6 +260,7 @@ export function LudoBoard({ game, currentUserId, spectator, reducedMotion, onTok
 const styles = StyleSheet.create({
   boardFrame: { alignItems: 'center', gap: 8, paddingVertical: 4 },
   tokenPosition: { position: 'absolute', left: 0, top: 0, zIndex: 3 },
+  tokenHitTarget: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   token: {
     alignItems: 'center',
     justifyContent: 'center',
