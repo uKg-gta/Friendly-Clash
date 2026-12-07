@@ -284,7 +284,7 @@ function createScene(
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
     const minFov = Math.min(vFov, hFov);
-    return (11.2 / Math.sin(minFov / 2)) * 1.08;
+    return (10.8 / Math.sin(minFov / 2)) * 1.02;
   };
   const fitDistance = { value: getFitDistance(width, height) };
   const viewportSize = { width, height };
