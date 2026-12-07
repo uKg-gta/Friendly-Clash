@@ -39,6 +39,7 @@ type Props = {
   game: LudoPublicView;
   cameraPreset: CameraPreset;
   onTokenPress: (tokenIndex: number) => void;
+  onError: (error: Error) => void;
 };
 
 function addBox(
@@ -208,12 +209,29 @@ function createScene(
   gl: ExpoWebGLRenderingContext,
   width: number,
   height: number,
+  onError: (error: Error) => void,
 ): SceneApi & {
   update: (game: LudoPublicView) => void;
   hitTest: (x: number, y: number) => number | null;
   orbit: (dx: number, dy: number) => void;
   zoom: (scale: number) => void;
 } {
+  let frameHandle = 0;
+  let stopped = false;
+  const stopAnimation = () => {
+    if (stopped) return;
+    stopped = true;
+    cancelAnimationFrame(frameHandle);
+  };
+  const reportError = (stage: string, cause: unknown) => {
+    if (stopped) return;
+    const original = cause instanceof Error ? cause : new Error(String(cause));
+    stopAnimation();
+    const reported = new Error(`${stage}: ${original.message}`);
+    reported.stack = original.stack ?? reported.stack;
+    onError(reported);
+  };
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05070e);
   scene.fog = new THREE.Fog(0x05070e, 20, 34);
@@ -496,8 +514,13 @@ function createScene(
     zoom: (scale: number) => void;
   } = {
     update: (game) => {
-      gameRef.current = game;
-      update(game);
+      if (stopped) return;
+      try {
+        gameRef.current = game;
+        update(game);
+      } catch (cause) {
+        reportError('LudoScene3D update', cause);
+      }
     },
     setPreset: (preset) => {
       if (preset === 'top') {
@@ -546,6 +569,7 @@ function createScene(
       return null;
     },
     dispose: () => {
+      stopAnimation();
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
@@ -580,26 +604,22 @@ function createScene(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.16;
 
-  const frame = () => {
-    render();
-    renderer.render(scene, camera);
-    gl.endFrameEXP();
-  };
-  let frameHandle = 0;
   const animate = () => {
-    frame();
-    frameHandle = requestAnimationFrame(animate);
+    if (stopped) return;
+    try {
+      render();
+      renderer.render(scene, camera);
+      gl.endFrameEXP();
+      if (!stopped) frameHandle = requestAnimationFrame(animate);
+    } catch (cause) {
+      reportError('LudoScene3D requestAnimationFrame/render', cause);
+    }
   };
   frameHandle = requestAnimationFrame(animate);
-  const originalDispose = api.dispose;
-  api.dispose = () => {
-    cancelAnimationFrame(frameHandle);
-    originalDispose();
-  };
   return api;
 }
 
-export function LudoScene3D({ game, cameraPreset, onTokenPress }: Props) {
+export function LudoScene3D({ game, cameraPreset, onTokenPress, onError }: Props) {
   const sceneApi = useRef<ReturnType<typeof createScene> | null>(null);
   const gameRef = useRef(game);
   const cameraPresetRef = useRef(cameraPreset);
@@ -617,8 +637,13 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress }: Props) {
 
   useEffect(() => {
     gameRef.current = game;
-    sceneApi.current?.update(game);
-  }, [game]);
+    try {
+      sceneApi.current?.update(game);
+    } catch (cause) {
+      const error = cause instanceof Error ? cause : new Error(String(cause));
+      onError(new Error(`LudoScene3D update effect: ${error.message}`));
+    }
+  }, [game, onError]);
   useEffect(() => {
     onTokenPressRef.current = onTokenPress;
   }, [onTokenPress]);
@@ -628,13 +653,26 @@ export function LudoScene3D({ game, cameraPreset, onTokenPress }: Props) {
   }, [cameraPreset]);
 
   const onContextCreate = useCallback((gl: ExpoWebGLRenderingContext) => {
-    surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
-    const api = createScene(gl, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    sceneApi.current = api;
-    api.update(gameRef.current);
-    api.setOrientation(gameRef.current.players.find((p) => p.id === gameRef.current.viewerPlayerId)?.color ?? 'blue');
-    api.setPreset(cameraPresetRef.current);
-  }, []);
+    try {
+      surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+      const api = createScene(gl, gl.drawingBufferWidth, gl.drawingBufferHeight, (error) => {
+        sceneApi.current?.dispose();
+        sceneApi.current = null;
+        onError(error);
+      });
+      sceneApi.current = api;
+      api.update(gameRef.current);
+      api.setOrientation(gameRef.current.players.find((p) => p.id === gameRef.current.viewerPlayerId)?.color ?? 'blue');
+      api.setPreset(cameraPresetRef.current);
+    } catch (cause) {
+      sceneApi.current?.dispose();
+      sceneApi.current = null;
+      const error = cause instanceof Error ? cause : new Error(String(cause));
+      const reported = new Error(`LudoScene3D onContextCreate/createScene: ${error.message}`);
+      reported.stack = error.stack ?? reported.stack;
+      onError(reported);
+    }
+  }, [onError]);
 
   const panResponder = useMemo(
     () =>
