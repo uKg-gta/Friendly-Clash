@@ -171,17 +171,6 @@ export function LudoBoard({ game, currentUserId, spectator, reducedMotion, onTok
               />
             )),
           )}
-          {LUDO_PLAYER_COLORS.flatMap((color) =>
-            LUDO_YARD_POSITIONS[color].map((position, index) => (
-              <Circle
-                key={`yard-${color}-${index}`}
-                cx={(position.col + 0.5) * cell}
-                cy={(position.row + 0.5) * cell}
-                r={cell * 0.34}
-                color="#FFFCF5"
-              />
-            )),
-          )}
           <Rect x={6 * cell} y={6 * cell} width={1.5 * cell} height={1.5 * cell} color={PALE_COLORS.red} />
           <Rect x={7.5 * cell} y={6 * cell} width={1.5 * cell} height={1.5 * cell} color={PALE_COLORS.green} />
           <Rect x={7.5 * cell} y={7.5 * cell} width={1.5 * cell} height={1.5 * cell} color={PALE_COLORS.yellow} />
