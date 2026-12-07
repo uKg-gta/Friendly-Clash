@@ -528,6 +528,7 @@ function createScene(
   const yardTransform = new THREE.Object3D();
   yardDiscs.forEach((item, index) => {
     yardTransform.position.set(item.x, item.y, item.z);
+    yardTransform.rotation.set(0, 0, 0);
     yardTransform.updateMatrix();
     yardDiscMesh.setMatrixAt(index, yardTransform.matrix);
     yardDiscMesh.setColorAt(index, new THREE.Color(item.color));
@@ -599,8 +600,8 @@ function createScene(
   // The die mirrors the authoritative roll while remaining clear of the four home wedges.
   const die = buildDie(boardRoot);
   die.position.set(0, 0.76, 0);
-  die.scale.setScalar(0.62);
-  let lastDiceValue: number | null = null;
+  die.scale.setScalar(0.82);
+  let lastRollSequence = -1;
 
   const tokenMeshes: TokenMesh[] = [];
   const tokenRaycastMeshes: THREE.Object3D[] = [];
@@ -611,7 +612,12 @@ function createScene(
   const initialGame: LudoPublicView | null = null;
   void initialGame;
 
-  const update = (game: LudoPublicView) => {
+  const update = (
+    game: LudoPublicView,
+    previousGame: LudoPublicView | null,
+    diceRollSequence: number,
+  ) => {
+    const now = Date.now();
     const tokenRecords = game.players.flatMap((player) =>
       player.tokens.map((steps, tokenIndex) => ({
         player,
@@ -654,46 +660,90 @@ function createScene(
         [0.19, 0.19],
       ];
       const offset = stack.length > 1 ? (pileOffsets[stackIndex] ?? [0, 0]) : [0, 0];
-      token.scale.setScalar(stack.length > 1 ? 0.78 : 0.86);
-      token.userData.target = new THREE.Vector3(
+      token.scale.setScalar(stack.length > 1 ? 0.94 : 1.1);
+      const target = new THREE.Vector3(
         record.position.col - 7 + offset[0],
         record.steps === -1 ? 0.28 : 0.09,
         record.position.row - 7 + offset[1],
       );
+      const priorPlayer = previousGame?.players.find((player) => player.id === record.player.id);
+      const priorSteps = priorPlayer?.tokens[record.tokenIndex];
+      if (priorSteps !== undefined && priorSteps !== record.steps) {
+        const start = token.position.clone();
+        const isCapture = record.steps === -1 && priorSteps >= 0;
+        const points: THREE.Vector3[] = [];
+        if (isCapture) {
+          points.push(target.clone());
+        } else {
+          const firstStep = priorSteps < 0 ? 0 : priorSteps + 1;
+          for (let step = firstStep; step <= record.steps; step += 1) {
+            const position = getLudoBoardPosition(record.player.color, step, record.tokenIndex);
+            if (position) points.push(new THREE.Vector3(position.col - 7, 0.09, position.row - 7));
+          }
+          if (points.length > 0) points[points.length - 1] = target.clone();
+        }
+        if (points.length > 0) {
+          token.userData.animation = {
+            start,
+            points,
+            startedAt: now,
+            duration: isCapture ? 420 : Math.max(90, points.length * 72),
+            capture: isCapture,
+          };
+        } else {
+          token.position.copy(target);
+          token.userData.animation = undefined;
+        }
+      } else if (!token.userData.positioned) {
+        token.position.copy(target);
+        token.userData.positioned = true;
+      }
+      token.userData.target = target;
+      token.userData.positioned = true;
       const tokenIndex = record.tokenIndex;
       token.userData.legal =
         game.phase === 'awaiting_move' &&
         game.currentPlayerId === game.viewerPlayerId &&
         record.player.id === game.viewerPlayerId &&
         game.legalTokenIndices.includes(tokenIndex);
+      const halo = token.userData.halo;
+      if (halo) {
+        halo.visible = Boolean(token.userData.legal);
+        halo.scale.setScalar(token.userData.legal ? 1.12 : 1);
+        (halo.material as THREE.MeshBasicMaterial).opacity = token.userData.legal ? 0.72 : 0;
+      }
     });
 
     for (const [key, token] of tokenByKey) {
       if (activeKeys.has(key)) continue;
       boardRoot.remove(token);
       tokenByKey.delete(key);
+      const meshIndex = tokenMeshes.indexOf(token);
+      if (meshIndex >= 0) tokenMeshes.splice(meshIndex, 1);
+      const rayIndex = tokenRaycastMeshes.indexOf(token);
+      if (rayIndex >= 0) tokenRaycastMeshes.splice(rayIndex, 1);
+      token.userData.animation = undefined;
     }
 
-    if (game.diceValue !== lastDiceValue) {
-      lastDiceValue = game.diceValue;
-      if (game.diceValue !== null) {
-        const angleByValue = [
-          new THREE.Euler(0, 0, 0),
-          new THREE.Euler(-Math.PI / 2, 0, 0),
-          new THREE.Euler(Math.PI, 0, 0),
-          new THREE.Euler(0, 0, Math.PI / 2),
-          new THREE.Euler(0, 0, -Math.PI / 2),
-          new THREE.Euler(0, 0, 0),
-          new THREE.Euler(Math.PI / 2, 0, 0),
-        ];
-        const target = angleByValue[game.diceValue] ?? angleByValue[1]!;
-        const rollCount = Number(die.userData.rollCount ?? 0) + 1;
-        die.userData.rollCount = rollCount;
-        die.userData.targetX = target.x + Math.PI * 4 * rollCount;
-        die.userData.targetY = target.y + Math.PI * 4 * rollCount;
-        die.userData.targetZ = target.z;
-      }
+    if (diceRollSequence !== lastRollSequence && game.diceValue !== null) {
+      lastRollSequence = diceRollSequence;
+      const angleByValue = [
+        new THREE.Euler(0, 0, 0),
+        new THREE.Euler(-Math.PI / 2, 0, 0),
+        new THREE.Euler(Math.PI, 0, 0),
+        new THREE.Euler(0, 0, Math.PI / 2),
+        new THREE.Euler(0, 0, -Math.PI / 2),
+        new THREE.Euler(0, 0, 0),
+        new THREE.Euler(Math.PI / 2, 0, 0),
+      ];
+      const target = angleByValue[game.diceValue] ?? angleByValue[1]!;
+      const rollCount = Number(die.userData.rollCount ?? 0) + 1;
+      die.userData.rollCount = rollCount;
+      die.userData.targetX = target.x + Math.PI * 4 * rollCount;
+      die.userData.targetY = target.y + Math.PI * 4 * rollCount;
+      die.userData.targetZ = target.z;
     }
+    scheduleRender();
   };
 
   const render = () => {
