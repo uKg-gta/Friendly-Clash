@@ -47,3 +47,32 @@ test('native graphics dependencies are declared by the mobile workspace', () => 
   assert.ok(mobilePackage.dependencies['expo-gl']);
   assert.ok(mobilePackage.dependencies.three);
 });
+
+test('the 3D polish pass keeps presentation client-only and preserves accessible movement', () => {
+  const scene = source('LudoScene3D.tsx');
+  const screen = source('LudoGameScreen.tsx');
+  const fallback = source('LudoBoard.tsx');
+  const rooms = source('RoomsScreen.tsx');
+  const appConfig = JSON.parse(readFileSync(resolve(here, '../app.json'), 'utf8'));
+
+  assert.match(scene, /getFitDistance/);
+  assert.match(scene, /maxX - minX <= 1\.88/);
+  assert.match(scene, /getLudoBoardPosition\(record\.player\.color, step, record\.tokenIndex\)/);
+  assert.match(scene, /tokenMeshes\.splice/);
+  assert.match(scene, /tokenRaycastMeshes\.splice/);
+  assert.match(scene, /lastRollSequence/);
+  assert.match(scene, /raycaster\.layers\.set\(1\)/);
+  assert.match(scene, /scheduleRender = \(\) =>/);
+  assert.match(scene, /renderer\.info\.render\.calls/);
+  assert.match(scene, /THREE\.NoToneMapping/);
+  assert.doesNotMatch(scene, /requestAnimationFrame\(animate\)/);
+  assert.match(screen, /turnSecondsRemaining/);
+  assert.match(screen, /!player\.connected/);
+  assert.match(screen, /setSceneErrorDismissed\(true\)/);
+  assert.match(screen, /minHeight: 48/);
+  assert.match(fallback, /PLAYER_SYMBOLS/);
+  assert.match(fallback, /LUDO_YARD_POSITIONS/);
+  assert.match(rooms, /joined\.onMessage\('turn_timer'/);
+  assert.match(rooms, /event\.type === 'dice_rolled'/);
+  assert.equal(appConfig.expo.android.versionCode, 9);
+});
