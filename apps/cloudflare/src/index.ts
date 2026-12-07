@@ -44,7 +44,14 @@ export default {
 
     if (request.method === 'OPTIONS') return json({}, 204);
     if (url.pathname === '/health' && request.method === 'GET') {
-      return json({ status: 'ok', service: 'friendly-clash-cloudflare-rooms', provider: 'cloudflare-durable-objects' });
+      const gitCommitSha = (env as Env & { GIT_COMMIT_SHA?: string }).GIT_COMMIT_SHA ?? 'unknown';
+      return json({
+        status: 'ok',
+        service: 'friendly-clash-cloudflare-rooms',
+        provider: 'cloudflare-durable-objects',
+        version: gitCommitSha,
+        gitCommitSha,
+      });
     }
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {

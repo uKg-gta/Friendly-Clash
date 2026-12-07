@@ -3,7 +3,7 @@ import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'rea
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
-import type { ClientMessage, LobbyView } from '@friendly-clash/protocol';
+import { parseLudoGameView, type ClientMessage, type LobbyView } from '@friendly-clash/protocol';
 import { Button, Card, Chip, Screen } from '@/components';
 import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
@@ -12,6 +12,35 @@ import { LudoGameScreen } from './LudoGameScreen';
 import { useAuth } from '@/context/AuthContext';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
+
+
+const LAST_CRASH_STORAGE_KEY = 'friendlyclash.diagnostics.last-crash';
+type NativeGlobalErrorUtils = {
+  getGlobalHandler?: () => (error: Error, isFatal?: boolean) => void;
+  setGlobalHandler?: (handler: (error: Error, isFatal?: boolean) => void) => void;
+};
+type GuardedGlobal = typeof globalThis & {
+  ErrorUtils?: NativeGlobalErrorUtils;
+  __friendlyClashGlobalErrorHandlerInstalled__?: boolean;
+};
+const guardedGlobal = globalThis as GuardedGlobal;
+const nativeErrorUtils = guardedGlobal.ErrorUtils;
+if (nativeErrorUtils?.setGlobalHandler && !guardedGlobal.__friendlyClashGlobalErrorHandlerInstalled__) {
+  const defaultHandler = nativeErrorUtils.getGlobalHandler?.();
+  nativeErrorUtils.setGlobalHandler((error, isFatal) => {
+    const lastCrash = {
+      message: error?.message ?? String(error),
+      stack: error?.stack ?? null,
+      timestamp: new Date().toISOString(),
+      isFatal: Boolean(isFatal),
+    };
+    void SecureStore.setItemAsync(LAST_CRASH_STORAGE_KEY, JSON.stringify(lastCrash)).catch(() => undefined);
+    defaultHandler?.(error, isFatal);
+  });
+  guardedGlobal.__friendlyClashGlobalErrorHandlerInstalled__ = true;
+}
+
+let loggedFirstGameViewShape = false;
 
 type LobbySnapshot = LobbyView;
 const RECONNECTION_KEY = 'friendlyclash.room.reconnection-token';
@@ -26,6 +55,7 @@ export function RoomsScreen() {
   const [room, setRoom] = useState<CloudflareRoom | null>(null);
   const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
   const [game, setGame] = useState<LudoPublicView | null>(null);
+  const [gameScreenVisible, setGameScreenVisible] = useState(true);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +85,7 @@ export function RoomsScreen() {
   const attach = useCallback(
     (joined: CloudflareRoom) => {
       roomRef.current = joined;
+      setGameScreenVisible(true);
       setRoom(joined);
       setLobby(null);
       setGame(null);
@@ -67,7 +98,25 @@ export function RoomsScreen() {
       saveToken();
 
       joined.onMessage('lobby_state', (snapshot: LobbySnapshot) => setLobby(snapshot));
-      joined.onMessage('game_state', (snapshot: LudoPublicView) => setGame(snapshot));
+      joined.onMessage('game_state', (snapshot: unknown) => {
+        const parsed = parseLudoGameView(snapshot);
+        if (!loggedFirstGameViewShape) {
+          loggedFirstGameViewShape = true;
+          console.info('[Friendly Clash diagnostics] First game_state shape and required-field checks', {
+            shape: parsed.shape,
+            missingOrInvalidFields: parsed.ok ? [] : parsed.issues,
+          });
+        }
+        if (!parsed.ok) {
+          console.error('[Friendly Clash diagnostics] Rejected game_state', {
+            message: parsed.message,
+            shape: parsed.shape,
+          });
+          setError(parsed.message);
+          return;
+        }
+        setGame(parsed.value);
+      });
       joined.onMessage('game_events', ({ events }) => {
         const hasAction = events.some((event) => event.type === 'dice_rolled' || event.type === 'token_moved');
         const hasMilestone = events.some((event) => event.type === 'token_captured' || event.type === 'game_won');
@@ -90,6 +139,7 @@ export function RoomsScreen() {
         setRoom(null);
         setLobby(null);
         setGame(null);
+        setGameScreenVisible(false);
         setSpectator(false);
         void SecureStore.deleteItemAsync(RECONNECTION_KEY);
       });
@@ -181,6 +231,7 @@ export function RoomsScreen() {
     setRoom(null);
     setLobby(null);
     setGame(null);
+    setGameScreenVisible(false);
     setSpectator(false);
     if (active) await active.leave();
     await SecureStore.deleteItemAsync(RECONNECTION_KEY);
@@ -342,12 +393,17 @@ export function RoomsScreen() {
               <Text style={styles.muted}>Loading room…</Text>
             </Card>
           )}
+          {lobby && lobby.phase !== 'lobby' && game && !gameScreenVisible ? (
+            <Button variant="secondary" onPress={() => setGameScreenVisible(true)}>
+              Return to match
+            </Button>
+          ) : null}
         </>
       )}
 
       {room && lobby && lobby.phase !== 'lobby' && game ? (
         <LudoGameScreen
-          visible
+          visible={gameScreenVisible}
           game={game}
           lobby={lobby}
           currentUserId={session?.user.id ?? ''}
@@ -359,6 +415,7 @@ export function RoomsScreen() {
           onRoll={() => send({ type: 'game_action', action: { type: 'roll' } })}
           onMove={(tokenIndex) => send({ type: 'game_action', action: { type: 'move_token', tokenIndex } })}
           onExit={() => void leaveRoom()}
+          onBackToRoom={() => setGameScreenVisible(false)}
         />
       ) : null}
       {busy ? <ActivityIndicator color={colors.gold} /> : null}

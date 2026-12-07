@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { Component, useCallback, useMemo, useState } from 'react';
+import type { ErrorInfo, ReactNode } from 'react';
 import {
   Alert,
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StatusBar,
   StyleSheet,
   Text,
@@ -29,6 +31,7 @@ type Props = {
   onRoll: () => void;
   onMove: (tokenIndex: number) => void;
   onExit: () => void;
+  onBackToRoom: () => void;
 };
 
 const PLAYER_COLOR: Record<LudoPlayerColor, string> = {
@@ -49,7 +52,7 @@ function initials(name: string): string {
   );
 }
 
-export function LudoGameScreen({
+function LudoGameScreenContent({
   visible,
   game,
   lobby,
@@ -62,9 +65,14 @@ export function LudoGameScreen({
   onRoll,
   onMove,
   onExit,
+  onBackToRoom,
 }: Props) {
   const [camera, setCamera] = useState<CameraPreset>('isometric');
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
+  const handleSceneError = useCallback((error: Error) => {
+    setSceneError({ message: error.message, stack: error.stack });
+  }, []);
   const { height } = useWindowDimensions();
   const players = useMemo(
     () =>
@@ -157,7 +165,26 @@ export function LudoGameScreen({
         </View>
 
         <View style={[styles.boardStage, { height: boardHeight }]}>
-          <LudoScene3D game={game} cameraPreset={camera} onTokenPress={onMove} />
+          {sceneError ? (
+            <View style={styles.crashPanel}>
+              <Text style={styles.crashTitle}>The 3D board stopped safely</Text>
+              <Text selectable style={styles.crashDetails}>
+                {sceneError.message}{sceneError.stack ? `\n\n${sceneError.stack}` : ''}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void Share.share({ message: [sceneError.message, sceneError.stack].filter(Boolean).join('\n\n') })}
+                style={styles.crashAction}
+              >
+                <Text style={styles.crashActionText}>Copy error</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={onBackToRoom} style={styles.crashActionSecondary}>
+                <Text style={styles.crashActionSecondaryText}>Back to room</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <LudoScene3D game={game} cameraPreset={camera} onTokenPress={onMove} onError={handleSceneError} />
+          )}
           <View pointerEvents="none" style={styles.boardLabel}>
             <Text style={styles.boardLabelText}>CLASSIC LUDO</Text>
           </View>
@@ -350,6 +377,22 @@ export function LudoGameScreen({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#05070E', paddingHorizontal: 14, paddingTop: 4 },
+  crashPanel: {
+    flex: 1,
+    padding: 18,
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: '#111725',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#8a4850',
+  },
+  crashTitle: { color: '#F4F6FF', fontSize: 16, fontWeight: '800' },
+  crashDetails: { color: '#f0b9bd', fontSize: 11, lineHeight: 17 },
+  crashAction: { backgroundColor: '#E6BC5C', padding: 12, borderRadius: 10, alignItems: 'center' },
+  crashActionText: { color: '#18140b', fontSize: 11, fontWeight: '900' },
+  crashActionSecondary: { borderWidth: 1, borderColor: '#59647a', padding: 12, borderRadius: 10, alignItems: 'center' },
+  crashActionSecondaryText: { color: '#F4F6FF', fontSize: 11, fontWeight: '800' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52 },
   headerCopy: { flex: 1, gap: 3 },
   eyebrow: { color: '#E6BC5C', fontSize: 9, letterSpacing: 2, fontWeight: '800' },
@@ -568,3 +611,48 @@ const styles = StyleSheet.create({
   },
   leaveButtonText: { color: '#F18C95', fontSize: 12, fontWeight: '800' },
 });
+
+type LudoGameErrorBoundaryProps = { readonly children: ReactNode; readonly onExit: () => void; readonly onBackToRoom: () => void };
+type LudoGameErrorBoundaryState = { readonly error: Error | null; readonly componentStack: string };
+
+class LudoGameErrorBoundary extends Component<LudoGameErrorBoundaryProps, LudoGameErrorBoundaryState> {
+  state: LudoGameErrorBoundaryState = { error: null, componentStack: '' };
+
+  static getDerivedStateFromError(error: Error): Partial<LudoGameErrorBoundaryState> {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    this.setState({ error, componentStack: info.componentStack ?? '' });
+  }
+
+  render() {
+    const { error, componentStack } = this.state;
+    if (!error) return this.props.children;
+    const report = [error.message, error.stack, componentStack].filter(Boolean).join('\n\n');
+
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.crashPanel}>
+          <Text style={styles.crashTitle}>The Ludo screen encountered an error</Text>
+          <Text selectable style={styles.crashDetails}>{report}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void Share.share({ message: report })} style={styles.crashAction}>
+            <Text style={styles.crashActionText}>Copy error</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={this.props.onBackToRoom} style={styles.crashActionSecondary}>
+            <Text style={styles.crashActionSecondaryText}>Back to room</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+}
+
+export function LudoGameScreen(props: Props) {
+  return (
+    <LudoGameErrorBoundary onExit={props.onExit} onBackToRoom={props.onBackToRoom}>
+      <LudoGameScreenContent {...props} />
+    </LudoGameErrorBoundary>
+  );
+}
+
