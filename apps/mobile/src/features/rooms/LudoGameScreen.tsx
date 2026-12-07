@@ -195,7 +195,7 @@ function LudoGameScreenContent({
                     accessibilityRole="button"
                     onPress={() =>
                       void Share.share({
-                        message: [sceneError?.message, sceneError?.stack].filter(Boolean).join('\\n\\n'),
+                        message: [sceneError?.message, sceneError?.stack].filter(Boolean).join('\n\n'),
                       })
                     }
                     style={styles.sceneFallbackShare}
