@@ -354,7 +354,7 @@ function createScene(
   });
 
   LUDO_PLAYER_COLORS.forEach((color) => {
-    LUDO_HOME_LANES[color].forEach((position, index) => {
+    LUDO_HOME_LANES[color].forEach((position) => {
       addBox(boardRoot, position.col - 7, 0.02, position.row - 7, 0.91, 0.14, 0.91, 0x1a2338);
       addBox(boardRoot, position.col - 7, 0.1, position.row - 7, 0.74, 0.04, 0.74, COLORS[color]);
     });
