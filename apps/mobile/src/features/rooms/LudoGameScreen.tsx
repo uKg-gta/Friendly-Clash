@@ -11,7 +11,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 import type { LobbyView } from '@friendly-clash/protocol';
@@ -92,7 +91,6 @@ function LudoGameScreenContent({
   const handleSceneError = useCallback((error: Error) => {
     setSceneError({ message: error.message, stack: error.stack });
   }, []);
-  const { height } = useWindowDimensions();
   const players = useMemo(
     () =>
       game.players.map((player) => {
@@ -107,11 +105,9 @@ function LudoGameScreenContent({
     [currentUserId, game.players, lobby],
   );
   const localPlayer = players.find((player) => player.id === currentUserId);
-  const currentPlayer = players.find((player) => player.id === game.currentPlayerId);
   const isMyTurn = !spectator && game.currentPlayerId === currentUserId;
   const canRoll = isMyTurn && game.phase === 'awaiting_roll';
   const winners = game.phase === 'finished' ? players.filter((player) => player.id === game.winnerId) : [];
-  const boardHeight = Math.min(500, Math.max(325, height * 0.49));
 
   const confirmExit = () => {
     Alert.alert('Leave this match?', 'You will leave the room and return to Friendly Clash.', [
@@ -131,202 +127,195 @@ function LudoGameScreenContent({
     <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" onRequestClose={confirmExit}>
       <StatusBar hidden />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.header}>
-          <View style={styles.headerCopy}>
-            <Text style={styles.eyebrow}>FRIENDLY CLASH / LUDO</Text>
-            <Text style={styles.title}>
-              {game.phase === 'finished' ? 'Match complete' : spectator ? 'Spectating match' : 'The match is on'}
-            </Text>
+        <View style={styles.screenContent}>
+          <View style={styles.header}>
+            <View style={styles.statusPill}>
+              <View style={styles.statusDot} />
+              <Text style={styles.statusText}>
+                {game.phase === 'finished' ? 'MATCH COMPLETE' : spectator ? 'SPECTATING' : 'LUDO'}
+              </Text>
+            </View>
+            <View style={styles.headerActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open game settings"
+                onPress={() => setSettingsVisible(true)}
+                style={styles.headerIconButton}
+              >
+                <Text style={styles.headerIcon}>⚙</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Leave match"
+                onPress={confirmExit}
+                style={styles.headerIconButton}
+              >
+                <Text style={styles.headerExitIcon}>✕</Text>
+              </Pressable>
+            </View>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open game settings"
-            onPress={() => setSettingsVisible(true)}
-            style={styles.iconButton}
-          >
-            <Text style={styles.iconText}>⋯</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Leave match"
-            onPress={confirmExit}
-            style={styles.exitButton}
-          >
-            <Text style={styles.exitText}>✕</Text>
-          </Pressable>
-        </View>
 
-        <View style={styles.playerStrip}>
-          {players
-            .filter((player) => player.id !== currentUserId)
-            .map((player) => {
-              const active = game.currentPlayerId === player.id && game.phase !== 'finished';
-              return (
-                <View key={player.id} style={[styles.playerCard, active && styles.playerCardActive]}>
-                  <View style={[styles.avatar, { backgroundColor: PLAYER_COLOR[player.color] }]}>
-                    <Text style={styles.avatarText}>{initials(player.name)}</Text>
-                  </View>
-                  <View style={styles.playerInfo}>
-                    <Text numberOfLines={1} style={styles.playerName}>
-                      {player.name}
-                    </Text>
-                    <View style={styles.playerMeta}>
-                      <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[player.color] }]} />
-                      <Text style={styles.playerState}>
-                        {active ? 'YOUR OPPONENT' : player.isHost ? 'HOST' : player.color.toUpperCase()}
-                      </Text>
+          <View style={styles.playerStrip}>
+            {players
+              .filter((player) => player.id !== currentUserId)
+              .map((player) => {
+                const active = game.currentPlayerId === player.id && game.phase !== 'finished';
+                return (
+                  <View
+                    key={player.id}
+                    style={[
+                      styles.playerCard,
+                      active && {
+                        borderColor: PLAYER_COLOR[player.color],
+                        backgroundColor: '#151c2a',
+                        shadowColor: PLAYER_COLOR[player.color],
+                        shadowOpacity: 0.24,
+                        shadowRadius: 6,
+                        elevation: 2,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.avatar, { backgroundColor: PLAYER_COLOR[player.color] }]}>
+                      <Text style={styles.avatarText}>{initials(player.name)}</Text>
                     </View>
+                    <View style={styles.playerInfo}>
+                      <Text numberOfLines={1} style={styles.playerName}>{player.name}</Text>
+                      <View style={styles.playerMeta}>
+                        <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[player.color] }]} />
+                        <Text style={styles.playerState}>
+                          {active ? 'ACTIVE' : player.isHost ? 'HOST' : player.color.toUpperCase()}
+                        </Text>
+                      </View>
+                    </View>
+                    {active && game.diceValue !== null ? (
+                      <View style={styles.opponentRoll}>
+                        <Text style={styles.opponentRollText}>{game.diceValue}</Text>
+                      </View>
+                    ) : active ? <View style={[styles.activeDot, { backgroundColor: PLAYER_COLOR[player.color] }]} /> : null}
                   </View>
-                  {active ? <View style={styles.activeDot} /> : null}
-                </View>
-              );
-            })}
-        </View>
+                );
+              })}
+          </View>
 
-        <View style={[styles.boardStage, { height: boardHeight }]}>
-          {getLudoBoardMode(sceneError, board3dEnabled) === '2d-fallback' ? (
-            <>
-              <View style={styles.fallbackBoard}>
-                <LudoBoard
-                  game={game}
-                  currentUserId={currentUserId}
-                  spectator={spectator}
-                  reducedMotion={false}
-                  onTokenPress={onMove}
-                />
+          <View style={styles.boardStage}>
+            {getLudoBoardMode(sceneError, board3dEnabled) === '2d-fallback' ? (
+              <>
+                <View style={styles.fallbackBoard}>
+                  <LudoBoard
+                    game={game}
+                    currentUserId={currentUserId}
+                    spectator={spectator}
+                    reducedMotion={false}
+                    onTokenPress={onMove}
+                  />
+                </View>
+                {sceneError || !board3dEnabled ? (
+                  <View style={styles.sceneErrorBanner}>
+                    <Text numberOfLines={2} style={styles.sceneFallbackTitle}>
+                      {sceneError
+                        ? `3D board unavailable: ${sceneError.message}`
+                        : '2D board active · experimental 3D is off'}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setExperimentalBoard(true)}
+                      style={styles.sceneFallbackRetry}
+                    >
+                      <Text style={styles.sceneFallbackRetryText}>Retry 3D</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setSceneError(null)}
+                      style={styles.bannerDismiss}
+                    >
+                      <Text style={styles.sceneFallbackShareText}>Dismiss</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <LudoScene3D game={game} cameraPreset={camera} onTokenPress={onMove} onError={handleSceneError} />
+            )}
+            {game.phase === 'awaiting_move' && isMyTurn ? (
+              <View style={styles.legalMoveDock} pointerEvents="box-none">
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.accessibleMoves}
+                >
+                  {game.legalTokenIndices.map((tokenIndex) => (
+                    <Pressable key={tokenIndex} onPress={() => onMove(tokenIndex)} style={styles.accessibleMove}>
+                      <Text style={styles.accessibleMoveText}>TOKEN {tokenIndex + 1}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
               </View>
-              {sceneError || !board3dEnabled ? (
-                <View style={styles.sceneErrorBanner}>
-                  <Text numberOfLines={2} style={styles.sceneFallbackTitle}>
-                    {sceneError
-                      ? `3D board unavailable: ${sceneError.message}`
-                      : '2D board active · experimental 3D is off'}
-                  </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setExperimentalBoard(true)}
-                    style={styles.sceneFallbackRetry}
-                  >
-                    <Text style={styles.sceneFallbackRetryText}>Retry 3D</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setSceneError(null)}
-                    style={styles.bannerDismiss}
-                  >
-                    <Text style={styles.sceneFallbackShareText}>Dismiss</Text>
-                  </Pressable>
+            ) : null}
+          </View>
+
+          {localPlayer ? (
+            <View
+              style={[
+                styles.localPlayerCard,
+                isMyTurn && game.phase !== 'finished' && {
+                  borderColor: PLAYER_COLOR[localPlayer.color],
+                  shadowColor: PLAYER_COLOR[localPlayer.color],
+                  shadowOpacity: 0.3,
+                  shadowRadius: 8,
+                  elevation: 3,
+                },
+              ]}
+            >
+              <View style={[styles.avatar, styles.localAvatar, { backgroundColor: PLAYER_COLOR[localPlayer.color] }]}>
+                <Text style={styles.avatarText}>{initials(localPlayer.name)}</Text>
+              </View>
+              <View style={styles.playerInfo}>
+                <Text numberOfLines={1} style={styles.localPlayerName}>
+                  {localPlayer.name} <Text style={styles.youTag}>· YOU</Text>
+                </Text>
+                <View style={styles.localPlayerMeta}>
+                  <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[localPlayer.color] }]} />
+                  {isMyTurn && game.phase !== 'finished' ? (
+                    <Text style={styles.yourTurnBadge}>YOUR TURN</Text>
+                  ) : (
+                    <Text style={styles.localPlayerState}>
+                      {game.phase === 'finished' ? 'Match complete' : 'In the game'}
+                    </Text>
+                  )}
+                </View>
+              </View>
+              {canRoll ? (
+                <Pressable accessibilityRole="button" onPress={onRoll} style={styles.rollButton}>
+                  <Text style={styles.rollButtonGlyph}>⚄</Text>
+                  <Text style={styles.rollButtonText}>ROLL</Text>
+                </Pressable>
+              ) : game.diceValue !== null ? (
+                <View style={[styles.diceResult, game.diceValue === 6 && styles.diceResultSix]}>
+                  <Text style={styles.diceResultLabel}>LAST ROLL</Text>
+                  <Text style={styles.diceResultValue}>{game.diceValue}</Text>
                 </View>
               ) : null}
-            </>
-          ) : (
-            <LudoScene3D game={game} cameraPreset={camera} onTokenPress={onMove} onError={handleSceneError} />
-          )}
-          <View pointerEvents="none" style={styles.boardLabel}>
-            <Text style={styles.boardLabelText}>CLASSIC LUDO</Text>
-          </View>
-        </View>
-
-        <View style={styles.turnRow}>
-          <View
-            style={[
-              styles.turnAccent,
-              { backgroundColor: currentPlayer ? PLAYER_COLOR[currentPlayer.color] : '#E6BC5C' },
-            ]}
-          />
-          <View style={styles.turnCopy}>
-            <Text style={styles.turnEyebrow}>
-              {game.phase === 'finished' ? 'WINNER' : game.phase === 'awaiting_move' ? 'MOVE A TOKEN' : 'CURRENT TURN'}
-            </Text>
-            <Text style={styles.turnName}>
-              {game.phase === 'finished'
-                ? (winners[0]?.name ?? 'Winner')
-                : isMyTurn
-                  ? 'Your move'
-                  : (currentPlayer?.name ?? 'Waiting…')}
-            </Text>
-          </View>
-          {game.diceValue !== null ? (
-            <View style={styles.diceResult}>
-              <Text style={styles.diceResultLabel}>LAST ROLL</Text>
-              <Text style={styles.diceResultValue}>{game.diceValue}</Text>
             </View>
           ) : null}
-          {canRoll ? (
-            <Pressable accessibilityRole="button" onPress={onRoll} style={styles.rollButton}>
-              <Text style={styles.rollButtonGlyph}>⚄</Text>
-              <Text style={styles.rollButtonText}>ROLL</Text>
+
+          <View style={styles.socialBar}>
+            <Pressable style={styles.socialButton} onPress={() => showComingSoon('Chat')}>
+              <Text style={styles.socialGlyph}>▤</Text>
+              <Text style={styles.socialLabel}>CHAT</Text>
             </Pressable>
-          ) : null}
-          {game.phase === 'awaiting_move' && isMyTurn ? (
-            <View style={styles.legalHint}>
-              <Text style={styles.legalHintText}>
-                {game.legalTokenIndices.length} legal {game.legalTokenIndices.length === 1 ? 'move' : 'moves'}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        {game.phase === 'awaiting_move' && isMyTurn ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.accessibleMoves}>
-            {game.legalTokenIndices.map((tokenIndex) => (
-              <Pressable key={tokenIndex} onPress={() => onMove(tokenIndex)} style={styles.accessibleMove}>
-                <Text style={styles.accessibleMoveText}>MOVE TOKEN {tokenIndex + 1}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-
-        {localPlayer ? (
-          <View
-            style={[
-              styles.localPlayerCard,
-              game.currentPlayerId === currentUserId && game.phase !== 'finished' && styles.localPlayerActive,
-            ]}
-          >
-            <View style={[styles.avatar, styles.localAvatar, { backgroundColor: PLAYER_COLOR[localPlayer.color] }]}>
-              <Text style={styles.avatarText}>{initials(localPlayer.name)}</Text>
-            </View>
-            <View style={styles.playerInfo}>
-              <Text numberOfLines={1} style={styles.localPlayerName}>
-                {localPlayer.name} <Text style={styles.youTag}>· YOU</Text>
-              </Text>
-              <Text style={styles.localPlayerState}>
-                {game.currentPlayerId === currentUserId ? 'Your turn' : 'In the game'}
-              </Text>
-            </View>
-            <View style={styles.tokenProgress}>
-              {localPlayer.tokens.map((steps, index) => (
-                <View
-                  key={index}
-                  style={[
-                    styles.tokenPip,
-                    { borderColor: PLAYER_COLOR[localPlayer.color] },
-                    steps === 56 && { backgroundColor: PLAYER_COLOR[localPlayer.color] },
-                  ]}
-                />
-              ))}
-            </View>
+            <Pressable style={styles.socialButton} onPress={() => showComingSoon('Reactions')}>
+              <Text style={styles.socialGlyph}>☺</Text>
+              <Text style={styles.socialLabel}>REACT</Text>
+            </Pressable>
+            <Pressable style={styles.socialButton} onPress={() => showComingSoon('Voice')}>
+              <Text style={styles.socialGlyph}>🎙</Text>
+              <Text style={styles.socialLabel}>VOICE</Text>
+            </Pressable>
+            <Pressable style={styles.socialButton} onPress={() => setSettingsVisible(true)}>
+              <Text style={styles.socialGlyph}>⋯</Text>
+              <Text style={styles.socialLabel}>MORE</Text>
+            </Pressable>
           </View>
-        ) : null}
-
-        <View style={styles.socialBar}>
-          <Pressable style={styles.socialButton} onPress={() => showComingSoon('Chat')}>
-            <Text style={styles.socialGlyph}>▤</Text>
-            <Text style={styles.socialLabel}>CHAT</Text>
-          </Pressable>
-          <Pressable style={styles.socialButton} onPress={() => showComingSoon('Reactions')}>
-            <Text style={styles.socialGlyph}>☺</Text>
-            <Text style={styles.socialLabel}>REACT</Text>
-          </Pressable>
-          <Pressable style={styles.socialButton} onPress={() => showComingSoon('Voice')}>
-            <Text style={styles.socialGlyph}>◖</Text>
-            <Text style={styles.socialLabel}>VOICE</Text>
-          </Pressable>
-          <Pressable style={styles.socialButton} onPress={() => setSettingsVisible(true)}>
-            <Text style={styles.socialGlyph}>⚙</Text>
-            <Text style={styles.socialLabel}>MORE</Text>
-          </Pressable>
         </View>
 
         {game.phase === 'finished' ? (
@@ -428,7 +417,8 @@ function LudoGameScreenContent({
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#05070E', paddingHorizontal: 14, paddingTop: 4 },
+  safe: { flex: 1, backgroundColor: '#05070E', paddingHorizontal: 12, paddingTop: 2 },
+  screenContent: { flex: 1, gap: 8 },
   crashPanel: {
     flex: 1,
     padding: 18,
@@ -445,145 +435,119 @@ const styles = StyleSheet.create({
   crashActionText: { color: '#18140b', fontSize: 11, fontWeight: '900' },
   crashActionSecondary: { borderWidth: 1, borderColor: '#59647a', padding: 12, borderRadius: 10, alignItems: 'center' },
   crashActionSecondaryText: { color: '#F4F6FF', fontSize: 11, fontWeight: '800' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52 },
-  headerCopy: { flex: 1, gap: 3 },
-  eyebrow: { color: '#E6BC5C', fontSize: 9, letterSpacing: 2, fontWeight: '800' },
-  title: { color: '#F4F6FF', fontSize: 20, fontWeight: '800', letterSpacing: -0.5 },
-  iconButton: {
-    width: 40,
-    height: 40,
+  header: { height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  statusPill: {
+    height: 28,
+    paddingHorizontal: 11,
     borderRadius: 14,
     backgroundColor: '#111725',
     borderWidth: 1,
-    borderColor: '#222b3b',
+    borderColor: '#293449',
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 7,
   },
-  iconText: { color: '#F4F6FF', fontSize: 24, lineHeight: 25 },
-  exitButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
+  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#E6BC5C' },
+  statusText: { color: '#E6BC5C', fontSize: 9, fontWeight: '900', letterSpacing: 1.3 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  headerIconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#111725',
     borderWidth: 1,
-    borderColor: '#222b3b',
+    borderColor: '#273247',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  exitText: { color: '#aab4c8', fontSize: 17, fontWeight: '700' },
-  playerStrip: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 6, minHeight: 54 },
+  headerIcon: { color: '#E6BC5C', fontSize: 17, fontWeight: '800' },
+  headerExitIcon: { color: '#aab4c8', fontSize: 17, fontWeight: '800' },
+  playerStrip: { flexDirection: 'row', gap: 7, minHeight: 48, maxHeight: 54 },
   playerCard: {
     flex: 1,
     minWidth: 0,
-    borderRadius: 15,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#202a3c',
     backgroundColor: '#0d1320',
-    padding: 7,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  playerCardActive: { borderColor: '#E6BC5C', backgroundColor: '#181b24' },
-  avatar: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#07101b', fontSize: 10, fontWeight: '900' },
+  avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#07101b', fontSize: 9, fontWeight: '900' },
   playerInfo: { flex: 1, minWidth: 0, gap: 2 },
-  playerName: { color: '#EAF0FC', fontSize: 11, fontWeight: '700' },
+  playerName: { color: '#EAF0FC', fontSize: 10, fontWeight: '800' },
   playerMeta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  colorDot: { width: 5, height: 5, borderRadius: 3 },
-  playerState: { color: '#8793aa', fontSize: 7, letterSpacing: 0.65, fontWeight: '800' },
-  activeDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#E6BC5C' },
-  boardStage: { flexGrow: 0, flexShrink: 1, minHeight: 290, marginTop: 0, marginBottom: 5, position: 'relative' },
+  colorDot: { width: 6, height: 6, borderRadius: 3 },
+  playerState: { color: '#8793aa', fontSize: 7, letterSpacing: 0.7, fontWeight: '800' },
+  activeDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#E6BC5C' },
+  opponentRoll: {
+    width: 23,
+    height: 23,
+    borderRadius: 8,
+    backgroundColor: '#201d15',
+    borderWidth: 1,
+    borderColor: '#8d7542',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  opponentRollText: { color: '#F4D58D', fontSize: 12, fontWeight: '900' },
+  boardStage: {
+    flex: 1,
+    minHeight: 240,
+    width: '100%',
+    marginTop: 0,
+    marginBottom: 0,
+    position: 'relative',
+    overflow: 'hidden',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#1d293b',
+    backgroundColor: '#05070E',
+  },
   fallbackBoard: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   sceneErrorBanner: {
+    position: 'absolute',
+    top: 7,
+    left: 7,
+    right: 7,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    marginHorizontal: 3,
-    marginBottom: 4,
     paddingHorizontal: 9,
     paddingVertical: 6,
     borderRadius: 9,
     borderWidth: 1,
     borderColor: '#8a4850',
-    backgroundColor: '#111725',
+    backgroundColor: 'rgba(17,23,37,0.96)',
+    zIndex: 6,
   },
   bannerDismiss: { paddingHorizontal: 5, paddingVertical: 6 },
-  sceneFallbackPanel: {
+  sceneFallbackTitle: { flex: 1, color: '#F4F6FF', fontSize: 10, fontWeight: '900' },
+  sceneFallbackRetry: { backgroundColor: '#E6BC5C', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
+  sceneFallbackRetryText: { color: '#18140b', fontSize: 9, fontWeight: '900' },
+  sceneFallbackShareText: { color: '#F4F6FF', fontSize: 9, fontWeight: '800' },
+  legalMoveDock: {
     position: 'absolute',
     left: 7,
     right: 7,
     bottom: 7,
-    maxHeight: 142,
-    padding: 9,
-    gap: 5,
-    borderRadius: 13,
+    minHeight: 37,
+    justifyContent: 'center',
+    paddingHorizontal: 7,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#8a4850',
-    backgroundColor: 'rgba(17,23,37,0.97)',
+    borderColor: 'rgba(230,188,92,0.4)',
+    backgroundColor: 'rgba(5,7,14,0.84)',
     zIndex: 5,
   },
-  sceneFallbackTitle: { color: '#F4F6FF', fontSize: 11, fontWeight: '900' },
-  sceneFallbackDetailsScroll: { maxHeight: 48 },
-  sceneFallbackHint: { color: '#aab4c8', fontSize: 9 },
-  sceneFallbackActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
-  sceneFallbackRetry: { backgroundColor: '#E6BC5C', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
-  sceneFallbackRetryText: { color: '#18140b', fontSize: 9, fontWeight: '900' },
-  sceneFallbackShare: {
-    borderWidth: 1,
-    borderColor: '#59647a',
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    borderRadius: 8,
-  },
-  sceneFallbackShareText: { color: '#F4F6FF', fontSize: 9, fontWeight: '800' },
-  boardLabel: {
-    position: 'absolute',
-    left: 8,
-    bottom: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(5,7,14,0.72)',
-  },
-  boardLabelText: { color: '#65728c', fontSize: 8, letterSpacing: 1.6, fontWeight: '800' },
-  turnRow: {
-    minHeight: 58,
-    borderRadius: 17,
-    backgroundColor: '#101725',
-    borderWidth: 1,
-    borderColor: '#232e43',
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 9,
-    gap: 9,
-  },
-  turnAccent: { width: 3, height: 34, borderRadius: 3 },
-  turnCopy: { flex: 1, gap: 2 },
-  turnEyebrow: { color: '#8591aa', fontSize: 8, letterSpacing: 1.5, fontWeight: '800' },
-  turnName: { color: '#F5F6FA', fontSize: 14, fontWeight: '800' },
-  diceResult: { alignItems: 'center', minWidth: 34 },
-  diceResultLabel: { color: '#71809a', fontSize: 6, letterSpacing: 0.8, fontWeight: '800' },
-  diceResultValue: { color: '#E6BC5C', fontSize: 19, fontWeight: '900' },
-  rollButton: {
-    minWidth: 72,
-    height: 42,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    backgroundColor: '#E6BC5C',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 5,
-  },
-  rollButtonGlyph: { color: '#17130a', fontSize: 17 },
-  rollButtonText: { color: '#17130a', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
-  legalHint: { paddingHorizontal: 8, paddingVertical: 7, borderRadius: 10, backgroundColor: '#192439' },
-  legalHintText: { color: '#E6BC5C', fontSize: 9, fontWeight: '800' },
-  accessibleMoves: { gap: 7, paddingTop: 6 },
+  accessibleMoves: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 4 },
   accessibleMove: {
     paddingHorizontal: 11,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#75613a',
@@ -591,34 +555,61 @@ const styles = StyleSheet.create({
   },
   accessibleMoveText: { color: '#E6BC5C', fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
   localPlayerCard: {
-    marginTop: 7,
-    borderRadius: 17,
+    minHeight: 61,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#202b3e',
     backgroundColor: '#0d1421',
-    padding: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
   },
-  localPlayerActive: { borderColor: '#E6BC5C' },
-  localAvatar: { width: 34, height: 34, borderRadius: 11 },
+  localAvatar: { width: 38, height: 38, borderRadius: 19 },
   localPlayerName: { color: '#F4F6FF', fontSize: 12, fontWeight: '800' },
   youTag: { color: '#9ca7bd', fontSize: 9, fontWeight: '700' },
+  localPlayerMeta: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  yourTurnBadge: { color: '#E6BC5C', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
   localPlayerState: { color: '#9AA6BD', fontSize: 9 },
-  tokenProgress: { flexDirection: 'row', gap: 5 },
-  tokenPip: { width: 9, height: 9, borderWidth: 1.5, borderRadius: 5, backgroundColor: 'transparent' },
-  socialBar: {
+  diceResult: {
+    minWidth: 42,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#354158',
+    backgroundColor: '#111a29',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  diceResultSix: { borderColor: '#E6BC5C', backgroundColor: '#272418' },
+  diceResultLabel: { color: '#8b97ad', fontSize: 6, letterSpacing: 0.8, fontWeight: '800' },
+  diceResultValue: { color: '#E6BC5C', fontSize: 18, fontWeight: '900' },
+  rollButton: {
+    minWidth: 82,
+    height: 40,
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    backgroundColor: '#E6BC5C',
+    borderWidth: 1,
+    borderColor: '#f5d78f',
+    alignItems: 'center',
+    justifyContent: 'center',
     flexDirection: 'row',
+    gap: 5,
+  },
+  rollButtonGlyph: { color: '#17130a', fontSize: 17 },
+  rollButtonText: { color: '#17130a', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  socialBar: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-around',
-    marginTop: 8,
-    marginBottom: 4,
-    paddingVertical: 5,
     borderTopWidth: 1,
     borderTopColor: '#182234',
   },
-  socialButton: { alignItems: 'center', gap: 2, minWidth: 54, paddingVertical: 3 },
-  socialGlyph: { color: '#E6BC5C', fontSize: 18, fontWeight: '700' },
+  socialButton: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, height: 54 },
+  socialGlyph: { color: '#E6BC5C', fontSize: 19, fontWeight: '700', lineHeight: 24 },
   socialLabel: { color: '#7f8aa1', fontSize: 7, letterSpacing: 1, fontWeight: '800' },
   resultOverlay: {
     ...StyleSheet.absoluteFill,
@@ -626,6 +617,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
+    zIndex: 10,
   },
   resultCard: {
     width: '100%',
@@ -652,7 +644,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   resultButtonText: { color: '#18140b', fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
-  settingsBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.52)', justifyContent: 'flex-end' },
+  settingsBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.52)', justifyContent: 'flex-end', zIndex: 12 },
   settingsPanel: {
     backgroundColor: '#101725',
     borderTopLeftRadius: 26,
