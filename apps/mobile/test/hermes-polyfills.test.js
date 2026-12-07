@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { URL } from 'node:url';
 
 test('Hermes compatibility installs no-op finalizers and strong WeakRef fallback only when absent', async () => {
   const source = await readFile(new URL('../src/lib/hermes-polyfills.js', import.meta.url), 'utf8');
-  const context = vm.createContext({ console });
+  const context = vm.createContext();
   vm.runInContext(`
     globalThis.FinalizationRegistry = undefined;
     globalThis.WeakRef = undefined;
