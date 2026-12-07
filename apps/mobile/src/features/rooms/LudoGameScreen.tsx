@@ -65,6 +65,7 @@ function LudoGameScreenContent({
   onRoll,
   onMove,
   onExit,
+  onBackToRoom,
 }: Props) {
   const [camera, setCamera] = useState<CameraPreset>('isometric');
   const [settingsVisible, setSettingsVisible] = useState(false);
