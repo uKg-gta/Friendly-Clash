@@ -721,24 +721,24 @@ function createScene(
   // ShapeGeometry is rotated -PI/2 around X, so local Y is inverted into world Z.
   const wedgePoints = [
     [
-      [-1.48, 1.48],
       [-1.48, -1.48],
       [0, 0],
-    ],
-    [
       [-1.48, 1.48],
-      [1.48, 1.48],
-      [0, 0],
     ],
     [
-      [1.48, 1.48],
+      [-1.48, -1.48],
       [1.48, -1.48],
       [0, 0],
     ],
     [
       [1.48, -1.48],
-      [-1.48, -1.48],
+      [1.48, 1.48],
       [0, 0],
+    ],
+    [
+      [-1.48, 1.48],
+      [0, 0],
+      [1.48, 1.48],
     ],
   ];
   wedgePoints.forEach((points, index) => {
@@ -933,7 +933,7 @@ function createScene(
       token.scale.setScalar(stack.length > 1 ? 1 : 1.2);
       const target = new THREE.Vector3(
         record.position.col - 7 + offset[0],
-        record.steps === -1 ? 0.28 : 0.12,
+        record.steps === -1 ? 0.18 : 0.12,
         record.position.row - 7 + offset[1],
       );
       const priorPlayer = previousGame?.players.find((player) => player.id === record.player.id);
@@ -1013,13 +1013,31 @@ function createScene(
         6: new THREE.Euler(Math.PI, 0, 0),
       };
       const targetEuler = targetEulerByValue[game.diceValue] ?? targetEulerByValue[1]!;
+      const activeColor = game.players.find((player) => player.id === game.currentPlayerId)?.color ?? 'blue';
+      const startCorners: Record<LudoPlayerColor, readonly [number, number]> = {
+        red: [-3.2, -3.2],
+        green: [3.2, -3.2],
+        yellow: [3.2, 3.2],
+        blue: [-3.2, 3.2],
+      };
+      const startCorner = startCorners[activeColor];
       const rollCount = Number(die.userData.rollCount ?? 0) + 1;
       die.userData.rollCount = rollCount;
+      const yaw = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        (((rollCount * 3) % 9) - 4) * 0.055,
+      );
+      const targetQuaternion = new THREE.Quaternion().setFromEuler(targetEuler).premultiply(yaw);
+      const startPosition = new THREE.Vector3(startCorner[0], 2.2, startCorner[1]);
+      const endPosition = new THREE.Vector3(0, 1.38, 0);
+      die.position.copy(startPosition);
       die.userData.rollAnimation = {
         startedAt: now,
-        duration: 760,
+        duration: 620,
+        startPosition,
+        endPosition,
         startQuaternion: die.quaternion.clone(),
-        targetQuaternion: new THREE.Quaternion().setFromEuler(targetEuler),
+        targetQuaternion,
         spinAxis: new THREE.Vector3(0.72 + (rollCount % 3) * 0.12, 0.9, 0.46).normalize(),
       };
       if (game.diceValue === 6) triggerCameraShake(0.075);
@@ -1099,12 +1117,17 @@ function createScene(
     const rollAnimation = die.userData.rollAnimation as {
       startedAt: number;
       duration: number;
+      startPosition: THREE.Vector3;
+      endPosition: THREE.Vector3;
       startQuaternion: THREE.Quaternion;
       targetQuaternion: THREE.Quaternion;
       spinAxis: THREE.Vector3;
     } | undefined;
     if (rollAnimation) {
       const progress = THREE.MathUtils.clamp((now - rollAnimation.startedAt) / rollAnimation.duration, 0, 1);
+      const travelEase = 1 - Math.pow(1 - progress, 3);
+      die.position.lerpVectors(rollAnimation.startPosition, rollAnimation.endPosition, travelEase);
+      die.position.y += Math.sin(progress * Math.PI) * 0.36 * (1 - progress * 0.25);
       if (progress < 0.74) {
         const spin = new THREE.Quaternion().setFromAxisAngle(rollAnimation.spinAxis, (progress / 0.74) * Math.PI * 6.5);
         die.quaternion.copy(rollAnimation.startQuaternion).premultiply(spin);
@@ -1115,10 +1138,9 @@ function createScene(
         const settleStart = rollAnimation.startQuaternion.clone().premultiply(spin);
         die.quaternion.copy(settleStart).slerp(rollAnimation.targetQuaternion, easedSettle);
       }
-      die.position.y = 1.38 + Math.sin(progress * Math.PI * 2) * (1 - progress) * 0.23;
       if (progress >= 1) {
         die.quaternion.copy(rollAnimation.targetQuaternion);
-        die.position.y = 1.38;
+        die.position.copy(rollAnimation.endPosition);
         die.userData.rollAnimation = undefined;
       } else animating = true;
     }
