@@ -104,6 +104,7 @@ type SceneApi = {
   setPreset: (preset: CameraPreset) => void;
   setOrientation: (color: LudoPlayerColor) => void;
   resize: (width: number, height: number) => void;
+  syncViewport: () => void;
   dispose: () => void;
 };
 type Props = {
@@ -154,7 +155,10 @@ function addInstancedBoxes(
   const geometry = sharedGeometry(`box-${width}-${height}-${depth}`, () => new THREE.BoxGeometry(width, height, depth));
   const material = sharedMaterial(
     materialKey,
-    () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.74, metalness: 0.08 }),
+    () =>
+      materialKey === 'board-outline-material'
+        ? new THREE.MeshBasicMaterial({ color: 0xffffff })
+        : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0.08 }),
   );
   const mesh = new THREE.InstancedMesh(geometry, material, items.length);
   const transform = new THREE.Object3D();
@@ -181,7 +185,7 @@ function addInstancedYardSymbols(
     const geometry = createSymbolGeometry(color, 0.36);
     const material = sharedMaterial(
       'yard-symbol-material',
-      () => new THREE.MeshBasicMaterial({ color: 0xf4f0e7, side: THREE.DoubleSide }),
+      () => new THREE.MeshBasicMaterial({ color: 0xf4f0e7, side: THREE.DoubleSide, transparent: true, opacity: 0.35 }),
     );
     const mesh = new THREE.InstancedMesh(geometry, material, matching.length);
     const transform = new THREE.Object3D();
@@ -582,17 +586,13 @@ function createScene(
     sharedGeometry('yard-disc-geometry', () => new THREE.CylinderGeometry(0.37, 0.37, 0.1, 20)),
     sharedMaterial(
       'yard-disc-material',
-      () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.68, metalness: 0.28 }),
+      () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, metalness: 0.24 }),
     ),
     yardDiscs.length,
   );
   const yardEdgeMesh = new THREE.InstancedMesh(
-    sharedGeometry('yard-edge-geometry', () => new THREE.TorusGeometry(0.31, 0.018, 6, 20)),
-    sharedMaterial(
-      'yard-edge-material',
-      () =>
-        new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x111111, roughness: 0.58 }),
-    ),
+    sharedGeometry('yard-edge-geometry', () => new THREE.TorusGeometry(0.31, 0.02, 6, 24)),
+    sharedMaterial('yard-edge-material', () => new THREE.MeshBasicMaterial({ color: 0xffffff })),
     yardEdges.length,
   );
   const yardTransform = new THREE.Object3D();
@@ -924,8 +924,8 @@ function createScene(
       scheduleRender();
     },
     resize: (nextWidth, nextHeight) => {
-      const safeWidth = Math.max(nextWidth, 1);
-      const safeHeight = Math.max(nextHeight, 1);
+      const safeWidth = Math.max(Math.round(nextWidth), 1);
+      const safeHeight = Math.max(Math.round(nextHeight), 1);
       viewportSize.width = safeWidth;
       viewportSize.height = safeHeight;
       camera.aspect = safeWidth / safeHeight;
@@ -935,9 +935,25 @@ function createScene(
       canvas.clientWidth = safeWidth;
       canvas.clientHeight = safeHeight;
       renderer.setSize(safeWidth, safeHeight, false);
+      renderer.setViewport(0, 0, safeWidth, safeHeight);
+      gl.viewport(0, 0, safeWidth, safeHeight);
       fitDistance.value = getFitDistance(safeWidth, safeHeight, cameraGoal.theta, cameraGoal.phi);
       cameraGoal.distance = fitDistance.value;
+      cameraDistance.value = fitDistance.value;
+      setCameraPosition();
       scheduleRender();
+    },
+    syncViewport: () => {
+      if (stopped) return;
+      const bw = gl.drawingBufferWidth;
+      const bh = gl.drawingBufferHeight;
+      if (bw > 0 && bh > 0 && (bw !== viewportSize.width || bh !== viewportSize.height)) {
+        api.resize(bw, bh);
+      } else {
+        renderer.setViewport(0, 0, viewportSize.width, viewportSize.height);
+        gl.viewport(0, 0, viewportSize.width, viewportSize.height);
+        scheduleRender();
+      }
     },
     orbit: (dx, dy) => {
       cameraGoal.theta -= dx * 0.008;
@@ -1049,6 +1065,14 @@ function createScene(
     try {
       const deltaMs = lastFrameAt === 0 ? 16 : Math.min(50, Math.max(1, timestamp - lastFrameAt));
       lastFrameAt = timestamp;
+      if (
+        gl.drawingBufferWidth > 0 &&
+        gl.drawingBufferHeight > 0 &&
+        (gl.drawingBufferWidth !== viewportSize.width || gl.drawingBufferHeight !== viewportSize.height)
+      ) {
+        api.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
+      }
+      renderer.setViewport(0, 0, viewportSize.width, viewportSize.height);
       const animating = render(deltaMs);
       renderer.render(scene, camera);
       gl.endFrameEXP();
@@ -1111,7 +1135,22 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
   }, [cameraPreset]);
 
   const tapActionTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resizeTimers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
   const glContext = useRef<ExpoWebGLRenderingContext | null>(null);
+  const scheduleViewportSync = useCallback(() => {
+    resizeTimers.current.forEach((timer) => clearTimeout(timer));
+    resizeTimers.current = [];
+    const sync = () => {
+      const gl = glContext.current;
+      if (!gl || !sceneApi.current) return;
+      if (gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0) {
+        surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+      }
+      sceneApi.current.syncViewport();
+    };
+    sync();
+    resizeTimers.current = [setTimeout(sync, 60), setTimeout(sync, 180), setTimeout(sync, 380)];
+  }, []);
   const onContextCreate = useCallback(
     (gl: ExpoWebGLRenderingContext) => {
       try {
@@ -1128,6 +1167,7 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
           gameRef.current.players.find((p) => p.id === gameRef.current.viewerPlayerId)?.color ?? 'blue',
         );
         api.setPreset(cameraPresetRef.current);
+        scheduleViewportSync();
       } catch (cause) {
         sceneApi.current?.dispose();
         sceneApi.current = null;
@@ -1137,7 +1177,7 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
         onError(reported);
       }
     },
-    [onError],
+    [onError, scheduleViewportSync],
   );
 
   const panResponder = useMemo(
@@ -1205,6 +1245,10 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
               gesture.current.lastTapAt = now;
               const x = event.nativeEvent.locationX;
               const y = event.nativeEvent.locationY;
+              const gl = glContext.current;
+              if (gl && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0) {
+                surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+              }
               const tokenIndex =
                 sceneApi.current?.hitTest(
                   (x / Math.max(layoutSize.current.width, 1)) * surfaceSize.current.width,
@@ -1237,6 +1281,8 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
   useEffect(
     () => () => {
       if (tapActionTimeout.current) clearTimeout(tapActionTimeout.current);
+      resizeTimers.current.forEach((timer) => clearTimeout(timer));
+      resizeTimers.current = [];
       sceneApi.current?.dispose();
       sceneApi.current = null;
     },
@@ -1251,11 +1297,7 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
           width: event.nativeEvent.layout.width,
           height: event.nativeEvent.layout.height,
         };
-        const gl = glContext.current;
-        if (gl && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0) {
-          surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
-          sceneApi.current?.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
-        }
+        scheduleViewportSync();
       }}
       {...panResponder.panHandlers}
     >
