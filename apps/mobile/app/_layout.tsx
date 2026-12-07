@@ -1,3 +1,4 @@
+import '@/lib/hermes-polyfills';
 import { useEffect } from 'react';
 import '@/lib/install-crash-handler';
 import { StyleSheet, Text, View } from 'react-native';
