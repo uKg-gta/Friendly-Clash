@@ -187,7 +187,7 @@ function LudoGameScreenContent({
                         </Text>
                       </View>
                     </View>
-                    {active && game.diceValue !== null ? (
+                    {active && game.phase === 'awaiting_move' && game.diceValue !== null ? (
                       <View style={styles.opponentRoll}>
                         <Text style={styles.opponentRollText}>{game.diceValue}</Text>
                       </View>
@@ -289,7 +289,7 @@ function LudoGameScreenContent({
                   <Text style={styles.rollButtonGlyph}>⚄</Text>
                   <Text style={styles.rollButtonText}>ROLL</Text>
                 </Pressable>
-              ) : game.diceValue !== null ? (
+              ) : game.phase === 'awaiting_move' && game.diceValue !== null ? (
                 <View style={[styles.diceResult, game.diceValue === 6 && styles.diceResultSix]}>
                   <Text style={styles.diceResultLabel}>LAST ROLL</Text>
                   <Text style={styles.diceResultValue}>{game.diceValue}</Text>
@@ -300,7 +300,7 @@ function LudoGameScreenContent({
 
           <View style={styles.socialBar}>
             <Pressable style={styles.socialButton} onPress={() => showComingSoon('Chat')}>
-              <Text style={styles.socialGlyph}>▤</Text>
+              <Text style={styles.socialGlyph}>🗨</Text>
               <Text style={styles.socialLabel}>CHAT</Text>
             </Pressable>
             <Pressable style={styles.socialButton} onPress={() => showComingSoon('Reactions')}>
