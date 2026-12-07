@@ -652,8 +652,8 @@ function createScene(
     LUDO_YARD_POSITIONS[color].forEach((position) => {
       const x = position.col - 7,
         z = position.row - 7;
-      yardDiscs.push({ x, y: 0.14, z, color: 0x17203f });
-      yardEdges.push({ x, y: 0.18, z, color: COLORS[color] });
+      yardDiscs.push({ x, y: 0.24, z, color: 0x17203f });
+      yardEdges.push({ x, y: 0.28, z, color: COLORS[color] });
       yardSymbols.push({ color, x, z });
     });
   });
@@ -912,7 +912,7 @@ function createScene(
       token.scale.setScalar(stack.length > 1 ? 1 : 1.2);
       const target = new THREE.Vector3(
         record.position.col - 7 + offset[0],
-        record.steps === -1 ? 0.28 : 0.09,
+        record.steps === -1 ? 0.28 : 0.12,
         record.position.row - 7 + offset[1],
       );
       const priorPlayer = previousGame?.players.find((player) => player.id === record.player.id);
@@ -927,7 +927,7 @@ function createScene(
           const firstStep = priorSteps < 0 ? 0 : priorSteps + 1;
           for (let step = firstStep; step <= record.steps; step += 1) {
             const position = getLudoBoardPosition(record.player.color, step, record.tokenIndex);
-            if (position) points.push(new THREE.Vector3(position.col - 7, 0.09, position.row - 7));
+            if (position) points.push(new THREE.Vector3(position.col - 7, 0.12, position.row - 7));
           }
           if (points.length > 0) points[points.length - 1] = target.clone();
         }
