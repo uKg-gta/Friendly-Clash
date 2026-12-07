@@ -35,12 +35,6 @@ const LANE_FILL: Record<LudoPlayerColor, number> = {
   yellow: 0x9b741c,
   blue: 0x3159aa,
 };
-const PLAYER_SYMBOLS: Record<LudoPlayerColor, string> = {
-  red: '▲',
-  green: '●',
-  yellow: '◆',
-  blue: '■',
-};
 const sharedGeometries = new Map<string, THREE.BufferGeometry>();
 const sharedMaterials = new Map<string, THREE.Material>();
 let activeSceneCount = 0;
