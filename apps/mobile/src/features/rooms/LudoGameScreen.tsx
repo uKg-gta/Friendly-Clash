@@ -600,8 +600,8 @@ const styles = StyleSheet.create({
   yourTurnBadge: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
   localPlayerState: { color: '#9AA6BD', fontSize: 11 },
   diceResult: {
-    minWidth: 52,
-    height: 48,
+    minWidth: 60,
+    height: 56,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#354158',
@@ -611,7 +611,7 @@ const styles = StyleSheet.create({
   },
   diceResultSix: { borderColor: '#E6BC5C', backgroundColor: '#272418' },
   diceResultLabel: { color: '#8b97ad', fontSize: 11, letterSpacing: 0.8, fontWeight: '800' },
-  diceResultValue: { color: '#E6BC5C', fontSize: 18, fontWeight: '900' },
+  diceResultValue: { color: '#E6BC5C', fontSize: 24, fontWeight: '900' },
   rollButton: {
     minWidth: 92,
     height: 48,
