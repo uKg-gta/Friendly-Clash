@@ -746,54 +746,208 @@ function createScene(
     scheduleRender();
   };
 
-  const render = () => {
-    orbit.theta += (cameraGoal.theta - orbit.theta) * 0.08;
-    orbit.phi += (cameraGoal.phi - orbit.phi) * 0.08;
-    cameraDistance.value += (cameraGoal.distance - cameraDistance.value) * 0.08;
-    setCameraPosition();
+  const render = (deltaMs: number): boolean => {
+    const now = Date.now();
+    const blend = 1 - Math.exp(-Math.max(1, deltaMs) / 95);
+    let animating = false;
+    const cameraDelta =
+      Math.abs(cameraGoal.theta - orbit.theta) +
+      Math.abs(cameraGoal.phi - orbit.phi) +
+      Math.abs(cameraGoal.distance - cameraDistance.value);
+    if (cameraDelta > 0.002) {
+      orbit.theta += (cameraGoal.theta - orbit.theta) * blend;
+      orbit.phi += (cameraGoal.phi - orbit.phi) * blend;
+      cameraDistance.value += (cameraGoal.distance - cameraDistance.value) * blend;
+      setCameraPosition();
+      animating = true;
+    }
+
     tokenMeshes.forEach((token) => {
+      const animation = token.userData.animation;
       const target = token.userData.target;
-      if (target) {
-        token.position.lerp(target, 0.22);
-        const legalBob = token.userData.legal ? Math.sin(Date.now() * 0.006) * 0.045 : 0;
-        token.position.y = target.y + legalBob;
+      if (animation) {
+        const progress = THREE.MathUtils.clamp((now - animation.startedAt) / animation.duration, 0, 1);
+        const segmentPosition = progress * animation.points.length;
+        const segmentIndex = Math.min(animation.points.length - 1, Math.floor(segmentPosition));
+        const segmentProgress = progress >= 1 ? 1 : segmentPosition - segmentIndex;
+        const eased = segmentProgress * segmentProgress * (3 - 2 * segmentProgress);
+        const from = segmentIndex === 0 ? animation.start : animation.points[segmentIndex - 1]!;
+        const to = animation.points[segmentIndex]!;
+        token.position.lerpVectors(from, to, eased);
+        const hop = animation.capture
+          ? Math.sin(progress * Math.PI) * 0.82
+          : Math.sin(segmentProgress * Math.PI) * 0.17;
+        token.position.y += hop;
+        if (progress >= 1) {
+          if (target) token.position.copy(target);
+          token.userData.animation = undefined;
+        } else {
+          animating = true;
+        }
+      } else if (target) {
+        const distance = token.position.distanceTo(target);
+        if (distance > 0.004) {
+          token.position.lerp(target, blend);
+          animating = true;
+        } else {
+          token.position.copy(target);
+        }
       }
-      const legal = Boolean(token.userData.legal);
-      const pulse = legal ? 1 + Math.sin(Date.now() * 0.006) * 0.07 : 1;
-      const halo = token.userData.halo;
-      if (halo) {
-        halo.visible = legal;
-        const haloPulse = legal ? 1 + Math.sin(Date.now() * 0.006) * 0.12 : 1;
-        halo.scale.setScalar(haloPulse);
-        (halo.material as THREE.MeshBasicMaterial).opacity = legal ? 0.48 + Math.sin(Date.now() * 0.006) * 0.12 : 0;
-      }
-      const body = token.children[2] as THREE.Mesh;
-      body.scale.setScalar(pulse);
-      const material = body.material as THREE.MeshStandardMaterial;
-      material.emissive.setHex(
-        legal
-          ? COLORS[gameRef.current?.players.find((p) => p.id === token.userData.playerId)?.color ?? 'blue']
-          : 0x000000,
-      );
-      material.emissiveIntensity = legal ? 0.32 : 0;
     });
+
     const dieTargetX = die.userData.targetX as number | undefined;
     const dieTargetY = die.userData.targetY as number | undefined;
     const dieTargetZ = die.userData.targetZ as number | undefined;
     if (dieTargetX !== undefined && dieTargetY !== undefined && dieTargetZ !== undefined) {
-      die.rotation.x += (dieTargetX - die.rotation.x) * 0.12;
-      die.rotation.y += (dieTargetY - die.rotation.y) * 0.12;
-      die.rotation.z += (dieTargetZ - die.rotation.z) * 0.12;
-      if (Math.abs(dieTargetX - die.rotation.x) < 0.015) {
+      die.rotation.x += (dieTargetX - die.rotation.x) * blend;
+      die.rotation.y += (dieTargetY - die.rotation.y) * blend;
+      die.rotation.z += (dieTargetZ - die.rotation.z) * blend;
+      const remaining = Math.abs(dieTargetX - die.rotation.x) + Math.abs(dieTargetY - die.rotation.y) + Math.abs(dieTargetZ - die.rotation.z);
+      if (remaining < 0.012) {
+        die.rotation.set(dieTargetX, dieTargetY, dieTargetZ);
         die.userData.targetX = undefined;
         die.userData.targetY = undefined;
         die.userData.targetZ = undefined;
-        die.rotation.x = dieTargetX;
-        die.rotation.y = dieTargetY;
-        die.rotation.z = dieTargetZ;
+      } else {
+        animating = true;
       }
     }
+    return animating;
   };
+  const gameRef: { current: LudoPublicView | null } = { current: null };
+  const api: SceneApi & {
+    update: (game: LudoPublicView, diceRollSequence: number) => void;
+    hitTest: (x: number, y: number) => number | null;
+    orbit: (dx: number, dy: number) => void;
+    zoom: (scale: number) => void;
+  } = {
+    update: (game, diceRollSequence) => {
+      if (stopped) return;
+      try {
+        const previousGame = gameRef.current;
+        gameRef.current = game;
+        update(game, previousGame, diceRollSequence);
+      } catch (cause) {
+        reportError('LudoScene3D update', cause);
+      }
+    },
+    setPreset: (preset) => {
+      activePreset.value = preset;
+      if (preset === 'top') {
+        cameraGoal.theta = 0;
+        cameraGoal.phi = 0.06;
+      } else if (preset === 'cinematic') {
+        cameraGoal.theta = 0.78;
+        cameraGoal.phi = 1.02;
+      } else {
+        cameraGoal.theta = 0.68;
+        cameraGoal.phi = 0.72;
+      }
+      cameraGoal.distance = getFitDistance(viewportSize.width, viewportSize.height, cameraGoal.theta, cameraGoal.phi);
+      fitDistance.value = cameraGoal.distance;
+      scheduleRender();
+    },
+    setOrientation: (color) => {
+      const order = LUDO_PLAYER_COLORS.indexOf(color);
+      const seatRotation = [Math.PI / 2, Math.PI, -Math.PI / 2, 0] as const;
+      boardRotation.value = seatRotation[order] ?? 0;
+      boardRoot.rotation.y = boardRotation.value;
+      fitDistance.value = getFitDistance(viewportSize.width, viewportSize.height, cameraGoal.theta, cameraGoal.phi);
+      cameraGoal.distance = fitDistance.value;
+      scheduleRender();
+    },
+    resize: (nextWidth, nextHeight) => {
+      const safeWidth = Math.max(nextWidth, 1);
+      const safeHeight = Math.max(nextHeight, 1);
+      viewportSize.width = safeWidth;
+      viewportSize.height = safeHeight;
+      camera.aspect = safeWidth / safeHeight;
+      camera.updateProjectionMatrix();
+      canvas.width = safeWidth;
+      canvas.height = safeHeight;
+      canvas.clientWidth = safeWidth;
+      canvas.clientHeight = safeHeight;
+      renderer.setSize(safeWidth, safeHeight, false);
+      fitDistance.value = getFitDistance(safeWidth, safeHeight, cameraGoal.theta, cameraGoal.phi);
+      cameraGoal.distance = fitDistance.value;
+      scheduleRender();
+    },
+    orbit: (dx, dy) => {
+      cameraGoal.theta -= dx * 0.008;
+      cameraGoal.phi = THREE.MathUtils.clamp(cameraGoal.phi + dy * 0.005, 0.22, 1.35);
+      scheduleRender();
+    },
+    zoom: (scale) => {
+      cameraGoal.distance = THREE.MathUtils.clamp(
+        cameraGoal.distance / scale,
+        fitDistance.value * 0.62,
+        fitDistance.value * 1.45,
+      );
+      scheduleRender();
+    },
+    hitTest: (x, y) => {
+      pointer.set((x / viewportSize.width) * 2 - 1, -(y / viewportSize.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(tokenRaycastMeshes, true);
+      for (const hit of hits) {
+        let item: THREE.Object3D | null = hit.object;
+        while (item && !tokenByKey.has(String(item.userData.playerId) + ':' + String(item.userData.tokenIndex))) {
+          item = item.parent;
+        }
+        if (!item) continue;
+        const playerId = item.userData.playerId as string;
+        const tokenIndex = item.userData.tokenIndex as number;
+        const token = tokenByKey.get(playerId + ':' + tokenIndex);
+        if (token?.userData.legal) return tokenIndex;
+      }
+
+      camera.updateMatrixWorld();
+      const tap = new THREE.Vector2(x, y);
+      let nearestIndex: number | null = null;
+      let nearestDistance = Math.min(viewportSize.width, viewportSize.height) * 0.13;
+      tokenByKey.forEach((token) => {
+        if (!token.userData.legal) return;
+        const world = token.getWorldPosition(new THREE.Vector3()).project(camera);
+        const screen = new THREE.Vector2(
+          (world.x + 1) * 0.5 * viewportSize.width,
+          (1 - world.y) * 0.5 * viewportSize.height,
+        );
+        const distance = screen.distanceTo(tap);
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearestIndex = token.userData.tokenIndex ?? null;
+        }
+      });
+      return nearestIndex;
+    },
+    dispose: () => {
+      stopAnimation();
+      const localGeometries = new Set<THREE.BufferGeometry>();
+      const localMaterials = new Set<THREE.Material>();
+      const cachedGeometries = new Set(sharedGeometries.values());
+      const cachedMaterials = new Set(sharedMaterials.values());
+      scene.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (mesh.geometry && !cachedGeometries.has(mesh.geometry)) localGeometries.add(mesh.geometry);
+        if (Array.isArray(mesh.material)) {
+          mesh.material.forEach((material) => { if (!cachedMaterials.has(material)) localMaterials.add(material); });
+        } else if (mesh.material && !cachedMaterials.has(mesh.material)) {
+          localMaterials.add(mesh.material);
+        }
+      });
+      localGeometries.forEach((geometry) => geometry.dispose());
+      localMaterials.forEach((material) => material.dispose());
+      renderer.dispose();
+      activeSceneCount = Math.max(0, activeSceneCount - 1);
+      if (activeSceneCount === 0) {
+        sharedGeometries.forEach((geometry) => geometry.dispose());
+        sharedMaterials.forEach((material) => material.dispose());
+        sharedGeometries.clear();
+        sharedMaterials.clear();
+      }
+    },
+  };
+
   const gameRef: { current: LudoPublicView | null } = { current: null };
   const api: SceneApi & {
     update: (game: LudoPublicView) => void;
