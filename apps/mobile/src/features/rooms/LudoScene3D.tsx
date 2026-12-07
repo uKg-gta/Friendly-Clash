@@ -5,8 +5,6 @@ import * as THREE from 'three';
 import { createThreeRenderer } from './createThreeRenderer.js';
 import { createDieFaceDataTexture, createMidnightBackdropDataTexture } from './ludoSceneTextures.js';
 
-// Match the r128-authored colour values before applying the native linear output pipeline.
-THREE.ColorManagement.enabled = false;
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 import {
   getLudoBoardPosition,
@@ -17,6 +15,9 @@ import {
   LUDO_TRACK_COORDINATES,
   LUDO_YARD_POSITIONS,
 } from '@friendly-clash/game-core';
+
+// Match the r128-authored colour values before applying the native linear output pipeline.
+THREE.ColorManagement.enabled = false;
 
 const COLORS: Record<LudoPlayerColor, number> = {
   red: 0xe54858,
@@ -537,10 +538,10 @@ function createScene(
   keyLight.shadow.camera.bottom = -11;
   keyLight.shadow.bias = -0.0005;
   scene.add(keyLight);
-  const rimLight = new THREE.PointLight(0xf2c14e, 1.1, 35, 1);
+  const rimLight = new THREE.PointLight(0xf2c14e, 17.6, 35, 1);
   rimLight.position.set(-10, 9, -10);
   scene.add(rimLight);
-  const fillLight = new THREE.PointLight(0x4b7cf0, 0.8, 32, 1);
+  const fillLight = new THREE.PointLight(0x4b7cf0, 10.4, 32, 1);
   fillLight.position.set(11, 7, -9);
   scene.add(fillLight);
 
@@ -587,10 +588,10 @@ function createScene(
     'board-base-material',
   );
   const outlineBars = baseQuads.flatMap((base) => [
-    { x: base.x, y: 0.225, z: base.z - 3.025, color: COLORS[base.color] },
-    { x: base.x, y: 0.225, z: base.z + 3.025, color: COLORS[base.color] },
-    { x: base.x - 3.025, y: 0.225, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
-    { x: base.x + 3.025, y: 0.225, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
+    { x: base.x, y: 0.1, z: base.z - 3.025, color: COLORS[base.color] },
+    { x: base.x, y: 0.1, z: base.z + 3.025, color: COLORS[base.color] },
+    { x: base.x - 3.025, y: 0.1, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
+    { x: base.x + 3.025, y: 0.1, z: base.z, color: COLORS[base.color], rotationY: Math.PI / 2 },
   ]);
   addInstancedBoxes(boardRoot, outlineBars, 5.82, 0.16, 0.18, 'board-outline-material');
   addInstancedBoxes(
@@ -637,7 +638,6 @@ function createScene(
   addInstancedStars(boardRoot, safeStars);
 
   const laneBase: Array<{ x: number; y: number; z: number; color: number }> = [];
-  const laneTop: Array<{ x: number; y: number; z: number; color: number }> = [];
   const laneTopByColor: Record<LudoPlayerColor, Array<{ x: number; y: number; z: number; color: number }>> = {
     red: [], green: [], yellow: [], blue: [],
   };
@@ -846,14 +846,14 @@ function createScene(
     }
     const currentSteps = activePlayer.tokens[beaconTokenIndex] ?? -1;
     const targetSteps = currentSteps < 0 ? 0 : currentSteps + game.diceValue;
-    const destination = targetSteps <= 50 ? getLudoBoardPosition(activePlayer.color, targetSteps, beaconTokenIndex) : null;
+    const destination = targetSteps <= 56 ? getLudoBoardPosition(activePlayer.color, targetSteps, beaconTokenIndex) : null;
     if (!destination) {
       targetBeacon.visible = false;
       return;
     }
-    const trackIndex = (LUDO_START_INDICES[activePlayer.color] + targetSteps) % 52;
-    const safeDestination = LUDO_SAFE_TRACK_INDICES.includes(trackIndex as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
-    const willCapture = !safeDestination && game.players.some((player) =>
+    const trackIndex = targetSteps <= 50 ? (LUDO_START_INDICES[activePlayer.color] + targetSteps) % 52 : null;
+    const safeDestination = trackIndex === null || LUDO_SAFE_TRACK_INDICES.includes(trackIndex as (typeof LUDO_SAFE_TRACK_INDICES)[number]);
+    const willCapture = trackIndex !== null && !safeDestination && game.players.some((player) =>
       player.id !== activePlayer.id && player.tokens.some((steps) =>
         steps >= 0 && steps <= 50 && (LUDO_START_INDICES[player.color] + steps) % 52 === trackIndex,
       ),
@@ -1007,7 +1007,6 @@ function createScene(
     if (selectedTokenIndex !== null && !game.legalTokenIndices.includes(selectedTokenIndex)) selectedTokenIndex = null;
     updateTargetBeacon(game);
     scheduleRender();
-  };    scheduleRender();
   };
 
   const render = (deltaMs: number): boolean => {
