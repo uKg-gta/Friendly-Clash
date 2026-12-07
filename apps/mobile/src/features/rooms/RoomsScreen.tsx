@@ -393,7 +393,7 @@ export function RoomsScreen() {
               <Text style={styles.muted}>Loading room…</Text>
             </Card>
           )}
-          {lobby.phase !== 'lobby' && game && !gameScreenVisible ? (
+          {lobby && lobby.phase !== 'lobby' && game && !gameScreenVisible ? (
             <Button variant="secondary" onPress={() => setGameScreenVisible(true)}>
               Return to match
             </Button>
