@@ -452,7 +452,7 @@ const styles = StyleSheet.create({
   crashActionText: { color: '#18140b', fontSize: 11, fontWeight: '900' },
   crashActionSecondary: { borderWidth: 1, borderColor: '#59647a', padding: 12, borderRadius: 10, alignItems: 'center' },
   crashActionSecondaryText: { color: '#F4F6FF', fontSize: 11, fontWeight: '800' },
-  header: { height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  header: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   statusPill: {
     height: 28,
     paddingHorizontal: 11,
