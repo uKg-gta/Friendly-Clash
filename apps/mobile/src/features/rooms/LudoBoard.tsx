@@ -31,7 +31,10 @@ const LANE_FILLS: Readonly<Record<LudoPlayerColor, string>> = {
   blue: '#3159AA',
 };
 const PLAYER_SYMBOLS: Readonly<Record<LudoPlayerColor, string>> = {
-  red: '▲', green: '●', yellow: '◆', blue: '■',
+  red: '▲',
+  green: '●',
+  yellow: '◆',
+  blue: '■',
 };
 const BASES = [
   { color: 'red' as const, row: 0, col: 0 },
@@ -259,7 +262,14 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   tokenSymbol: { position: 'absolute', color: '#07101b', fontSize: 14, fontWeight: '900' },
-  yardSymbol: { position: 'absolute', textAlign: 'center', textAlignVertical: 'center', fontSize: 16, fontWeight: '900', opacity: 0.82 },
+  yardSymbol: {
+    position: 'absolute',
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    fontSize: 16,
+    fontWeight: '900',
+    opacity: 0.82,
+  },
   tokenShine: {
     width: '35%',
     height: '35%',

@@ -208,7 +208,10 @@ function addInstancedStars(parent: THREE.Group, positions: readonly { x: number;
   }
   shape.closePath();
   const geometry = sharedGeometry('safe-star-geometry', () => new THREE.ShapeGeometry(shape));
-  const material = sharedMaterial('safe-star-material', () => new THREE.MeshBasicMaterial({ color: GOLD, side: THREE.DoubleSide }));
+  const material = sharedMaterial(
+    'safe-star-material',
+    () => new THREE.MeshBasicMaterial({ color: GOLD, side: THREE.DoubleSide }),
+  );
   const mesh = new THREE.InstancedMesh(geometry, material, positions.length);
   const transform = new THREE.Object3D();
   positions.forEach((position, index) => {
@@ -228,14 +231,20 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
 
   const base = new THREE.Mesh(
     sharedGeometry('token-base-geometry', () => new THREE.CylinderGeometry(0.31, 0.31, 0.1, 20)),
-    sharedMaterial('token-base-material', () => new THREE.MeshStandardMaterial({ color: 0x090d18, metalness: 0.42, roughness: 0.48 })),
+    sharedMaterial(
+      'token-base-material',
+      () => new THREE.MeshStandardMaterial({ color: 0x090d18, metalness: 0.42, roughness: 0.48 }),
+    ),
   );
   base.position.y = 0.08;
   group.add(base);
 
   const ring = new THREE.Mesh(
     sharedGeometry('token-ring-geometry', () => new THREE.TorusGeometry(0.28, 0.022, 6, 20)),
-    sharedMaterial(`token-ring-material-${colorValue}`, () => new THREE.MeshStandardMaterial({ color: colorValue, emissive: colorValue, emissiveIntensity: 0.14 })),
+    sharedMaterial(
+      `token-ring-material-${colorValue}`,
+      () => new THREE.MeshStandardMaterial({ color: colorValue, emissive: colorValue, emissiveIntensity: 0.14 }),
+    ),
   );
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.14;
@@ -243,21 +252,33 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
 
   const body = new THREE.Mesh(
     sharedGeometry('token-body-geometry', () => new THREE.CylinderGeometry(0.235, 0.3, 0.48, 20, 1, false)),
-    sharedMaterial(`token-body-material-${colorValue}`, () => new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.42, metalness: 0.08 })),
+    sharedMaterial(
+      `token-body-material-${colorValue}`,
+      () => new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.42, metalness: 0.08 }),
+    ),
   );
   body.position.y = 0.39;
   group.add(body);
 
   const dome = new THREE.Mesh(
-    sharedGeometry('token-dome-geometry', () => new THREE.SphereGeometry(0.235, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2)),
-    sharedMaterial(`token-dome-material-${colorValue}`, () => new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.38, metalness: 0.06 })),
+    sharedGeometry(
+      'token-dome-geometry',
+      () => new THREE.SphereGeometry(0.235, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    ),
+    sharedMaterial(
+      `token-dome-material-${colorValue}`,
+      () => new THREE.MeshStandardMaterial({ color: colorValue, roughness: 0.38, metalness: 0.06 }),
+    ),
   );
   dome.position.y = 0.63;
   group.add(dome);
 
   const symbol = new THREE.Mesh(
     createSymbolGeometry(color, 0.19),
-    sharedMaterial('token-symbol-material', () => new THREE.MeshBasicMaterial({ color: 0x08101b, side: THREE.DoubleSide })),
+    sharedMaterial(
+      'token-symbol-material',
+      () => new THREE.MeshBasicMaterial({ color: 0x08101b, side: THREE.DoubleSide }),
+    ),
   );
   symbol.rotation.x = -Math.PI / 2;
   symbol.position.y = 0.857;
@@ -265,9 +286,17 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
 
   const halo = new THREE.Mesh(
     sharedGeometry('token-halo-geometry', () => new THREE.TorusGeometry(0.42, 0.035, 6, 24)),
-    sharedMaterial(`token-halo-material-${colorValue}`, () => new THREE.MeshBasicMaterial({
-      color: colorValue, transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false,
-    })),
+    sharedMaterial(
+      `token-halo-material-${colorValue}`,
+      () =>
+        new THREE.MeshBasicMaterial({
+          color: colorValue,
+          transparent: true,
+          opacity: 0.68,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+    ),
   );
   halo.rotation.x = Math.PI / 2;
   halo.position.y = 0.135;
@@ -277,8 +306,9 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
 
   const hitProxy = new THREE.Mesh(
     sharedGeometry('token-hit-proxy-geometry', () => new THREE.SphereGeometry(0.43, 10, 8)),
-    sharedMaterial('token-hit-proxy-material', () =>
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false }),
+    sharedMaterial(
+      'token-hit-proxy-material',
+      () => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false }),
     ),
   );
   hitProxy.position.y = 0.43;
@@ -292,7 +322,10 @@ function buildDie(parent: THREE.Group): THREE.Group {
   const die = new THREE.Group();
   const cube = new THREE.Mesh(
     sharedGeometry('die-cube-geometry', () => new THREE.BoxGeometry(0.96, 0.96, 0.96)),
-    sharedMaterial('die-cube-material', () => new THREE.MeshStandardMaterial({ color: 0x1b2233, roughness: 0.32, metalness: 0.36 })),
+    sharedMaterial(
+      'die-cube-material',
+      () => new THREE.MeshStandardMaterial({ color: 0x1b2233, roughness: 0.32, metalness: 0.36 }),
+    ),
   );
   die.add(cube);
   const edge = new THREE.LineSegments(
@@ -311,9 +344,15 @@ function buildDie(parent: THREE.Group): THREE.Group {
   ];
   const layouts = [[4], [0, 2, 3, 5, 6, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 8]];
   const coords = [
-    [-0.2, -0.2], [0, -0.2], [0.2, -0.2],
-    [-0.2, 0], [0, 0], [0.2, 0],
-    [-0.2, 0.2], [0, 0.2], [0.2, 0.2],
+    [-0.2, -0.2],
+    [0, -0.2],
+    [0.2, -0.2],
+    [-0.2, 0],
+    [0, 0],
+    [0.2, 0],
+    [-0.2, 0.2],
+    [0, 0.2],
+    [0.2, 0.2],
   ];
   const pipCount = layouts.reduce((count, layout) => count + layout.length, 0);
   const pips = new THREE.InstancedMesh(
@@ -327,7 +366,10 @@ function buildDie(parent: THREE.Group): THREE.Group {
     const rotation = new THREE.Quaternion().setFromEuler(face.rot);
     (layouts[faceIndex] ?? []).forEach((coordinateIndex) => {
       const point = coords[coordinateIndex]!;
-      transform.position.set(point[0], point[1], 0).applyQuaternion(rotation).add(face.normal.clone().multiplyScalar(0.486));
+      transform.position
+        .set(point[0], point[1], 0)
+        .applyQuaternion(rotation)
+        .add(face.normal.clone().multiplyScalar(0.486));
       transform.quaternion.copy(rotation);
       transform.scale.setScalar(1);
       transform.updateMatrix();
@@ -396,13 +438,19 @@ function createScene(
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
     const corners = [
-      [-7.875, -7.875], [-7.875, 7.875], [7.875, -7.875], [7.875, 7.875],
+      [-7.875, -7.875],
+      [-7.875, 7.875],
+      [7.875, -7.875],
+      [7.875, 7.875],
     ];
     const fits = (distance: number): boolean => {
       fitCamera.position.copy(direction).multiplyScalar(distance).add(cameraTarget);
       fitCamera.lookAt(cameraTarget);
       fitCamera.updateMatrixWorld();
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      let minX = Infinity,
+        maxX = -Infinity,
+        minY = Infinity,
+        maxY = -Infinity;
       for (const [x, z] of corners) {
         const worldX = x! * cos + z! * sin;
         const worldZ = -x! * sin + z! * cos;
@@ -410,12 +458,15 @@ function createScene(
         const depth = Math.max(0.1, -point.z);
         const projectedX = point.x / (depth * tangent * aspect);
         const projectedY = point.y / (depth * tangent);
-        minX = Math.min(minX, projectedX); maxX = Math.max(maxX, projectedX);
-        minY = Math.min(minY, projectedY); maxY = Math.max(maxY, projectedY);
+        minX = Math.min(minX, projectedX);
+        maxX = Math.max(maxX, projectedX);
+        minY = Math.min(minY, projectedY);
+        maxY = Math.max(maxY, projectedY);
       }
       return maxX - minX <= 1.88 && maxY - minY <= 1.88;
     };
-    let low = 5, high = 110;
+    let low = 5,
+      high = 110;
     for (let iteration = 0; iteration < 24; iteration += 1) {
       const middle = (low + high) / 2;
       if (fits(middle)) high = middle;
@@ -461,7 +512,10 @@ function createScene(
   addInstancedBoxes(
     boardRoot,
     baseQuads.map((base) => ({ x: base.x, y: 0.02, z: base.z, color: YARD_FILL[base.color] })),
-    6.05, 0.34, 6.05, 'board-base-material',
+    6.05,
+    0.34,
+    6.05,
+    'board-base-material',
   );
   const outlineBars = baseQuads.flatMap((base) => [
     { x: base.x, y: 0.225, z: base.z - 3.025, color: COLORS[base.color] },
@@ -473,7 +527,10 @@ function createScene(
   addInstancedBoxes(
     boardRoot,
     baseQuads.map((base) => ({ x: base.x, y: 0.225, z: base.z, color: 0x0b1220 })),
-    4.88, 0.07, 4.88, 'board-yard-inset-material',
+    4.88,
+    0.07,
+    4.88,
+    'board-yard-inset-material',
   );
 
   const trackBase: Array<{ x: number; y: number; z: number; color: number }> = [];
@@ -481,8 +538,18 @@ function createScene(
   const safeStars: Array<{ x: number; z: number }> = [];
   LUDO_TRACK_COORDINATES.forEach((position, index) => {
     const startColor = LUDO_PLAYER_COLORS.find((color) => LUDO_START_INDICES[color] === index);
-    trackBase.push({ x: position.col - 7, y: 0.02, z: position.row - 7, color: startColor ? YARD_FILL[startColor] : TRACK_COLOR });
-    trackTop.push({ x: position.col - 7, y: 0.095, z: position.row - 7, color: startColor ? COLORS[startColor] : TRACK_INSET_COLOR });
+    trackBase.push({
+      x: position.col - 7,
+      y: 0.02,
+      z: position.row - 7,
+      color: startColor ? YARD_FILL[startColor] : TRACK_COLOR,
+    });
+    trackTop.push({
+      x: position.col - 7,
+      y: 0.095,
+      z: position.row - 7,
+      color: startColor ? COLORS[startColor] : TRACK_INSET_COLOR,
+    });
     if (LUDO_SAFE_TRACK_INDICES.includes(index as (typeof LUDO_SAFE_TRACK_INDICES)[number])) {
       safeStars.push({ x: position.col - 7, z: position.row - 7 });
     }
@@ -502,7 +569,8 @@ function createScene(
       laneTop.push({ x: position.col - 7, y: 0.1, z: position.row - 7, color: LANE_FILL[color] });
     });
     LUDO_YARD_POSITIONS[color].forEach((position) => {
-      const x = position.col - 7, z = position.row - 7;
+      const x = position.col - 7,
+        z = position.row - 7;
       yardDiscs.push({ x, y: 0.26, z, color: YARD_FILL[color] });
       yardEdges.push({ x, y: 0.32, z, color: COLORS[color] });
       yardSymbols.push({ color, x, z });
@@ -512,12 +580,19 @@ function createScene(
   addInstancedBoxes(boardRoot, laneTop, 0.74, 0.04, 0.74, 'board-lane-top-material');
   const yardDiscMesh = new THREE.InstancedMesh(
     sharedGeometry('yard-disc-geometry', () => new THREE.CylinderGeometry(0.37, 0.37, 0.1, 20)),
-    sharedMaterial('yard-disc-material', () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.68, metalness: 0.28 })),
+    sharedMaterial(
+      'yard-disc-material',
+      () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.68, metalness: 0.28 }),
+    ),
     yardDiscs.length,
   );
   const yardEdgeMesh = new THREE.InstancedMesh(
     sharedGeometry('yard-edge-geometry', () => new THREE.TorusGeometry(0.31, 0.018, 6, 20)),
-    sharedMaterial('yard-edge-material', () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x111111, roughness: 0.58 })),
+    sharedMaterial(
+      'yard-edge-material',
+      () =>
+        new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x111111, roughness: 0.58 }),
+    ),
     yardEdges.length,
   );
   const yardTransform = new THREE.Object3D();
@@ -608,11 +683,7 @@ function createScene(
   const initialGame: LudoPublicView | null = null;
   void initialGame;
 
-  const update = (
-    game: LudoPublicView,
-    previousGame: LudoPublicView | null,
-    diceRollSequence: number,
-  ) => {
+  const update = (game: LudoPublicView, previousGame: LudoPublicView | null, diceRollSequence: number) => {
     const now = Date.now();
     const tokenRecords = game.players.flatMap((player) =>
       player.tokens.map((steps, tokenIndex) => ({
@@ -798,7 +869,10 @@ function createScene(
       die.rotation.x += (dieTargetX - die.rotation.x) * blend;
       die.rotation.y += (dieTargetY - die.rotation.y) * blend;
       die.rotation.z += (dieTargetZ - die.rotation.z) * blend;
-      const remaining = Math.abs(dieTargetX - die.rotation.x) + Math.abs(dieTargetY - die.rotation.y) + Math.abs(dieTargetZ - die.rotation.z);
+      const remaining =
+        Math.abs(dieTargetX - die.rotation.x) +
+        Math.abs(dieTargetY - die.rotation.y) +
+        Math.abs(dieTargetZ - die.rotation.z);
       if (remaining < 0.012) {
         die.rotation.set(dieTargetX, dieTargetY, dieTargetZ);
         die.userData.targetX = undefined;
@@ -926,7 +1000,9 @@ function createScene(
         const mesh = object as THREE.Mesh;
         if (mesh.geometry && !cachedGeometries.has(mesh.geometry)) localGeometries.add(mesh.geometry);
         if (Array.isArray(mesh.material)) {
-          mesh.material.forEach((material) => { if (!cachedMaterials.has(material)) localMaterials.add(material); });
+          mesh.material.forEach((material) => {
+            if (!cachedMaterials.has(material)) localMaterials.add(material);
+          });
         } else if (mesh.material && !cachedMaterials.has(mesh.material)) {
           localMaterials.add(mesh.material);
         }

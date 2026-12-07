@@ -110,10 +110,13 @@ function LudoGameScreenContent({
     const interval = setInterval(() => setClockNow(Date.now()), 1000);
     return () => clearInterval(interval);
   }, [turnTimer?.enabled, turnTimer?.expiresAt]);
-  const turnSecondsRemaining = turnTimer?.enabled && turnTimer.expiresAt !== null
-    ? Math.max(0, Math.ceil((turnTimer.expiresAt - clockNow) / 1000))
-    : null;
-  const showTurnCountdown = Boolean(turnTimer?.enabled && turnTimer.playerId === game.currentPlayerId && turnSecondsRemaining !== null);
+  const turnSecondsRemaining =
+    turnTimer?.enabled && turnTimer.expiresAt !== null
+      ? Math.max(0, Math.ceil((turnTimer.expiresAt - clockNow) / 1000))
+      : null;
+  const showTurnCountdown = Boolean(
+    turnTimer?.enabled && turnTimer.playerId === game.currentPlayerId && turnSecondsRemaining !== null,
+  );
   const isMyTurn = !spectator && game.currentPlayerId === currentUserId;
   const canRoll = isMyTurn && game.phase === 'awaiting_roll';
   const winners = game.phase === 'finished' ? players.filter((player) => player.id === game.winnerId) : [];
@@ -194,9 +197,17 @@ function LudoGameScreenContent({
                       <View style={styles.playerMeta}>
                         <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[player.color] }]} />
                         <Text style={[styles.playerState, !player.connected && styles.offlineState]}>
-                          {!player.connected ? 'OFFLINE' : active ? 'ACTIVE' : player.isHost ? 'HOST' : player.color.toUpperCase()}
+                          {!player.connected
+                            ? 'OFFLINE'
+                            : active
+                              ? 'ACTIVE'
+                              : player.isHost
+                                ? 'HOST'
+                                : player.color.toUpperCase()}
                         </Text>
-                        {active && showTurnCountdown ? <Text style={styles.turnCountdown}>{turnSecondsRemaining}s</Text> : null}
+                        {active && showTurnCountdown ? (
+                          <Text style={styles.turnCountdown}>{turnSecondsRemaining}s</Text>
+                        ) : null}
                       </View>
                     </View>
                     {active && game.phase === 'awaiting_move' && game.diceValue !== null ? (
@@ -248,7 +259,13 @@ function LudoGameScreenContent({
                 ) : null}
               </>
             ) : (
-              <LudoScene3D game={game} diceRollSequence={diceRollSequence} cameraPreset={camera} onTokenPress={onMove} onError={handleSceneError} />
+              <LudoScene3D
+                game={game}
+                diceRollSequence={diceRollSequence}
+                cameraPreset={camera}
+                onTokenPress={onMove}
+                onError={handleSceneError}
+              />
             )}
             {game.phase === 'awaiting_move' && isMyTurn ? (
               <View style={styles.legalMoveDock} pointerEvents="box-none">
@@ -548,9 +565,25 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(17,23,37,0.96)',
     zIndex: 6,
   },
-  bannerDismiss: { minWidth: 48, minHeight: 48, paddingHorizontal: 8, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  bannerDismiss: {
+    minWidth: 48,
+    minHeight: 48,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sceneFallbackTitle: { flex: 1, color: '#F4F6FF', fontSize: 11, fontWeight: '900' },
-  sceneFallbackRetry: { minHeight: 48, minWidth: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E6BC5C', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+  sceneFallbackRetry: {
+    minHeight: 48,
+    minWidth: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E6BC5C',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
   sceneFallbackRetryText: { color: '#18140b', fontSize: 11, fontWeight: '900' },
   sceneFallbackShareText: { color: '#F4F6FF', fontSize: 11, fontWeight: '800' },
   legalMoveDock: {
