@@ -7,9 +7,11 @@ import {
   createMidnightBackdropDataTexture,
 } from '../src/features/rooms/ludoSceneTextures.js';
 import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const scenePath = new URL('../src/features/rooms/LudoScene3D.tsx', import.meta.url);
+const here = dirname(fileURLToPath(import.meta.url));
+const scenePath = resolve(here, '../src/features/rooms/LudoScene3D.tsx');
 
 test('native Ludo scene assets smoke-test with stub GL and no browser canvas globals', async (t) => {
   const keys = ['document', 'window', 'HTMLCanvasElement', 'OffscreenCanvas', 'canvas'];
@@ -23,7 +25,7 @@ test('native Ludo scene assets smoke-test with stub GL and no browser canvas glo
   });
   for (const key of keys) Reflect.deleteProperty(globalThis, key);
 
-  const sceneSource = await readFile(fileURLToPath(scenePath), 'utf8');
+  const sceneSource = await readFile(scenePath, 'utf8');
   assert.doesNotMatch(sceneSource, /document\.createElement|new THREE\.CanvasTexture|window\./);
   assert.match(sceneSource, /createDieFaceDataTexture/);
   assert.match(sceneSource, /createMidnightBackdropDataTexture/);
