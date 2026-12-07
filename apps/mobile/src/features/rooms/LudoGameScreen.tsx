@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
-import type { LobbyView } from '@friendly-clash/protocol';
+import type { LobbyView, ServerPayload } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
@@ -14,6 +14,8 @@ type Props = {
   visible: boolean;
   game: LudoPublicView;
   lobby: LobbyView | null;
+  turnTimer: ServerPayload<'turn_timer'> | null;
+  diceRollSequence: number;
   currentUserId: string;
   spectator: boolean;
   soundEnabled: boolean;
@@ -48,6 +50,8 @@ function LudoGameScreenContent({
   visible,
   game,
   lobby,
+  turnTimer,
+  diceRollSequence,
   currentUserId,
   spectator,
   soundEnabled,
@@ -61,7 +65,9 @@ function LudoGameScreenContent({
   const [camera, setCamera] = useState<CameraPreset>('isometric');
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
+  const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
   const [board3dEnabled, setBoard3dEnabled] = useState(false);
+  const [clockNow, setClockNow] = useState(Date.now());
   useEffect(() => {
     let active = true;
     void SecureStore.getItemAsync('ludo.experimental-3d-board')
@@ -76,10 +82,12 @@ function LudoGameScreenContent({
   const setExperimentalBoard = (enabled: boolean) => {
     setBoard3dEnabled(enabled);
     setSceneError(null);
+    setSceneErrorDismissed(false);
     void SecureStore.setItemAsync('ludo.experimental-3d-board', String(enabled)).catch(() => undefined);
   };
   const handleSceneError = useCallback((error: Error) => {
     setSceneError({ message: error.message, stack: error.stack });
+    setSceneErrorDismissed(false);
   }, []);
   const players = useMemo(
     () =>
@@ -90,11 +98,22 @@ function LudoGameScreenContent({
           name: lobbyPlayer?.displayName ?? lobbyPlayer?.username ?? (player.id === currentUserId ? 'You' : 'Player'),
           username: lobbyPlayer?.username ?? '',
           isHost: lobbyPlayer?.userId === lobby?.hostUserId,
+          connected: lobbyPlayer?.connected ?? true,
         };
       }),
     [currentUserId, game.players, lobby],
   );
   const localPlayer = players.find((player) => player.id === currentUserId);
+  useEffect(() => {
+    if (!turnTimer?.enabled || turnTimer.expiresAt === null) return;
+    setClockNow(Date.now());
+    const interval = setInterval(() => setClockNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, [turnTimer?.enabled, turnTimer?.expiresAt]);
+  const turnSecondsRemaining = turnTimer?.enabled && turnTimer.expiresAt !== null
+    ? Math.max(0, Math.ceil((turnTimer.expiresAt - clockNow) / 1000))
+    : null;
+  const showTurnCountdown = Boolean(turnTimer?.enabled && turnTimer.playerId === game.currentPlayerId && turnSecondsRemaining !== null);
   const isMyTurn = !spectator && game.currentPlayerId === currentUserId;
   const canRoll = isMyTurn && game.phase === 'awaiting_roll';
   const winners = game.phase === 'finished' ? players.filter((player) => player.id === game.winnerId) : [];
@@ -174,9 +193,10 @@ function LudoGameScreenContent({
                       </Text>
                       <View style={styles.playerMeta}>
                         <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[player.color] }]} />
-                        <Text style={styles.playerState}>
-                          {active ? 'ACTIVE' : player.isHost ? 'HOST' : player.color.toUpperCase()}
+                        <Text style={[styles.playerState, !player.connected && styles.offlineState]}>
+                          {!player.connected ? 'OFFLINE' : active ? 'ACTIVE' : player.isHost ? 'HOST' : player.color.toUpperCase()}
                         </Text>
+                        {active && showTurnCountdown ? <Text style={styles.turnCountdown}>{turnSecondsRemaining}s</Text> : null}
                       </View>
                     </View>
                     {active && game.phase === 'awaiting_move' && game.diceValue !== null ? (
@@ -203,7 +223,7 @@ function LudoGameScreenContent({
                     onTokenPress={onMove}
                   />
                 </View>
-                {sceneError || !board3dEnabled ? (
+                {(sceneError || !board3dEnabled) && !sceneErrorDismissed ? (
                   <View style={styles.sceneErrorBanner}>
                     <Text numberOfLines={2} style={styles.sceneFallbackTitle}>
                       {sceneError
@@ -219,7 +239,7 @@ function LudoGameScreenContent({
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => setSceneError(null)}
+                      onPress={() => setSceneErrorDismissed(true)}
                       style={styles.bannerDismiss}
                     >
                       <Text style={styles.sceneFallbackShareText}>Dismiss</Text>
@@ -228,7 +248,7 @@ function LudoGameScreenContent({
                 ) : null}
               </>
             ) : (
-              <LudoScene3D game={game} cameraPreset={camera} onTokenPress={onMove} onError={handleSceneError} />
+              <LudoScene3D game={game} diceRollSequence={diceRollSequence} cameraPreset={camera} onTokenPress={onMove} onError={handleSceneError} />
             )}
             {game.phase === 'awaiting_move' && isMyTurn ? (
               <View style={styles.legalMoveDock} pointerEvents="box-none">
@@ -270,25 +290,27 @@ function LudoGameScreenContent({
                 </Text>
                 <View style={styles.localPlayerMeta}>
                   <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[localPlayer.color] }]} />
-                  {isMyTurn && game.phase !== 'finished' ? (
+                  {isMyTurn && game.phase === 'awaiting_move' ? (
+                    <Text style={styles.yourTurnBadge}>TAP A HIGHLIGHTED TOKEN</Text>
+                  ) : isMyTurn && game.phase !== 'finished' ? (
                     <Text style={styles.yourTurnBadge}>YOUR TURN</Text>
                   ) : (
                     <Text style={styles.localPlayerState}>
                       {game.phase === 'finished' ? 'Match complete' : 'In the game'}
                     </Text>
                   )}
+                  {showTurnCountdown ? <Text style={styles.turnCountdown}>{turnSecondsRemaining}s LEFT</Text> : null}
                 </View>
+              </View>
+              <View style={styles.diceResult}>
+                <Text style={styles.diceResultLabel}>DICE</Text>
+                <Text style={styles.diceResultValue}>{game.diceValue ?? '—'}</Text>
               </View>
               {canRoll ? (
                 <Pressable accessibilityRole="button" onPress={onRoll} style={styles.rollButton}>
                   <Text style={styles.rollButtonGlyph}>⚄</Text>
                   <Text style={styles.rollButtonText}>ROLL</Text>
                 </Pressable>
-              ) : game.phase === 'awaiting_move' && game.diceValue !== null ? (
-                <View style={[styles.diceResult, game.diceValue === 6 && styles.diceResultSix]}>
-                  <Text style={styles.diceResultLabel}>LAST ROLL</Text>
-                  <Text style={styles.diceResultValue}>{game.diceValue}</Text>
-                </View>
               ) : null}
             </View>
           ) : null}
@@ -443,11 +465,11 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#E6BC5C' },
-  statusText: { color: '#E6BC5C', fontSize: 9, fontWeight: '900', letterSpacing: 1.3 },
+  statusText: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 1.3 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   headerIconButton: {
-    width: 36,
-    height: 36,
+    width: 48,
+    height: 48,
     borderRadius: 18,
     backgroundColor: '#111725',
     borderWidth: 1,
@@ -472,12 +494,14 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#07101b', fontSize: 9, fontWeight: '900' },
+  avatarText: { color: '#07101b', fontSize: 11, fontWeight: '900' },
   playerInfo: { flex: 1, minWidth: 0, gap: 2 },
-  playerName: { color: '#EAF0FC', fontSize: 10, fontWeight: '800' },
+  playerName: { color: '#EAF0FC', fontSize: 11, fontWeight: '800' },
   playerMeta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   colorDot: { width: 6, height: 6, borderRadius: 3 },
-  playerState: { color: '#8793aa', fontSize: 7, letterSpacing: 0.7, fontWeight: '800' },
+  playerState: { color: '#8793aa', fontSize: 11, letterSpacing: 0.7, fontWeight: '800' },
+  offlineState: { color: '#F18C95' },
+  turnCountdown: { color: '#E6BC5C', fontSize: 11, fontWeight: '900' },
   activeDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#E6BC5C' },
   opponentRoll: {
     width: 23,
@@ -491,9 +515,13 @@ const styles = StyleSheet.create({
   },
   opponentRollText: { color: '#F4D58D', fontSize: 12, fontWeight: '900' },
   boardStage: {
-    flex: 1,
-    minHeight: 240,
     width: '100%',
+    aspectRatio: 1,
+    maxHeight: 420,
+    minHeight: 250,
+    flexGrow: 0,
+    flexShrink: 1,
+    alignSelf: 'center',
     marginTop: 0,
     marginBottom: 0,
     position: 'relative',
@@ -520,11 +548,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(17,23,37,0.96)',
     zIndex: 6,
   },
-  bannerDismiss: { paddingHorizontal: 5, paddingVertical: 6 },
-  sceneFallbackTitle: { flex: 1, color: '#F4F6FF', fontSize: 10, fontWeight: '900' },
-  sceneFallbackRetry: { backgroundColor: '#E6BC5C', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
-  sceneFallbackRetryText: { color: '#18140b', fontSize: 9, fontWeight: '900' },
-  sceneFallbackShareText: { color: '#F4F6FF', fontSize: 9, fontWeight: '800' },
+  bannerDismiss: { minWidth: 48, minHeight: 48, paddingHorizontal: 8, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  sceneFallbackTitle: { flex: 1, color: '#F4F6FF', fontSize: 11, fontWeight: '900' },
+  sceneFallbackRetry: { minHeight: 48, minWidth: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E6BC5C', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+  sceneFallbackRetryText: { color: '#18140b', fontSize: 11, fontWeight: '900' },
+  sceneFallbackShareText: { color: '#F4F6FF', fontSize: 11, fontWeight: '800' },
   legalMoveDock: {
     position: 'absolute',
     left: 7,
@@ -541,14 +569,18 @@ const styles = StyleSheet.create({
   },
   accessibleMoves: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 4 },
   accessibleMove: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    minWidth: 64,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#75613a',
     backgroundColor: '#201d15',
   },
-  accessibleMoveText: { color: '#E6BC5C', fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
+  accessibleMoveText: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 0.7 },
   localPlayerCard: {
     minHeight: 61,
     borderRadius: 16,
@@ -563,13 +595,13 @@ const styles = StyleSheet.create({
   },
   localAvatar: { width: 38, height: 38, borderRadius: 19 },
   localPlayerName: { color: '#F4F6FF', fontSize: 12, fontWeight: '800' },
-  youTag: { color: '#9ca7bd', fontSize: 9, fontWeight: '700' },
+  youTag: { color: '#9ca7bd', fontSize: 11, fontWeight: '700' },
   localPlayerMeta: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
-  yourTurnBadge: { color: '#E6BC5C', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  localPlayerState: { color: '#9AA6BD', fontSize: 9 },
+  yourTurnBadge: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
+  localPlayerState: { color: '#9AA6BD', fontSize: 11 },
   diceResult: {
-    minWidth: 42,
-    height: 42,
+    minWidth: 52,
+    height: 48,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#354158',
@@ -578,11 +610,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   diceResultSix: { borderColor: '#E6BC5C', backgroundColor: '#272418' },
-  diceResultLabel: { color: '#8b97ad', fontSize: 6, letterSpacing: 0.8, fontWeight: '800' },
+  diceResultLabel: { color: '#8b97ad', fontSize: 11, letterSpacing: 0.8, fontWeight: '800' },
   diceResultValue: { color: '#E6BC5C', fontSize: 18, fontWeight: '900' },
   rollButton: {
-    minWidth: 82,
-    height: 40,
+    minWidth: 92,
+    height: 48,
     paddingHorizontal: 11,
     borderRadius: 12,
     backgroundColor: '#E6BC5C',
@@ -594,7 +626,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   rollButtonGlyph: { color: '#17130a', fontSize: 17 },
-  rollButtonText: { color: '#17130a', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  rollButtonText: { color: '#17130a', fontSize: 11, fontWeight: '900', letterSpacing: 1 },
   socialBar: {
     height: 56,
     flexDirection: 'row',
@@ -603,9 +635,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#182234',
   },
-  socialButton: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, height: 54 },
+  socialButton: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 48 },
   socialGlyph: { color: '#E6BC5C', fontSize: 19, fontWeight: '700', lineHeight: 24 },
-  socialLabel: { color: '#7f8aa1', fontSize: 7, letterSpacing: 1, fontWeight: '800' },
+  socialLabel: { color: '#7f8aa1', fontSize: 11, letterSpacing: 1, fontWeight: '800' },
   resultOverlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(3,5,10,0.88)',
@@ -625,7 +657,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  resultEyebrow: { color: '#E6BC5C', fontSize: 9, letterSpacing: 2.5, fontWeight: '900' },
+  resultEyebrow: { color: '#E6BC5C', fontSize: 11, letterSpacing: 2.5, fontWeight: '900' },
   resultTitle: { color: '#F8E5B0', fontSize: 34, fontWeight: '900' },
   resultName: { color: '#F4F6FF', fontSize: 15, fontWeight: '700' },
   resultStats: { color: '#9BA7BC', fontSize: 11 },
@@ -638,7 +670,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
   },
-  resultButtonText: { color: '#18140b', fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
+  resultButtonText: { color: '#18140b', fontSize: 11, fontWeight: '900', letterSpacing: 1.2 },
   settingsBackdrop: {
     ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.52)',
@@ -666,10 +698,11 @@ const styles = StyleSheet.create({
   settingsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   settingsTitle: { color: '#F4F6FF', fontSize: 19, fontWeight: '800' },
   settingsClose: { color: '#9da9bf', fontSize: 18, padding: 5 },
-  settingsLabel: { color: '#E6BC5C', fontSize: 8, letterSpacing: 1.7, fontWeight: '900' },
+  settingsLabel: { color: '#E6BC5C', fontSize: 11, letterSpacing: 1.7, fontWeight: '900' },
   cameraOptions: { flexDirection: 'row', gap: 7 },
   cameraOption: {
     flex: 1,
+    minHeight: 48,
     paddingVertical: 11,
     borderRadius: 11,
     borderWidth: 1,
@@ -678,17 +711,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b111d',
   },
   cameraOptionSelected: { borderColor: '#E6BC5C', backgroundColor: '#272418' },
-  cameraOptionText: { color: '#a5b0c5', fontSize: 10, fontWeight: '700' },
+  cameraOptionText: { color: '#a5b0c5', fontSize: 11, fontWeight: '700' },
   cameraOptionTextSelected: { color: '#E6BC5C' },
   settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5 },
   settingTitle: { color: '#edf1fb', fontSize: 12, fontWeight: '700' },
-  settingSubtitle: { color: '#8390a8', fontSize: 10, marginTop: 3 },
-  settingActive: { color: '#E6BC5C', fontSize: 9, fontWeight: '900' },
-  toggle: { width: 44, height: 25, borderRadius: 13, backgroundColor: '#343f54', padding: 3, justifyContent: 'center' },
+  settingSubtitle: { color: '#8390a8', fontSize: 11, marginTop: 3 },
+  settingActive: { color: '#E6BC5C', fontSize: 11, fontWeight: '900' },
+  toggle: { width: 56, height: 48, borderRadius: 24, backgroundColor: '#343f54', padding: 3, justifyContent: 'center' },
   toggleOn: { backgroundColor: '#806b3a' },
-  toggleKnob: { width: 19, height: 19, borderRadius: 10, backgroundColor: '#e5e9f2' },
+  toggleKnob: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#e5e9f2' },
   toggleKnobOn: { alignSelf: 'flex-end', backgroundColor: '#E6BC5C' },
   leaveButton: {
+    minHeight: 48,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#6d3941',
