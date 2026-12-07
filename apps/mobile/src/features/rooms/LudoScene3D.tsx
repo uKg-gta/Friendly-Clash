@@ -680,9 +680,6 @@ function createScene(
   raycaster.layers.set(1);
   const pointer = new THREE.Vector2();
 
-  const initialGame: LudoPublicView | null = null;
-  void initialGame;
-
   const update = (game: LudoPublicView, previousGame: LudoPublicView | null, diceRollSequence: number) => {
     const now = Date.now();
     const tokenRecords = game.players.flatMap((player) =>
@@ -956,6 +953,27 @@ function createScene(
       scheduleRender();
     },
     hitTest: (x, y) => {
+      camera.updateMatrixWorld();
+      const tap = new THREE.Vector2(x, y);
+      let nearestIndex: number | null = null;
+      // Six percent of the stage is a 48dp-diameter target on the square board.
+      // Resolve overlaps by nearest projected centre instead of ray-depth order.
+      let nearestDistance = Math.min(viewportSize.width, viewportSize.height) * 0.06;
+      tokenByKey.forEach((token) => {
+        if (!token.userData.legal) return;
+        const world = token.getWorldPosition(new THREE.Vector3()).project(camera);
+        const screen = new THREE.Vector2(
+          (world.x + 1) * 0.5 * viewportSize.width,
+          (1 - world.y) * 0.5 * viewportSize.height,
+        );
+        const distance = screen.distanceTo(tap);
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearestIndex = token.userData.tokenIndex ?? null;
+        }
+      });
+      if (nearestIndex !== null) return nearestIndex;
+
       pointer.set((x / viewportSize.width) * 2 - 1, -(y / viewportSize.height) * 2 + 1);
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(tokenRaycastMeshes, true);
@@ -970,25 +988,7 @@ function createScene(
         const token = tokenByKey.get(playerId + ':' + tokenIndex);
         if (token?.userData.legal) return tokenIndex;
       }
-
-      camera.updateMatrixWorld();
-      const tap = new THREE.Vector2(x, y);
-      let nearestIndex: number | null = null;
-      let nearestDistance = Math.min(viewportSize.width, viewportSize.height) * 0.13;
-      tokenByKey.forEach((token) => {
-        if (!token.userData.legal) return;
-        const world = token.getWorldPosition(new THREE.Vector3()).project(camera);
-        const screen = new THREE.Vector2(
-          (world.x + 1) * 0.5 * viewportSize.width,
-          (1 - world.y) * 0.5 * viewportSize.height,
-        );
-        const distance = screen.distanceTo(tap);
-        if (distance < nearestDistance) {
-          nearestDistance = distance;
-          nearestIndex = token.userData.tokenIndex ?? null;
-        }
-      });
-      return nearestIndex;
+      return null;
     },
     dispose: () => {
       stopAnimation();
@@ -1042,7 +1042,7 @@ function createScene(
   renderer.toneMappingExposure = 1;
 
   let lastFrameAt = 0;
-  let loggedFirstFrame = false;
+  let loggedPopulatedFrame = false;
   const tick = (timestamp: number) => {
     frameHandle = 0;
     if (stopped) return;
@@ -1052,12 +1052,13 @@ function createScene(
       const animating = render(deltaMs);
       renderer.render(scene, camera);
       gl.endFrameEXP();
-      if (!loggedFirstFrame) {
-        loggedFirstFrame = true;
-        console.info('[LudoScene3D] draw calls (4-player source estimate; runtime first frame)', {
-          before: 343,
-          after: 109,
-          actual: renderer.info.render.calls,
+      if (!loggedPopulatedFrame && tokenByKey.size > 0) {
+        loggedPopulatedFrame = true;
+        console.info('[LudoScene3D] draw calls (source estimate vs populated runtime frame)', {
+          beforeEstimated: 343,
+          afterActual: renderer.info.render.calls,
+          activeTokenCount: tokenByKey.size,
+          playerCount: gameRef.current?.players.length ?? 0,
         });
       }
       if (animating && !stopped) frameHandle = requestAnimationFrame(tick);
@@ -1168,7 +1169,14 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
             const distance = Math.hypot(dx, dy);
             if (distance > 0) {
               if (gesture.current.startDistance > 0) {
-                sceneApi.current?.zoom(distance / gesture.current.startDistance);
+                const distanceDelta = Math.abs(distance - gesture.current.startDistance);
+                if (distanceDelta > 3) {
+                  gesture.current.moved = true;
+                  gesture.current.lastTapAt = 0;
+                  if (tapActionTimeout.current) clearTimeout(tapActionTimeout.current);
+                  tapActionTimeout.current = null;
+                  sceneApi.current?.zoom(distance / gesture.current.startDistance);
+                }
               }
               gesture.current.startDistance = distance;
             }
@@ -1218,6 +1226,9 @@ export function LudoScene3D({ game, diceRollSequence, cameraPreset, onTokenPress
         },
         onPanResponderTerminate: () => {
           gesture.current.startDistance = 0;
+          gesture.current.lastTapAt = 0;
+          if (tapActionTimeout.current) clearTimeout(tapActionTimeout.current);
+          tapActionTimeout.current = null;
         },
       }),
     [],
