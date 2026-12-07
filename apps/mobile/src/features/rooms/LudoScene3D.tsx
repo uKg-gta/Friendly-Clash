@@ -249,7 +249,7 @@ function addInstancedStars(parent: THREE.Group, positions: readonly { x: number;
   const shape = new THREE.Shape();
   for (let i = 0; i < 10; i += 1) {
     const angle = Math.PI / 2 + (i * Math.PI) / 5;
-    const radius = i % 2 === 0 ? 0.29 : 0.13;
+    const radius = i % 2 === 0 ? 0.28 : 0.12;
     const x = Math.cos(angle) * radius;
     const y = Math.sin(angle) * radius;
     if (i === 0) shape.moveTo(x, y);
@@ -718,7 +718,7 @@ function createScene(
   addInstancedYardSymbols(boardRoot, yardSymbols);
   // Four small wedges form the classic colored home centre.
   const centerColors = [LANE_FILL.red, LANE_FILL.green, LANE_FILL.yellow, LANE_FILL.blue];
-  // ShapeGeometry is rotated -PI/2 around X, so local Y is inverted into world Z.
+  // The extruded XY face becomes XZ after rotation; depth runs down into the centre base.
   const wedgePoints = [
     [
       [-1.48, -1.48],
