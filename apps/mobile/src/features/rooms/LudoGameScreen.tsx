@@ -30,6 +30,7 @@ type Props = {
   onSendInteraction: (targetPlayerId: string, interaction: RoomSocialInteraction) => void;
   onMuteUser: (targetUserId: string, muted: boolean) => void;
   onBlockUser: (targetUserId: string, blocked: boolean) => Promise<void>;
+  onCheckBlockedUser: (targetUserId: string) => Promise<boolean>;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   onToggleSound: () => void;
@@ -57,6 +58,7 @@ function LudoGameScreenContent({
   onSendInteraction,
   onMuteUser,
   onBlockUser,
+  onCheckBlockedUser,
   soundEnabled,
   hapticsEnabled,
   onToggleSound,
@@ -206,6 +208,13 @@ function LudoGameScreenContent({
     if (chatVisible) onChatRead();
   }, [chatVisible, chatMessages, onChatRead]);
 
+  const openPlayerActions = (playerId: string) => {
+    setActionTargetId(playerId);
+    void onCheckBlockedUser(playerId).then((blocked) => {
+      setBlockedUserIds((current) => blocked ? [...new Set([...current, playerId])] : current.filter((id) => id !== playerId));
+    }).catch((error) => Alert.alert('Privacy status unavailable', error instanceof Error ? error.message : 'Try again.'));
+  };
+
   const sendChatDraft = () => {
     const text = chatDraft.trim();
     if (!text) return;
@@ -318,7 +327,7 @@ function LudoGameScreenContent({
               camera={camera}
               onCameraChange={setCamera}
               onRoll={onRoll}
-              onPlayerLongPress={setActionTargetId}
+              onPlayerLongPress={openPlayerActions}
             />
             {game.phase === 'awaiting_move' && isMyTurn ? (
               <View style={styles.legalMoveDock} pointerEvents="box-none">
