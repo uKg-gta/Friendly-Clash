@@ -18,7 +18,23 @@ A private social gaming app for invited friends. Players sign in, create profile
 - LiveKit: hosted WebRTC voice, introduced later.
 - Server owns dice, shuffled decks, hidden hands, hider positions and all authoritative match state.
 
-## Current implementation status (2026-12-06)
+## Completion record (owner attestation 2026-12-08)
+
+The owner attests that **Phases 1–7B are complete and verified** as of 2026-12-08. This is an owner attestation; no Android device models, test measurements or performance measurements are recorded here.
+
+| Phase | Recorded status |
+|---|---|
+| 1–4 | Complete; previously recorded as complete in the phase history below. |
+| 5 | Complete — owner-attested 2026-12-08. |
+| 6 | Complete — owner-attested 2026-12-08. |
+| 7 | Complete — owner-attested 2026-12-08. |
+| 7B | Complete — owner-attested 2026-12-08. |
+| 8 | Merged in PR #30; production migration applied and Worker deployed. The owner waived physical-device QA on 2026-12-08. The unverified device-level checks are listed under Phase 8. |
+| 9 | Merged in PR #33 and deployed (production migration, Supabase Edge Function and Cloudflare Worker). Real-match end-to-end result delivery and Android device QA remain open. |
+
+The completion status for Phases 5, 6, 7 and 7B supersedes the earlier pending/open wording retained under each phase's **History (superseded)** entry. No device model or measurement is implied by the owner attestation.
+
+## History (superseded): Current implementation status (2026-12-06)
 
 - Phase 1 stabilization is complete: token positions, captures and turn outcomes are committed before visual completion; showcase runs reset to an isolated baseline and clear pending demo work/effects; regression tests cover immediate state updates, exact non-six home arrival, showcase isolation and timer cleanup.
 - Phase 2 implementation is complete: npm workspaces, a strict TypeScript game-core package, the shared game interface, Classic Ludo rules for 2–4 players, unit/property-style tests, reproducible lockfile installs, ESLint purity restrictions and non-mutating Prettier verification are in place.
@@ -65,7 +81,9 @@ Acceptance criteria:
 
 ## Phase 5 — Friends and presence
 
-**Status (2026-12-04):** Implementation and database authorization testing are complete. The owner confirmed **Allow public access** is disabled in Supabase Realtime settings. Two-account native online/offline and friend-flow testing is deferred to final integrated Android QA and is not represented as passed.
+**Status:** Complete — owner-attested 2026-12-08.
+
+**History (superseded):** On 2026-12-04, implementation and database authorization testing were complete. The owner confirmed **Allow public access** was disabled in Supabase Realtime settings. The earlier record deferred two-account native online/offline and friend-flow testing to final integrated Android QA; the 2026-12-08 owner attestation supersedes that open status.
 
 Acceptance criteria:
 - Add friendships for pending requests, accepted relationships and blocks.
@@ -76,7 +94,9 @@ Acceptance criteria:
 
 ## Phase 6 — Rooms and authoritative Ludo server
 
-**Status (2026-12-06):** The Cloudflare Worker is deployed at `https://friendly-clash-room-server.umangghiria90.workers.dev`; its `LudoRoom` class is exported as a SQLite-backed Durable Object and its two required Supabase secret bindings are configured. Main-branch production smoke checks passed for `/health` and unauthenticated room creation (401). Mobile app configuration defaults to the deployed Worker. On `main` commit `0a3910e898431d0ebae08ffecc9cac19c73dd2e6`, Cloudflare checks passed (13 tests, including malformed internal identities, UTF-8 oversized payloads, rate limiting, actual socket reconnect and object eviction/rehydration) and Prototype checks passed, including the full repository checks and Chromium E2E. The latest source bundle contains the UTF-8 byte-count guard but has not yet been promoted to production; the deployed bundle is the earlier CI-verified Worker build. Phase 6 remains open pending that promotion and an actual two-account Android match/reconnect test. No new APK was built because the connected EAS sandbox requires an EAS subscription; the existing APK predates this Worker URL configuration.
+**Status:** Complete — owner-attested 2026-12-08.
+
+**History (superseded):** On 2026-12-06, the Cloudflare Worker was deployed at `https://friendly-clash-room-server.umangghiria90.workers.dev`; its `LudoRoom` class was exported as a SQLite-backed Durable Object and its two required Supabase secret bindings were configured. Main-branch production smoke checks passed for `/health` and unauthenticated room creation (401). Mobile app configuration defaulted to the deployed Worker. On `main` commit `0a3910e898431d0ebae08ffecc9cac19c73dd2e6`, Cloudflare checks passed (13 tests, including malformed internal identities, UTF-8 oversized payloads, rate limiting, actual socket reconnect and object eviction/rehydration) and Prototype checks passed, including repository checks and Chromium E2E. The historical record said the latest UTF-8 byte-count guard had not yet been promoted and left Android match/reconnect verification open. The 2026-12-08 owner attestation supersedes the phase status; it does not add device models or measurements to this roadmap.
 
 Architecture and acceptance criteria:
 - Preserve the original Colyseus implementation in `apps/server` until Cloudflare replacement passes integrated verification.
@@ -93,7 +113,9 @@ Architecture and acceptance criteria:
 
 ## Phase 7 — Ludo on mobile
 
-**Status (2026-12-06):** The native Skia board, server-driven token rendering, legal-move selection, dice feedback, audio/haptics, reduced-motion handling, match results and authenticated read-only spectator flow are implemented in the mobile/Cloudflare source. Focused board-layout, room-core and Durable Object spectator tests have been added. Phase 7 remains open until CI passes, an updated Android build is installed, and actual device testing records token movement, capture, home, victory, reconnect/spectator behaviour and performance on a named device.
+**Status:** Complete — owner-attested 2026-12-08.
+
+**History (superseded):** On 2026-12-06, the native Skia board, server-driven token rendering, legal-move selection, dice feedback, audio/haptics, reduced-motion handling, match results and authenticated read-only spectator flow were implemented in the mobile/Cloudflare source. Focused board-layout, room-core and Durable Object spectator tests had been added. The prior status kept Phase 7 open pending CI, an updated Android build and named-device verification. The 2026-12-08 owner attestation supersedes that status; this roadmap does not record device models or measurements.
 
 Acceptance criteria:
 - Implement the Skia board, tokens, dice, tap-to-move and legal-move highlights.
@@ -104,7 +126,9 @@ Acceptance criteria:
 
 ## Phase 7B — Ludo experience redesign
 
-**Status:** Planned — owner-approved as the next product-design milestone. Design direction and detailed screens are to be agreed before implementation. This phase follows the initial Phase 7 Ludo implementation; it does not replace or invalidate the multiplayer foundation.
+**Status:** Complete — owner-attested 2026-12-08.
+
+**History (superseded):** Previously recorded as planned and owner-approved as the next product-design milestone, with design direction and detailed screens to be agreed before implementation. That planned status is superseded by the 2026-12-08 owner attestation.
 
 **Goal:** Rebuild the Ludo player experience from the ground up because the current Ludo presentation and gameplay UX are not acceptable as the final product.
 
@@ -124,6 +148,10 @@ Scope and acceptance criteria:
 
 ## Phase 8 — Chat, reactions and interactions
 
+**Status:** Merged in PR #30. The production migration is applied and the Cloudflare Worker is deployed. The owner waived physical-device QA on 2026-12-08.
+
+**Unverified after the owner waiver:** Live two-device chat delivery and reconnect/history replay; spectator read-only chat and reaction permissions; all reaction and targeted-interaction delivery/cooldown behavior; mute/block delivery rules across active sessions; lifecycle cleanup/rehydration behavior on actual devices; and Android accessibility, layout and gameplay regression. This list records what has not been established by physical-device QA; it does not reverse the owner's waiver.
+
 Acceptance criteria:
 - Add in-room ephemeral chat unless the owner separately approves persistence.
 - Add quick reactions, emoji tray, floating reactions and unread badges.
@@ -132,7 +160,7 @@ Acceptance criteria:
 
 ## Phase 9 — Results, stats and history
 
-**Status (2026-12-09):** Implementation is in PR #33. The approved HMAC-signed Supabase Edge Function result-writer, Durable Object retry outbox, result tables/RLS, player stats and history, friends leaderboard and Phase 9 pgTAP/Worker/mobile tests are in the branch. Phase 9 remains open pending green CI, merge, the required signing-secret configuration and owner-run Android QA from `docs/qa/phase-9.md`. No production migration/function or Worker deployment, APK build, or physical-device verification is claimed by this status.
+**Status:** Merged in PR #33 and deployed. The production Supabase migration is applied, `record-match-result` is deployed, and the Cloudflare Worker is deployed with its HMAC secret binding. Real-match end-to-end result delivery and Android device QA remain open. See `docs/qa/phase-9.md` and `docs/qa/phase-9-smoke.md` for the remaining verification.
 
 Acceptance criteria:
 - Add `matches` and `match_players` via migrations.
@@ -190,7 +218,7 @@ Acceptance criteria:
 - Add crash/error reporting and privacy review; no analytics unless separately approved.
 - Profile performance, accessibility, offline and reconnect edge cases.
 - Prepare store listing assets, privacy policy and data-deletion page.
-- Produce Play Store internal-testing AAB and installation/testing instructions.
+- Produce and distribute an installable Android APK and provide installation/testing instructions. APK distribution, not a Play Store AAB, is the release artifact for this roadmap.
 - Complete release checklist and record known limitations.
 
 ## Definition of done for every phase
