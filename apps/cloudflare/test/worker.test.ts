@@ -106,6 +106,7 @@ function mockSupabaseUsers(): void {
     }
     if (url.pathname === '/rest/v1/rpc/get_my_block_list') {
       if (bearer === 'privacy-fail-token') return new Response('Privacy lookup unavailable', { status: 503 });
+      if (bearer === 'privacy-malformed-token') return Response.json(['not-a-uuid']);
       return Response.json(blockLists.get(bearer) ?? []);
     }
     if (url.pathname === '/rest/v1/rpc/block_user' || url.pathname === '/rest/v1/rpc/unblock_user') {
@@ -521,6 +522,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     spectator.send(JSON.stringify({ type: 'send_chat', text: 'I should not be able to chat' }));
     expect((await denied).payload).toMatchObject({ code: 'PERMISSION_DENIED' });
 
+    const spectatorInteractionDenied = waitForMessage(spectator, 'room_error');
+    spectator.send(JSON.stringify({ type: 'send_interaction', interaction: 'wave', targetPlayerId: 'test-guest-user' }));
+    expect((await spectatorInteractionDenied).payload).toMatchObject({ code: 'PERMISSION_DENIED' });
+
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
     spectator.close(1000, 'Test complete');
@@ -632,6 +637,78 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
+  });
+
+  it('deletes a lobby room after its last player explicitly leaves', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    await waitForMessage(host, 'chat_history');
+    const closed = new Promise<void>((resolve) => host.addEventListener('close', () => resolve(), { once: true }));
+    host.send(JSON.stringify({ type: 'leave_room' }));
+    await closed;
+    const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+      headers: { Upgrade: 'websocket', ...bearerHeaders('host-token') },
+    });
+    expect(response.status).toBe(404);
+    await response.text();
+  });
+
+  it('preserves chat history and sender rate-limit state across Durable Object eviction', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    const hostHistory = waitForMessage(host, 'chat_history');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(roomCode, 'guest-token');
+    await Promise.all([hostHistory, hostAfterGuest]);
+    await waitForMessage(guest, 'chat_history');
+
+    for (let index = 0; index < 5; index += 1) {
+      const delivered = waitForMessage(host, 'chat_message');
+      host.send(JSON.stringify({ type: 'send_chat', text: `hibernation-${index}` }));
+      await delivered;
+    }
+    await evictDurableObject(testExports.LudoRoom.getByName(roomCode));
+
+    const replay = waitForMessage(host, 'chat_history');
+    host.send(JSON.stringify({ type: 'sync' }));
+    expect((await replay).payload).toMatchObject({
+      messages: [
+        { text: 'hibernation-0' }, { text: 'hibernation-1' }, { text: 'hibernation-2' },
+        { text: 'hibernation-3' }, { text: 'hibernation-4' },
+      ],
+    });
+    const limited = waitForMessage(host, 'room_error');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'sixth after eviction' }));
+    expect((await limited).payload).toMatchObject({ code: 'RATE_LIMITED' });
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('rejects malformed Supabase privacy payloads and fails closed for chat delivery', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const malformed = await connectPlayer(roomCode, 'privacy-malformed-token');
+    await hostAfterGuest;
+    const denied = waitForMessage(malformed, 'room_error');
+    const noDelivery = expectNoMessage(host, 'chat_message');
+    malformed.send(JSON.stringify({ type: 'send_chat', text: 'Malformed privacy must fail closed' }));
+    expect((await denied).payload).toMatchObject({ code: 'SOCIAL_CLOSED' });
+    await noDelivery;
+    host.close(1000, 'Test complete');
+    malformed.close(1000, 'Test complete');
   });
 
 });
