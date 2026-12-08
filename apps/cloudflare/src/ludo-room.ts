@@ -95,7 +95,13 @@ export class LudoRoom extends DurableObject<Env> {
       if (rows[0]) this.snapshot = JSON.parse(rows[0].data) as RoomSnapshot;
       for (const socket of this.ctx.getWebSockets()) {
         const attachment = socket.deserializeAttachment() as SessionAttachment | null;
-        if (attachment) this.sessions.set(socket, attachment);
+        if (attachment) {
+          if (typeof attachment.authenticated !== 'boolean') {
+            attachment.authenticated = Boolean(attachment.userId) && !attachment.left;
+            socket.serializeAttachment(attachment);
+          }
+          this.sessions.set(socket, attachment);
+        }
       }
       if (!this.snapshot) {
         this.closeOrphanedSockets();
@@ -356,7 +362,7 @@ export class LudoRoom extends DurableObject<Env> {
     if (!attachment?.authenticated || !attachment.userId || attachment.left || attachment.replaced || !this.snapshot) return;
 
     const anotherSession = [...this.sessions.entries()].some(
-      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.userId === attachment.userId,
+      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.authenticated && otherAttachment.userId === attachment.userId,
     );
     const next = disconnectPlayer(this.snapshot, attachment.userId, Date.now(), anotherSession, RECONNECT_GRACE_MS);
     if (next === this.snapshot) return;
