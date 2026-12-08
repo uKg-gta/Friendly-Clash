@@ -125,6 +125,8 @@ test('Phase 8 wires in-match chat, unread state, reactions, player actions and p
   assert.match(screen, /allReactions = \[/);
   assert.match(hud, /onPlayerLongPress: \(playerId: string\) => void/);
   assert.match(hud, /avatarRing:\s*\{\s*width: 48/);
+  assert.match(hud, /dockPosition: \{ position: 'absolute', width: '45%'/);
+  assert.match(hud, /width: 48,\s*minWidth: 48,\s*height: 48/);
   assert.match(hud, /socialEnabled: boolean/);
   assert.match(screen, /socialEnabled=\{game\.phase !== 'finished'\}/);
   assert.match(screen, /visible=\{chatVisible && game\.phase !== 'finished'\}/);
