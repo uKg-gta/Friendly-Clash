@@ -49,6 +49,8 @@ jobs:
         # These two Supabase values are intentionally public client config,
         # already shipped in the mobile app. Read the canonical source rather
         # than requiring duplicate GitHub Actions secrets.
+        env:
+          RESULTS_HMAC_SECRET: ${{ secrets.RESULTS_HMAC_SECRET }}
         run: |
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs';
@@ -57,12 +59,16 @@ jobs:
           const extra = app?.expo?.extra ?? {};
           const supabaseUrl = extra.supabaseUrl;
           const publishableKey = extra.supabasePublishableKey;
+          const resultsHmacSecret = process.env.RESULTS_HMAC_SECRET;
 
           if (typeof supabaseUrl !== 'string' || !/^https:\/\//.test(supabaseUrl)) {
             throw new Error('apps/mobile/app.json must contain a valid expo.extra.supabaseUrl');
           }
           if (typeof publishableKey !== 'string' || !publishableKey.startsWith('sb_publishable_')) {
             throw new Error('apps/mobile/app.json must contain expo.extra.supabasePublishableKey');
+          }
+          if (typeof resultsHmacSecret !== 'string' || resultsHmacSecret.length < 32) {
+            throw new Error('GitHub Actions secret RESULTS_HMAC_SECRET must contain at least 32 characters.');
           }
 
           writeFileSync(
