@@ -278,7 +278,8 @@ export default function ProfileScreen() {
               <View style={styles.historyText}>
                 <Text style={styles.historyTitle}>{entry.game === 'ludo' ? 'Classic Ludo' : entry.game}</Text>
                 <Text style={styles.helper}>
-                  {new Date(entry.ended_at).toLocaleDateString()} · {entry.status === 'abandoned' ? 'Abandoned' : entry.won ? 'Victory' : 'Finished'}
+                  {new Date(entry.ended_at).toLocaleDateString()} ·{' '}
+                  {entry.status === 'abandoned' ? 'Abandoned' : entry.won ? 'Victory' : 'Finished'}
                 </Text>
                 <Text style={styles.helper}>{describeMatchStats(entry.stats)}</Text>
               </View>

@@ -458,7 +458,11 @@ export class LudoRoom extends DurableObject<Env> {
     if (result.changed) {
       const next =
         result.snapshot.phase === 'finished'
-          ? { ...result.snapshot, endedAt: result.snapshot.endedAt ?? now, social: markSocialLifecycle(this.socialState(), 'terminal') }
+          ? {
+              ...result.snapshot,
+              endedAt: result.snapshot.endedAt ?? now,
+              social: markSocialLifecycle(this.socialState(), 'terminal'),
+            }
           : result.snapshot;
       this.commit(next);
       this.publishLobby();
@@ -577,11 +581,13 @@ export class LudoRoom extends DurableObject<Env> {
 
   private async scheduleNextAlarm(): Promise<void> {
     const roomAlarmAt = this.snapshot ? getNextAlarmAt(this.snapshot, Date.now()) : null;
-    const outboxRows = this.ctx.storage.sql.exec<{ next_attempt_at: number | null }>(
-      'SELECT MIN(next_attempt_at) AS next_attempt_at FROM result_outbox',
-    ).toArray();
+    const outboxRows = this.ctx.storage.sql
+      .exec<{ next_attempt_at: number | null }>('SELECT MIN(next_attempt_at) AS next_attempt_at FROM result_outbox')
+      .toArray();
     const resultAlarmAt = outboxRows[0]?.next_attempt_at ?? null;
-    const deadlines = [roomAlarmAt, resultAlarmAt].filter((value): value is number => typeof value === 'number' && value > 0);
+    const deadlines = [roomAlarmAt, resultAlarmAt].filter(
+      (value): value is number => typeof value === 'number' && value > 0,
+    );
     if (deadlines.length === 0) {
       await this.ctx.storage.deleteAlarm();
       return;
@@ -920,14 +926,16 @@ export class LudoRoom extends DurableObject<Env> {
 
   private async flushPendingResults(): Promise<void> {
     const now = Date.now();
-    const pending = this.ctx.storage.sql.exec<{
-      match_id: string;
-      payload: string;
-      attempts: number;
-    }>(
-      'SELECT match_id, payload, attempts FROM result_outbox WHERE next_attempt_at <= ? ORDER BY next_attempt_at ASC LIMIT 5',
-      now,
-    ).toArray();
+    const pending = this.ctx.storage.sql
+      .exec<{
+        match_id: string;
+        payload: string;
+        attempts: number;
+      }>(
+        'SELECT match_id, payload, attempts FROM result_outbox WHERE next_attempt_at <= ? ORDER BY next_attempt_at ASC LIMIT 5',
+        now,
+      )
+      .toArray();
 
     for (const item of pending) {
       let status = 0;
@@ -939,16 +947,19 @@ export class LudoRoom extends DurableObject<Env> {
           item.match_id,
           item.payload,
         );
-        const response = await fetch(`${this.appEnv.SUPABASE_URL.replace(/\/$/, '')}/functions/v1/record-match-result`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-fc-timestamp': timestamp,
-            'x-fc-request-id': item.match_id,
-            'x-fc-signature': signature,
+        const response = await fetch(
+          `${this.appEnv.SUPABASE_URL.replace(/\/$/, '')}/functions/v1/record-match-result`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-fc-timestamp': timestamp,
+              'x-fc-request-id': item.match_id,
+              'x-fc-signature': signature,
+            },
+            body: item.payload,
           },
-          body: item.payload,
-        });
+        );
         status = response.status;
         if (response.ok) {
           this.ctx.storage.sql.exec('DELETE FROM result_outbox WHERE match_id = ?', item.match_id);

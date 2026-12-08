@@ -1014,13 +1014,15 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     expect(payload.status).toBe('abandoned');
     expect(payload.resultSummary.winnerId).toBeNull();
     expect(payload.players.every((player) => !player.won && player.placement === null)).toBe(true);
-    expect(await verifyResultRequest(
-      'friendly-clash-test-results-hmac-secret-32-bytes-min',
-      firstAttempt.timestamp,
-      firstAttempt.requestId,
-      firstAttempt.body,
-      firstAttempt.signature,
-    )).toBe(true);
+    expect(
+      await verifyResultRequest(
+        'friendly-clash-test-results-hmac-secret-32-bytes-min',
+        firstAttempt.timestamp,
+        firstAttempt.requestId,
+        firstAttempt.body,
+        firstAttempt.signature,
+      ),
+    ).toBe(true);
 
     try {
       vi.setSystemTime(originalTime + 5_000);
@@ -1029,7 +1031,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       expect(receivedResults[1]?.requestId).toBe(payload.matchId);
       const pendingRows = await runInDurableObject(stub, async (instance) => {
         const room = instance as unknown as { ctx: DurableObjectState };
-        return room.ctx.storage.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM result_outbox').toArray()[0]?.count ?? -1;
+        return (
+          room.ctx.storage.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM result_outbox').toArray()[0]
+            ?.count ?? -1
+        );
       });
       expect(pendingRows).toBe(0);
     } finally {
@@ -1076,5 +1081,4 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
   });
-
 });

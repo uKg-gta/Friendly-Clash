@@ -17,5 +17,8 @@ test('appending a page de-duplicates retries and preserves descending stable ord
     [entry('m1', '2026-12-03'), entry('m2', '2026-12-02')],
     [entry('m2', '2026-12-02'), entry('m3', '2026-12-02')],
   );
-  assert.deepEqual(page.map((item) => item.match_id), ['m1', 'm3', 'm2']);
+  assert.deepEqual(
+    page.map((item) => item.match_id),
+    ['m1', 'm3', 'm2'],
+  );
 });

@@ -36,18 +36,22 @@ export function buildMatchResultPayload(
     snapshot.players.length < 2 ||
     !Number.isFinite(endedAt) ||
     (startedAt !== null && endedAt < startedAt)
-  ) return null;
+  )
+    return null;
 
   const result = status === 'finished' ? ludoGame.getResult(snapshot.gameState) : null;
   if (status === 'finished' && (!result || snapshot.phase !== 'finished')) return null;
   const winnerId = result?.winnerId ?? null;
   const stats = new Map(
-    (result?.stats ?? snapshot.gameState.stats.map((item, index) => ({
-      playerId: snapshot.gameState!.players[index]!.id,
-      rolls: item.rolls,
-      sixes: item.sixes,
-      captures: item.captures,
-    }))).map((item) => [item.playerId, item]),
+    (
+      result?.stats ??
+      snapshot.gameState.stats.map((item, index) => ({
+        playerId: snapshot.gameState!.players[index]!.id,
+        rolls: item.rolls,
+        sixes: item.sixes,
+        captures: item.captures,
+      }))
+    ).map((item) => [item.playerId, item]),
   );
 
   return {

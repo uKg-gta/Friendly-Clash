@@ -18,7 +18,8 @@ export default defineConfig(({ mode }) => ({
     env: {
       SUPABASE_URL: mode === 'test' ? bindings.text('https://friendly-clash.test') : bindings.secret(),
       SUPABASE_PUBLISHABLE_KEY: mode === 'test' ? bindings.text('test-publishable-key') : bindings.secret(),
-      RESULTS_HMAC_SECRET: mode === 'test' ? bindings.text('friendly-clash-test-results-hmac-secret-32-bytes-min') : bindings.secret(),
+      RESULTS_HMAC_SECRET:
+        mode === 'test' ? bindings.text('friendly-clash-test-results-hmac-secret-32-bytes-min') : bindings.secret(),
       GIT_COMMIT_SHA: bindings.text(gitCommitSha),
     },
     observability: {

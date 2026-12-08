@@ -475,7 +475,12 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     paddingVertical: spacing[2],
   },
-  leaderboardRank: { width: 24, color: colors.gold, fontSize: typography.size.body, fontFamily: 'Manrope_800ExtraBold' },
+  leaderboardRank: {
+    width: 24,
+    color: colors.gold,
+    fontSize: typography.size.body,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
   leaderboardCopy: { flex: 1, gap: spacing[1] },
   leaderboardStreak: { color: colors.gold, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
   searchCard: { gap: spacing[3] },

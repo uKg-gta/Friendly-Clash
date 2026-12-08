@@ -5,7 +5,8 @@ export async function signResultRequest(
   requestId: string,
   rawBody: string,
 ): Promise<string> {
-  if (typeof secret !== 'string' || secret.length < 32) throw new Error('The result signing secret must contain at least 32 characters.');
+  if (typeof secret !== 'string' || secret.length < 32)
+    throw new Error('The result signing secret must contain at least 32 characters.');
   const key = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(secret),

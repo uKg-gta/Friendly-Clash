@@ -27,7 +27,11 @@ export const DEFAULT_TURN_TIMER_SECONDS: TurnTimerSeconds = 60;
 const PLAYER_LIMITS = [2, 3, 4] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
 
-export function createRoomSnapshot(input: { readonly roomCode: string; readonly host: PlayerIdentity; readonly matchId?: string }): RoomSnapshot {
+export function createRoomSnapshot(input: {
+  readonly roomCode: string;
+  readonly host: PlayerIdentity;
+  readonly matchId?: string;
+}): RoomSnapshot {
   const host: LobbyPlayer = {
     ...input.host,
     color: LUDO_PLAYER_COLORS[0],

@@ -40,10 +40,13 @@ test('finished result payload comes from the authoritative game state and room s
   assert.equal(payload.startedAt, new Date(1_000).toISOString());
   assert.equal(payload.endedAt, new Date(90_000).toISOString());
   assert.equal(payload.resultSummary.winnerId, 'player-a');
-  assert.deepEqual(payload.players.map((player) => [player.userId, player.seat, player.placement, player.won]), [
-    ['player-a', 1, 1, true],
-    ['player-b', 2, 2, false],
-  ]);
+  assert.deepEqual(
+    payload.players.map((player) => [player.userId, player.seat, player.placement, player.won]),
+    [
+      ['player-a', 1, 1, true],
+      ['player-b', 2, 2, false],
+    ],
+  );
   assert.deepEqual(payload.players[0].stats, { rolls: 15, sixes: 2, captures: 1 });
 });
 
