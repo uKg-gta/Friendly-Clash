@@ -503,32 +503,41 @@ export class LudoRoom extends DurableObject<Env> {
     return this.hasActiveParticipantSession(input.userId) && this.hasActiveParticipantSession(input.targetUserId);
   }
 
-  async preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<void> {
+  async preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<number> {
     await this.initialized;
     const state = this.snapshot;
     if (!state || state.social?.lifecycle !== 'active') throw new Error('Social actions are not available in this room.');
     if (!this.hasActiveParticipantSession(input.userId) || !this.hasActiveParticipantSession(input.targetUserId) || input.userId === input.targetUserId) {
       throw new Error('Both accounts must be connected participants in this room.');
     }
+    const currentPrivacy = this.socialState().privacyByUser[input.userId];
+    const privacyRevision = Math.max(Date.now(), (currentPrivacy?.updatedAt ?? 0) + 1);
     this.commit({
       ...state,
-      social: setSocialPrivacy(this.socialState(), input.userId, false, [], Date.now(), true),
+      social: setSocialPrivacy(this.socialState(), input.userId, false, [], privacyRevision, true, true),
     });
+    return privacyRevision;
   }
 
-  async applyPrivacyBlockList(input: { userId: string; targetUserId: string; blockedUserIds: string[]; updatedAt: number }): Promise<void> {
+  async applyPrivacyBlockList(input: { userId: string; targetUserId: string; blockedUserIds: string[]; updatedAt: number; privacyRevision: number }): Promise<void> {
     await this.initialized;
     const state = this.snapshot;
     if (!state || state.social?.lifecycle !== 'active') throw new Error('Social actions are not available in this room.');
     if (!this.hasActiveParticipantSession(input.userId) || !this.hasActiveParticipantSession(input.targetUserId) || input.userId === input.targetUserId) {
       throw new Error('The room participants changed before the privacy update was applied.');
     }
-    if (!this.isValidBlockList(input.blockedUserIds) || !Number.isFinite(input.updatedAt) || input.updatedAt <= 0 || input.updatedAt > Date.now() + 1_000) {
+    if (!this.isValidBlockList(input.blockedUserIds) || !Number.isFinite(input.updatedAt) || input.updatedAt <= 0 ||
+        input.updatedAt > Date.now() + 1_000 || !Number.isFinite(input.privacyRevision)) {
       throw new Error('The refreshed block list is malformed.');
     }
-    const social = setSocialPrivacy(this.socialState(), input.userId, true, input.blockedUserIds, input.updatedAt, false, true);
+    const currentPrivacy = this.socialState().privacyByUser[input.userId];
+    if (!currentPrivacy?.pending || currentPrivacy.updatedAt !== input.privacyRevision) {
+      throw new Error('A newer privacy update is already in progress. Reconnect to refresh privacy.');
+    }
+    const appliedAt = Math.max(input.updatedAt, input.privacyRevision + 1);
+    const social = setSocialPrivacy(this.socialState(), input.userId, true, input.blockedUserIds, appliedAt, false, true);
     const privacy = social.privacyByUser[input.userId];
-    if (!privacy?.verified || privacy.pending || privacy.updatedAt !== input.updatedAt) {
+    if (!privacy?.verified || privacy.pending || privacy.updatedAt !== appliedAt) {
       throw new Error('A newer privacy update is already in progress. Reconnect to refresh privacy.');
     }
     this.commit({ ...state, social });
