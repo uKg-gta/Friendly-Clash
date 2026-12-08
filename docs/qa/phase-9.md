@@ -2,6 +2,17 @@
 
 Run this checklist on at least two physical Android devices using distinct authenticated accounts. Use at least three accounts for privacy and friends-leaderboard checks. Record actual devices and Android versions; do not mark device verification complete until the owner records the results.
 
+## Production backend deployment record
+
+Verified on 2026-12-08 UTC:
+
+- [x] Supabase migration `phase9_match_results` applied (database migration version `20261208205418`).
+- [x] Supabase Edge Function `record-match-result` deployed and active (version 1; HMAC-authenticated endpoint, JWT verification disabled by design).
+- [x] Cloudflare Worker `friendly-clash-room-server` deployed (version 6; source commit `e9e49199238fb7b82acd8ac47c5235184eb765fd`).
+- [x] Cloudflare Worker secret binding `RESULTS_HMAC_SECRET` is present. The owner configured the matching Supabase secret `FRIENDLY_CLASH_RESULTS_HMAC_SECRET`.
+- [x] Cloudflare deploy workflow passed typecheck, all 29 Worker tests, deployment dry run and production deployment ([workflow run](https://github.com/uKg-gta/Friendly-Clash/actions/runs/48159544836)).
+- [ ] End-to-end signed-result delivery from a real completed match through the deployed Worker, Edge Function and database is verified. Keep this open until a physical-device match is completed and its result is confirmed saved exactly once.
+
 ## Match result recording
 - [ ] Complete a normal two-player Ludo match; confirm the server result is saved exactly once.
 - [ ] Confirm the winner has placement 1 and won=true; the other seated player has placement 2 and won=false.
