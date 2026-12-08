@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signResultRequest, verifyResultRequest } from '../supabase/functions/record-match-result/signature.js';
+import { signResultRequest, verifyResultRequest } from '../supabase/functions/record-match-result/signature.ts';
 
 const secret = 'friendly-clash-test-signing-secret-that-is-long-enough';
 const body = JSON.stringify({ matchId: '00000000-0000-4000-8000-000000000001', status: 'finished' });
