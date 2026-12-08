@@ -1,14 +1,15 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { LudoPublicView } from '@friendly-clash/game-core';
-import type { LobbyView, ServerPayload } from '@friendly-clash/protocol';
+import type { LobbyView, RoomSocialChatMessage, RoomSocialInteraction, ServerPayload } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
 import { LudoScene3D } from './LudoScene3D';
 import { LudoHud } from './LudoHud';
+import { useReducedMotion } from '@/lib/motion';
 
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
 type GraphicsQuality = 'high' | 'standard';
@@ -21,6 +22,19 @@ type Props = {
   diceRollSequence: number;
   currentUserId: string;
   spectator: boolean;
+  chatMessages: readonly RoomSocialChatMessage[];
+  unreadChatCount: number;
+  mutedUserIds: readonly string[];
+  latestReaction: ServerPayload<'reaction'> | null;
+  latestInteraction: ServerPayload<'interaction'> | null;
+  socialError: string | null;
+  onChatRead: () => void;
+  onSendChat: (text: string) => void;
+  onSendReaction: (emoji: string) => void;
+  onSendInteraction: (targetPlayerId: string, interaction: RoomSocialInteraction) => void;
+  onMuteUser: (targetUserId: string, muted: boolean) => void;
+  onBlockUser: (targetUserId: string, blocked: boolean) => Promise<void>;
+  onCheckBlockedUser: (targetUserId: string) => Promise<boolean>;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   onToggleSound: () => void;
@@ -39,6 +53,19 @@ function LudoGameScreenContent({
   diceRollSequence,
   currentUserId,
   spectator,
+  chatMessages,
+  unreadChatCount,
+  mutedUserIds,
+  latestReaction,
+  latestInteraction,
+  socialError,
+  onChatRead,
+  onSendChat,
+  onSendReaction,
+  onSendInteraction,
+  onMuteUser,
+  onBlockUser,
+  onCheckBlockedUser,
   soundEnabled,
   hapticsEnabled,
   onToggleSound,
@@ -51,6 +78,12 @@ function LudoGameScreenContent({
   const [autoMoveSingle, setAutoMoveSingle] = useState(false);
   const autoMoveHandled = useRef<string | null>(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [chatVisible, setChatVisible] = useState(false);
+  const [chatDraft, setChatDraft] = useState('');
+  const [quickReactionsVisible, setQuickReactionsVisible] = useState(false);
+  const [fullReactionTrayVisible, setFullReactionTrayVisible] = useState(false);
+  const [actionTargetId, setActionTargetId] = useState<string | null>(null);
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
   const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
   const [board3dEnabled, setBoard3dEnabled] = useState(false);
@@ -61,6 +94,21 @@ function LudoGameScreenContent({
     graphicsQuality: 'high',
   });
   const [clockNow, setClockNow] = useState(Date.now());
+  const reducedMotion = useReducedMotion();
+  const reactionOpacity = useRef(new Animated.Value(1)).current;
+  const reactionTranslateY = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!latestReaction) return;
+    reactionOpacity.setValue(1);
+    reactionTranslateY.setValue(0);
+    if (reducedMotion) return;
+    const animation = Animated.parallel([
+      Animated.timing(reactionOpacity, { toValue: 0, delay: 1_200, duration: 1_000, useNativeDriver: true }),
+      Animated.timing(reactionTranslateY, { toValue: -18, duration: 2_200, useNativeDriver: true }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [latestReaction, reactionOpacity, reactionTranslateY, reducedMotion]);
   useEffect(() => {
     let active = true;
     void SecureStore.getItemAsync('ludo.experimental-3d-board')
@@ -177,6 +225,29 @@ function LudoGameScreenContent({
     ]);
   };
 
+  useEffect(() => {
+    if (chatVisible) onChatRead();
+  }, [chatVisible, chatMessages, onChatRead]);
+
+  const openPlayerActions = (playerId: string) => {
+    setActionTargetId(playerId);
+    void onCheckBlockedUser(playerId).then((blocked) => {
+      setBlockedUserIds((current) => blocked ? [...new Set([...current, playerId])] : current.filter((id) => id !== playerId));
+    }).catch((error) => Alert.alert('Privacy status unavailable', error instanceof Error ? error.message : 'Try again.'));
+  };
+
+  const updateChatDraft = (value: string) => setChatDraft(Array.from(value.replaceAll('\n', ' ').replaceAll('\r', ' ').replaceAll('\t', ' ')).slice(0, 200).join(''));
+
+  const sendChatDraft = () => {
+    const text = chatDraft.trim();
+    if (!text) return;
+    onSendChat(text);
+    setChatDraft('');
+  };
+
+  const quickReactions = ['👍', '❤️', '😂', '🔥', '👏'];
+  const allReactions = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉', '🤔', '😎', '😡', '🙏', '💯', '👀', '🙌', '😴', '🥳', '😭', '🤝', '💪', '⭐', '😜', '🤦', '💀'];
+
   const showComingSoon = (feature: string) => {
     Alert.alert(
       feature,
@@ -264,6 +335,27 @@ function LudoGameScreenContent({
                 onDiagnostics={handleSceneDiagnostics}
               />
             )}
+            {latestReaction ? (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.reactionToast,
+                  { opacity: reactionOpacity, transform: [{ translateY: reactionTranslateY }] },
+                ]}
+              >
+                <Text style={styles.reactionToastText}>{latestReaction.senderName}  {latestReaction.emoji}</Text>
+              </Animated.View>
+            ) : null}
+            {latestInteraction ? (
+              <View pointerEvents="none" style={styles.interactionToast}>
+                <Text style={styles.interactionToastText}>{latestInteraction.senderName} {latestInteraction.interaction}</Text>
+              </View>
+            ) : null}
+            {socialError ? (
+              <View accessibilityRole="alert" style={styles.socialErrorToast}>
+                <Text style={styles.socialErrorToastText}>{socialError}</Text>
+              </View>
+            ) : null}
             <LudoHud
               game={game}
               players={players}
@@ -274,6 +366,8 @@ function LudoGameScreenContent({
               camera={camera}
               onCameraChange={setCamera}
               onRoll={onRoll}
+              onPlayerLongPress={openPlayerActions}
+              socialEnabled={game.phase !== 'finished'}
             />
             {game.phase === 'awaiting_move' && isMyTurn ? (
               <View style={styles.legalMoveDock} pointerEvents="box-none">
@@ -292,12 +386,30 @@ function LudoGameScreenContent({
             ) : null}
           </View>
 
+          {game.phase !== 'finished' ? (
+            <>
+          {quickReactionsVisible ? (
+            <View style={styles.quickReactionBar}>
+              {(fullReactionTrayVisible ? allReactions : quickReactions).map((emoji) => (
+                <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`Send reaction ${emoji}`}
+                  onPress={() => { onSendReaction(emoji); setQuickReactionsVisible(false); setFullReactionTrayVisible(false); }}
+                  style={styles.reactionChoice}>
+                  <Text style={styles.reactionEmoji}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           <View style={styles.socialBar}>
-            <Pressable style={styles.socialButton} onPress={() => showComingSoon('Chat')}>
-              <Text style={styles.socialGlyph}>🗨</Text>
+            <Pressable accessibilityRole="button" style={styles.socialButton} onPress={() => setChatVisible(true)}>
+              <View>
+                <Text style={styles.socialGlyph}>🗨</Text>
+                {unreadChatCount > 0 ? <View style={styles.unreadBadge}><Text style={styles.unreadBadgeText}>{unreadChatCount > 9 ? '9+' : unreadChatCount}</Text></View> : null}
+              </View>
               <Text style={styles.socialLabel}>CHAT</Text>
             </Pressable>
-            <Pressable style={styles.socialButton} onPress={() => showComingSoon('Reactions')}>
+            <Pressable accessibilityRole="button" style={styles.socialButton}
+              onPress={() => { setQuickReactionsVisible((value) => !value); setFullReactionTrayVisible(false); }}
+              onLongPress={() => { setQuickReactionsVisible(true); setFullReactionTrayVisible(true); }}>
               <Text style={styles.socialGlyph}>☺</Text>
               <Text style={styles.socialLabel}>REACT</Text>
             </Pressable>
@@ -310,7 +422,86 @@ function LudoGameScreenContent({
               <Text style={styles.socialLabel}>MORE</Text>
             </Pressable>
           </View>
+            </>
+          ) : null}
         </View>
+
+        <Modal visible={actionTargetId !== null && game.phase !== 'finished'} animationType="fade" transparent onRequestClose={() => setActionTargetId(null)}>
+          <View style={styles.chatBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setActionTargetId(null)} />
+            <View style={styles.playerActionPanel}>
+              <View style={styles.settingsHandle} />
+              <Text style={styles.settingsTitle}>{players.find((player) => player.id === actionTargetId)?.name ?? 'Player'}</Text>
+              {!spectator ? (
+                <>
+                  <Text style={styles.settingsLabel}>SEND INTERACTION</Text>
+                  <View style={styles.playerActionGrid}>
+                    {(['wave', 'nudge', 'cheer', 'taunt'] as const).map((interaction) => (
+                      <Pressable key={interaction} accessibilityRole="button" onPress={() => {
+                        if (actionTargetId) onSendInteraction(actionTargetId, interaction);
+                        setActionTargetId(null);
+                      }} style={styles.playerActionButton}>
+                        <Text style={styles.playerActionText}>{interaction.toUpperCase()}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+              <Pressable accessibilityRole="button" style={styles.playerActionButton} onPress={() => {
+                if (!actionTargetId) return;
+                onMuteUser(actionTargetId, !mutedUserIds.includes(actionTargetId));
+              }}>
+                <Text style={styles.playerActionText}>{mutedUserIds.includes(actionTargetId ?? '') ? 'UNMUTE' : 'MUTE'}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.playerActionButton} onPress={() => {
+                if (!actionTargetId) return;
+                const blocked = !blockedUserIds.includes(actionTargetId);
+                void onBlockUser(actionTargetId, blocked).then(() => {
+                  setBlockedUserIds((current) => blocked ? [...current, actionTargetId] : current.filter((id) => id !== actionTargetId));
+                }).catch((error) => Alert.alert('Privacy setting not changed', error instanceof Error ? error.message : 'Try again.'));
+              }}>
+                <Text style={styles.playerActionText}>{blockedUserIds.includes(actionTargetId ?? '') ? 'UNBLOCK' : 'BLOCK'}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setActionTargetId(null)} style={styles.playerActionButton}>
+                <Text style={styles.playerActionText}>CLOSE</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal visible={chatVisible && game.phase !== 'finished'} animationType="slide" transparent onRequestClose={() => setChatVisible(false)}>
+          <KeyboardAvoidingView style={styles.chatBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setChatVisible(false)} />
+            <View style={styles.chatPanel}>
+              <View style={styles.settingsHandle} />
+              <View style={styles.settingsHeader}>
+                <Text style={styles.settingsTitle}>Room chat</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close chat" onPress={() => setChatVisible(false)} style={styles.chatClose}>
+                  <Text style={styles.settingsClose}>✕</Text>
+                </Pressable>
+              </View>
+              {socialError ? <Text accessibilityRole="alert" style={styles.chatError}>{socialError}</Text> : null}
+              <ScrollView style={styles.chatHistory} contentContainerStyle={styles.chatHistoryContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+                {chatMessages.length === 0 ? <Text style={styles.chatEmpty}>Say hello to your friends.</Text> : null}
+                {chatMessages.map((message) => (
+                  <View key={message.id} style={styles.chatMessage}>
+                    <Text style={styles.chatSender}>{message.senderId === currentUserId ? 'You' : message.senderName}</Text>
+                    <Text style={styles.chatText}>{message.text}</Text>
+                  </View>
+                ))}
+              </ScrollView>
+              {!spectator && game.phase !== 'finished' ? (
+                <View style={styles.chatComposer}>
+                  <TextInput value={chatDraft} onChangeText={updateChatDraft} placeholder="Message your room…" placeholderTextColor="#8490a6"
+                    multiline style={styles.chatInput} accessibilityLabel="Chat message" />
+                  <Pressable accessibilityRole="button" onPress={sendChatDraft} disabled={!chatDraft.trim()} style={styles.chatSend}>
+                    <Text style={styles.chatSendText}>SEND</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
 
         {game.phase === 'finished' ? (
           <View style={styles.resultOverlay}>
@@ -679,6 +870,35 @@ const styles = StyleSheet.create({
   socialButton: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 48 },
   socialGlyph: { color: '#E6BC5C', fontSize: 19, fontWeight: '700', lineHeight: 24 },
   socialLabel: { color: '#7f8aa1', fontSize: 11, letterSpacing: 1, fontWeight: '800' },
+  interactionToast: { position: 'absolute', top: 102, alignSelf: 'center', zIndex: 8, backgroundColor: 'rgba(16,23,37,0.96)', borderWidth: 1, borderColor: '#536b93', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8 },
+  interactionToastText: { color: '#e2ebff', fontSize: 13, fontWeight: '800', textTransform: 'capitalize' },
+  socialErrorToast: { position: 'absolute', top: 146, alignSelf: 'center', zIndex: 9, maxWidth: '92%', backgroundColor: '#351b22', borderWidth: 1, borderColor: '#9b4650', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  socialErrorToastText: { color: '#ffd8dc', fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  reactionToast: { position: 'absolute', top: 58, alignSelf: 'center', zIndex: 8, backgroundColor: 'rgba(16,23,37,0.96)', borderWidth: 1, borderColor: '#9c783a', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 9 },
+  reactionToastText: { color: '#F8E5B0', fontSize: 14, fontWeight: '800' },
+  quickReactionBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingVertical: 7, backgroundColor: '#101725', borderTopWidth: 1, borderColor: '#29354a' },
+  reactionChoice: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#1b2638' },
+  reactionEmoji: { fontSize: 23 },
+  unreadBadge: { position: 'absolute', right: -9, top: -5, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: '#E6BC5C', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  unreadBadgeText: { color: '#18140b', fontSize: 10, fontWeight: '900' },
+  playerActionPanel: { backgroundColor: '#101725', borderRadius: 24, borderWidth: 1, borderColor: '#29354a', margin: 24, padding: 20, gap: 12 },
+  playerActionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  playerActionButton: { minWidth: 48, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: '#354158', backgroundColor: '#172235', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  playerActionText: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
+  chatError: { color: '#ffd8dc', backgroundColor: '#351b22', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12, fontWeight: '700' },
+  chatBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  chatPanel: { height: '72%', backgroundColor: '#101725', borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderColor: '#29354a', padding: 18, paddingBottom: 24, gap: 12 },
+  chatClose: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  chatHistory: { flex: 1 },
+  chatHistoryContent: { gap: 10, paddingVertical: 8 },
+  chatEmpty: { color: '#9BA7BC', fontSize: 14, textAlign: 'center', marginTop: 24 },
+  chatMessage: { backgroundColor: '#172235', borderRadius: 12, padding: 11, gap: 3, alignSelf: 'flex-start', maxWidth: '92%' },
+  chatSender: { color: '#E6BC5C', fontSize: 11, fontWeight: '800' },
+  chatText: { color: '#F4F6FF', fontSize: 14, lineHeight: 20 },
+  chatComposer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  chatInput: { flex: 1, minHeight: 48, maxHeight: 100, borderRadius: 12, borderWidth: 1, borderColor: '#354158', backgroundColor: '#0b111d', color: '#F4F6FF', paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  chatSend: { minWidth: 64, minHeight: 48, borderRadius: 12, backgroundColor: '#E6BC5C', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  chatSendText: { color: '#18140b', fontSize: 11, fontWeight: '900' },
   resultOverlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(3,5,10,0.88)',

@@ -14,6 +14,8 @@ type Props = {
   camera: CameraPreset;
   onCameraChange: (preset: CameraPreset) => void;
   onRoll: () => void;
+  onPlayerLongPress: (playerId: string) => void;
+  socialEnabled: boolean;
 };
 const COLORS: Record<LudoPlayerColor, string> = {
   red: '#E54858',
@@ -42,6 +44,8 @@ export function LudoHud({
   camera,
   onCameraChange,
   onRoll,
+  onPlayerLongPress,
+  socialEnabled,
 }: Props) {
   const [fontsLoaded] = useFonts({
     Manrope_600SemiBold,
@@ -112,11 +116,18 @@ export function LudoHud({
                 },
               ]}
             >
-              <View style={[styles.avatarRing, { borderColor: active ? COLORS[player.color] : '#39445D' }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`More actions for ${player.name}`}
+                accessibilityHint="Long press for interactions, mute and block."
+                disabled={player.id === currentUserId || !socialEnabled}
+                onLongPress={() => onPlayerLongPress(player.id)}
+                style={[styles.avatarRing, { borderColor: active ? COLORS[player.color] : '#39445D' }]}
+              >
                 <View style={[styles.avatar, { backgroundColor: COLORS[player.color] }]}>
                   <Text style={styles.avatarText}>{initials}</Text>
                 </View>
-              </View>
+              </Pressable>
               <View style={styles.meta}>
                 <Text
                   numberOfLines={1}
@@ -178,7 +189,7 @@ const styles = StyleSheet.create({
   cameraChipActive: { backgroundColor: '#F2C14E' },
   cameraText: { color: '#AAB6D2', fontSize: 11, fontWeight: '700' },
   cameraTextActive: { color: '#17130A' },
-  dockPosition: { position: 'absolute', width: '47%', maxWidth: 218 },
+  dockPosition: { position: 'absolute', width: '45%', maxWidth: 218 },
   topLeft: { top: 54, left: 8 },
   topRight: { top: 54, right: 8 },
   bottomLeft: { bottom: 52, left: 8 },
@@ -197,9 +208,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   avatarRing: {
-    width: 34,
-    height: 34,
-    borderRadius: 18,
+    width: 48,
+    minWidth: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',

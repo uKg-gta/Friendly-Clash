@@ -84,5 +84,53 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.match(fallback, /tokenHitTarget/);
   assert.match(rooms, /joined\.onMessage\('turn_timer'/);
   assert.match(rooms, /event\.type === 'dice_rolled'/);
-  assert.equal(appConfig.expo.android.versionCode, 11);
+  assert.equal(appConfig.expo.android.versionCode, 12);
+});
+
+
+test('Phase 8 wires in-match chat, unread state, reactions, player actions and privacy controls', () => {
+  const rooms = source('RoomsScreen.tsx');
+  const screen = source('LudoGameScreen.tsx');
+  const hud = source('LudoHud.tsx');
+  const client = readFileSync(resolve(here, '../src/lib/cloudflare-room-client.ts'), 'utf8');
+
+  assert.match(rooms, /joined\.onMessage\('chat_history'/);
+  assert.match(rooms, /joined\.onMessage\('chat_message'/);
+  assert.match(rooms, /setUnreadChatCount\(\(count\) => count \+ 1\)/);
+  assert.match(rooms, /joined\.onMessage\('reaction'/);
+  assert.match(rooms, /joined\.onMessage\('interaction'/);
+  assert.match(rooms, /mutedUserIds, setMutedUserIds/);
+  assert.match(screen, /latestInteraction\.interaction/);
+  assert.match(rooms, /retryAfterMs/);
+  assert.match(rooms, /Try again in/);
+  assert.match(rooms, /setSocialError\(detail\)/);
+  assert.match(screen, /socialErrorToast/);
+  assert.match(screen, /chatError/);
+  assert.match(screen, /useReducedMotion/);
+  assert.match(screen, /Animated\.timing/);
+  assert.match(rooms, /setTimeout\(\(\) => setReactionQueue\(\(current\) => current\.slice\(1\)\), 2_200\)/);
+  assert.match(rooms, /reactionSequenceRef/);
+  assert.match(screen, /Room chat/);
+  assert.match(screen, /KeyboardAvoidingView/);
+  assert.match(screen, /Platform\.OS === 'ios' \? 'padding' : 'height'/);
+  assert.match(rooms, /reactionQueue/);
+  assert.match(rooms, /current\.slice\(1\)/);
+  assert.match(screen, /Array\.from\(value\.replaceAll/);
+  assert.match(screen, /slice\(0, 200\)/);
+  assert.match(screen, /fontSize: 14/);
+  assert.match(screen, /unreadBadge/);
+  assert.match(hud, /onLongPress=\{\(\) => onPlayerLongPress\(player\.id\)\}/);
+  assert.match(screen, /\['wave', 'nudge', 'cheer', 'taunt'\]/);
+  assert.match(rooms, /type: 'set_mute'/);
+  assert.match(screen, /onBlockUser/);
+  assert.match(screen, /allReactions = \[/);
+  assert.match(hud, /onPlayerLongPress: \(playerId: string\) => void/);
+  assert.match(hud, /avatarRing:\s*\{\s*width: 48/);
+  assert.match(hud, /dockPosition: \{ position: 'absolute', width: '45%'/);
+  assert.match(hud, /width: 48,\s*minWidth: 48,\s*height: 48/);
+  assert.match(hud, /socialEnabled: boolean/);
+  assert.match(screen, /socialEnabled=\{game\.phase !== 'finished'\}/);
+  assert.match(screen, /visible=\{chatVisible && game\.phase !== 'finished'\}/);
+  assert.match(rooms, /hapticsEnabledRef\.current/);
+  assert.match(client, /setBlockedUser\(targetUserId: string, blocked: boolean\)/);
 });

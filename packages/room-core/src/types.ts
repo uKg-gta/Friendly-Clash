@@ -16,6 +16,34 @@ export type RoomPhase = 'lobby' | 'playing' | 'finished';
 export type PlayerLimit = 2 | 3 | 4;
 export type TurnTimerSeconds = 0 | 30 | 45 | 60 | 90;
 
+export type RoomSocialInteraction = 'wave' | 'nudge' | 'cheer' | 'taunt';
+
+export interface RoomSocialChatMessage {
+  readonly id: number;
+  readonly senderId: string;
+  readonly senderName: string;
+  readonly text: string;
+  readonly sentAt: number;
+}
+
+export interface RoomSocialPrivacyState {
+  readonly verified: boolean;
+  readonly blockedUserIds: readonly string[];
+  readonly updatedAt: number;
+  readonly pending: boolean;
+}
+
+export interface RoomSocialState {
+  readonly lifecycle: 'active' | 'terminal' | 'cleaned' | 'abandoned';
+  readonly chatHistory: readonly RoomSocialChatMessage[];
+  readonly nextChatId: number;
+  readonly chatRateWindows: Readonly<Record<string, readonly number[]>>;
+  readonly reactionRateWindows: Readonly<Record<string, readonly number[]>>;
+  readonly interactionRateWindows: Readonly<Record<string, readonly number[]>>;
+  readonly nudgeCooldowns: Readonly<Record<string, number>>;
+  readonly privacyByUser: Readonly<Record<string, RoomSocialPrivacyState>>;
+}
+
 export interface RoomSnapshot {
   readonly roomCode: string;
   readonly hostUserId: string;
@@ -26,6 +54,7 @@ export interface RoomSnapshot {
   readonly gameState: LudoState | null;
   readonly offlineUntil: Readonly<Record<string, number>>;
   readonly turnDeadlineAt: number | null;
+  readonly social?: RoomSocialState;
 }
 
 export interface LobbyView {

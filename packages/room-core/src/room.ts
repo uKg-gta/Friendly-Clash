@@ -18,6 +18,7 @@ import type {
   TurnTimerSeconds,
 } from './types.js';
 import { RoomRuleError } from './types.js';
+import { createSocialState } from './social.js';
 
 export const DEFAULT_RECONNECT_GRACE_MS = 120_000;
 export const DEFAULT_MAX_PLAYERS: PlayerLimit = 4;
@@ -44,6 +45,7 @@ export function createRoomSnapshot(input: { readonly roomCode: string; readonly 
     gameState: null,
     offlineUntil: {},
     turnDeadlineAt: null,
+    social: createSocialState(),
   };
 }
 

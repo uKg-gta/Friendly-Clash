@@ -30,6 +30,14 @@ export function RoomsScreen() {
   const [game, setGame] = useState<LudoPublicView | null>(null);
   const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
   const [diceRollSequence, setDiceRollSequence] = useState(0);
+  const [chatMessages, setChatMessages] = useState<import('@friendly-clash/protocol').RoomSocialChatMessage[]>([]);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [mutedUserIds, setMutedUserIds] = useState<string[]>([]);
+  const [reactionQueue, setReactionQueue] = useState<{ sequence: number; payload: ServerPayload<'reaction'> }[]>([]);
+  const reactionSequenceRef = useRef(0);
+  const latestReaction = reactionQueue[0]?.payload ?? null;
+  const [latestInteraction, setLatestInteraction] = useState<ServerPayload<'interaction'> | null>(null);
+  const [socialError, setSocialError] = useState<string | null>(null);
   const [gameScreenVisible, setGameScreenVisible] = useState(true);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -66,6 +74,12 @@ export function RoomsScreen() {
       setGame(null);
       setTurnTimer(null);
       setDiceRollSequence(0);
+      setChatMessages([]);
+      setUnreadChatCount(0);
+      setMutedUserIds([]);
+      setReactionQueue([]);
+      setLatestInteraction(null);
+      setSocialError(null);
       setSpectator(joined.role === 'spectator');
       setError(null);
       setCode(joined.roomId);
@@ -94,6 +108,24 @@ export function RoomsScreen() {
         }
         setGame(parsed.value);
       });
+      joined.onMessage('chat_history', ({ messages }) => {
+        setChatMessages([...messages].slice(-50));
+        setUnreadChatCount(0);
+      });
+      joined.onMessage('chat_message', ({ message }) => {
+        setChatMessages((current) => [...current.filter((item) => item.id !== message.id), message].slice(-50));
+        if (message.senderId !== session?.user.id) setUnreadChatCount((count) => count + 1);
+      });
+      joined.onMessage('reaction', (payload) => {
+        const sequence = ++reactionSequenceRef.current;
+        setReactionQueue((current) => [...current, { sequence, payload }].slice(-8));
+        if (hapticsEnabledRef.current) void tapFeedback();
+      });
+      joined.onMessage('interaction', (payload) => {
+        setLatestInteraction(payload);
+        if (hapticsEnabledRef.current) void tapFeedback();
+      });
+
       joined.onMessage('turn_timer', (payload) => setTurnTimer(payload));
       joined.onMessage('turn_timed_out', () => setTurnTimer(null));
       joined.onMessage('game_events', ({ events }) => {
@@ -106,7 +138,7 @@ export function RoomsScreen() {
           else if (hasAction) void tapFeedback();
         }
       });
-      joined.onMessage('room_error', (payload: { message: string }) => setError(payload.message));
+      joined.onMessage('room_error', (payload: { message: string; retryAfterMs?: number }) => { const detail = payload.retryAfterMs ? `${payload.message} Try again in ${Math.ceil(payload.retryAfterMs / 1000)}s.` : payload.message; setError(detail); setSocialError(detail); });
       joined.onDrop(() => setNotice('Connection lost. Reconnecting…'));
       joined.onReconnect(() => {
         saveToken();
@@ -128,7 +160,7 @@ export function RoomsScreen() {
       // Request a fresh per-player snapshot after all listeners are attached.
       joined.send({ type: 'sync' });
     },
-    [playSound],
+    [playSound, session?.user.id],
   );
 
   useEffect(() => {
@@ -218,6 +250,24 @@ export function RoomsScreen() {
     await SecureStore.deleteItemAsync(RECONNECTION_KEY);
     setNotice('You left the room.');
   }, []);
+
+  useEffect(() => {
+    if (!latestReaction) return;
+    const timeout = setTimeout(() => setReactionQueue((current) => current.slice(1)), 2_200);
+    return () => clearTimeout(timeout);
+  }, [reactionQueue[0]?.sequence]);
+
+  useEffect(() => {
+    if (!socialError) return;
+    const timeout = setTimeout(() => setSocialError(null), 3_500);
+    return () => clearTimeout(timeout);
+  }, [socialError]);
+
+  useEffect(() => {
+    if (!latestInteraction) return;
+    const timeout = setTimeout(() => setLatestInteraction(null), 2_200);
+    return () => clearTimeout(timeout);
+  }, [latestInteraction]);
 
   const send = useCallback((message: ClientMessage) => roomRef.current?.send(message), []);
   const isHost = Boolean(session?.user.id && lobby?.hostUserId === session.user.id);
@@ -391,6 +441,34 @@ export function RoomsScreen() {
           diceRollSequence={diceRollSequence}
           currentUserId={session?.user.id ?? ''}
           spectator={spectator}
+          chatMessages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          mutedUserIds={mutedUserIds}
+          latestReaction={latestReaction}
+          latestInteraction={latestInteraction}
+          socialError={socialError}
+          onChatRead={() => setUnreadChatCount(0)}
+          onSendChat={(text) => { send({ type: 'send_chat', text }); if (hapticsEnabledRef.current) void tapFeedback(); }}
+          onSendReaction={(emoji) => { send({ type: 'send_reaction', emoji }); if (hapticsEnabledRef.current) void tapFeedback(); }}
+          onSendInteraction={(targetPlayerId, interaction) => { send({ type: 'send_interaction', targetPlayerId, interaction }); if (hapticsEnabledRef.current) void tapFeedback(); }}
+          onMuteUser={(targetUserId, muted) => {
+            setMutedUserIds((current) => muted ? [...new Set([...current, targetUserId])] : current.filter((id) => id !== targetUserId));
+            send({ type: 'set_mute', targetUserId, muted });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onBlockUser={(targetUserId, blocked) => {
+            const activeRoom = roomRef.current;
+            if (!activeRoom) return Promise.reject(new Error('The room connection is no longer active.'));
+            return activeRoom.setBlockedUser(targetUserId, blocked).then(() => {
+              if (hapticsEnabledRef.current) void tapFeedback();
+            });
+          }}
+          onCheckBlockedUser={(targetUserId) => {
+            const activeRoom = roomRef.current;
+            return activeRoom
+              ? activeRoom.isBlockedUser(targetUserId)
+              : Promise.reject(new Error('The room connection is no longer active.'));
+          }}
           soundEnabled={soundEnabled}
           hapticsEnabled={hapticsEnabled}
           onToggleSound={() => setSoundEnabled((enabled) => !enabled)}

@@ -1,9 +1,11 @@
 import { exports } from 'cloudflare:workers';
-import { evictDurableObject } from 'cloudflare:test';
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import type { RoomSnapshot } from '@friendly-clash/room-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
 type TestWorkerExports = { LudoRoom: { getByName(name: string): DurableRoomStub } };
+type TestRoomInternals = { initialized: Promise<void>; snapshot: RoomSnapshot | null; commit(next: RoomSnapshot): void };
 const testExports = exports as unknown as TestWorkerExports;
 
 type RoomEnvelope = {
@@ -48,12 +50,61 @@ async function connectPlayer(roomCode: string, token: string): Promise<WebSocket
   if (!socket) throw new Error('Expected the room Worker to return a WebSocket.');
   const authenticated = waitForMessage(socket, 'authenticated');
   const lobby = waitForMessage(socket, 'lobby_state');
+  const history = waitForMessage(socket, 'chat_history');
   socket.accept();
-  await Promise.all([authenticated, lobby]);
+  await Promise.all([authenticated, lobby, history]);
   return socket;
 }
 
+function expectNoMessage(socket: WebSocket, type: string, durationMs = 150): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const listener = (event: MessageEvent) => {
+      try {
+        const envelope = JSON.parse(String(event.data)) as RoomEnvelope;
+        if (envelope.type === type) {
+          clearTimeout(timeout);
+          socket.removeEventListener('message', listener);
+          reject(new Error(`Unexpected room message: ${type}`));
+        }
+      } catch {
+        // Ignore non-JSON frames.
+      }
+    };
+    const timeout = setTimeout(() => {
+      socket.removeEventListener('message', listener);
+      resolve();
+    }, durationMs);
+    socket.addEventListener('message', listener);
+  });
+}
+
+
+async function createStartedRoom(): Promise<{ roomCode: string; host: WebSocket; guest: WebSocket }> {
+  const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+    method: 'POST', headers: bearerHeaders('host-token'),
+  });
+  const { roomCode } = await created.json() as { roomCode: string };
+  const host = await connectPlayer(roomCode, 'host-token');
+  const hostAfterGuest = waitForMessage(host, 'lobby_state');
+  const guest = await connectPlayer(roomCode, 'guest-token');
+  await hostAfterGuest;
+  const hostReady = waitForMessage(host, 'lobby_state');
+  const guestReady = waitForMessage(guest, 'lobby_state');
+  host.send(JSON.stringify({ type: 'ready', ready: true }));
+  await Promise.all([hostReady, guestReady]);
+  const hostReadyAgain = waitForMessage(host, 'lobby_state');
+  const guestReadyAgain = waitForMessage(guest, 'lobby_state');
+  guest.send(JSON.stringify({ type: 'ready', ready: true }));
+  await Promise.all([hostReadyAgain, guestReadyAgain]);
+  const started = waitForMessage(host, 'game_started');
+  const initialGame = waitForMessage(host, 'game_state');
+  host.send(JSON.stringify({ type: 'start' }));
+  await Promise.all([started, initialGame]);
+  return { roomCode, host, guest };
+}
+
 function mockSupabaseUsers(): void {
+  const blockLists = new Map<string, string[]>();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
@@ -66,7 +117,11 @@ function mockSupabaseUsers(): void {
           ? 'guest'
           : bearer.replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const user = {
-      id: 'test-' + suffix + '-user',
+      id: bearer === 'block-host-token'
+        ? '11111111-1111-4111-8111-111111111111'
+        : bearer === 'block-guest-token'
+          ? '22222222-2222-4222-8222-222222222222'
+          : 'test-' + suffix + '-user',
       username: 'test_' + suffix,
       display_name: 'Test ' + suffix,
     };
@@ -76,6 +131,20 @@ function mockSupabaseUsers(): void {
     }
     if (url.pathname === '/rest/v1/profiles') {
       return Response.json([{ username: user.username, display_name: user.display_name }]);
+    }
+    if (url.pathname === '/rest/v1/rpc/get_my_block_list') {
+      if (bearer === 'privacy-fail-token') return new Response('Privacy lookup unavailable', { status: 503 });
+      if (bearer === 'privacy-malformed-token') return Response.json(['not-a-uuid']);
+      return Response.json(blockLists.get(bearer) ?? []);
+    }
+    if (url.pathname === '/rest/v1/rpc/block_user' || url.pathname === '/rest/v1/rpc/unblock_user') {
+      const body = await request.json() as { p_target_user_id?: string };
+      if (typeof body.p_target_user_id !== 'string') return new Response('Invalid RPC input', { status: 400 });
+      const current = blockLists.get(bearer) ?? [];
+      blockLists.set(bearer, url.pathname.endsWith('/block_user')
+        ? [...new Set([...current, body.p_target_user_id])]
+        : current.filter((id) => id !== body.p_target_user_id));
+      return Response.json(null);
     }
     return new Response('Unexpected test request.', { status: 404 });
   });
@@ -428,4 +497,413 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
   });
+
+  it('delivers chat with history and reactions to verified participants while rejecting spectator chat', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(result.roomCode, 'guest-token');
+    await hostAfterGuest;
+    const hostAfterThird = waitForMessage(host, 'lobby_state');
+    const third = await connectPlayer(result.roomCode, 'player-three-token');
+    await hostAfterThird;
+
+    const spectatorResponse = await exports.default.fetch(
+      `https://friendly-clash.test/api/rooms/${result.roomCode}/connect?spectator=1`,
+      { headers: { Upgrade: 'websocket', ...bearerHeaders('spectator-token') } },
+    );
+    expect(spectatorResponse.status).toBe(101);
+    const spectator = (spectatorResponse as Response & { webSocket?: WebSocket }).webSocket;
+    if (!spectator) throw new Error('Expected a spectator WebSocket.');
+    const spectatorAuth = waitForMessage(spectator, 'authenticated');
+    const spectatorHistory = waitForMessage(spectator, 'chat_history');
+    spectator.accept();
+    await spectatorAuth;
+    expect((await spectatorHistory).payload).toMatchObject({ messages: [] });
+
+    const hostChat = waitForMessage(host, 'chat_message');
+    const guestChat = waitForMessage(guest, 'chat_message');
+    const thirdChat = waitForMessage(third, 'chat_message');
+    const spectatorChat = waitForMessage(spectator, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'Hello room' }));
+    for (const envelope of await Promise.all([hostChat, guestChat, thirdChat, spectatorChat])) {
+      expect((envelope.payload as { message: { text: string } }).message.text).toBe('Hello room');
+    }
+
+    const spectatorReaction = waitForMessage(host, 'reaction');
+    spectator.send(JSON.stringify({ type: 'send_reaction', emoji: '👏' }));
+    expect((await spectatorReaction).payload).toMatchObject({ senderName: 'Test spectator_token' });
+
+    const replay = waitForMessage(host, 'chat_history');
+    host.send(JSON.stringify({ type: 'sync' }));
+    expect((await replay).payload).toMatchObject({ messages: [{ text: 'Hello room' }] });
+
+    const guestInteraction = waitForMessage(guest, 'interaction');
+    const noSenderInteraction = expectNoMessage(host, 'interaction');
+    const noThirdInteraction = expectNoMessage(third, 'interaction');
+    const noSpectatorInteraction = expectNoMessage(spectator, 'interaction');
+    host.send(JSON.stringify({ type: 'send_interaction', interaction: 'wave', targetPlayerId: 'test-guest-user' }));
+    expect((await guestInteraction).payload).toMatchObject({ targetPlayerId: 'test-guest-user', interaction: 'wave' });
+    await Promise.all([noSenderInteraction, noThirdInteraction, noSpectatorInteraction]);
+
+    const denied = waitForMessage(spectator, 'room_error');
+    spectator.send(JSON.stringify({ type: 'send_chat', text: 'I should not be able to chat' }));
+    expect((await denied).payload).toMatchObject({ code: 'PERMISSION_DENIED' });
+
+    const spectatorInteractionDenied = waitForMessage(spectator, 'room_error');
+    spectator.send(JSON.stringify({ type: 'send_interaction', interaction: 'wave', targetPlayerId: 'test-guest-user' }));
+    expect((await spectatorInteractionDenied).payload).toMatchObject({ code: 'PERMISSION_DENIED' });
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+    third.close(1000, 'Test complete');
+    spectator.close(1000, 'Test complete');
+  });
+
+
+  it('reads and updates only the caller block state through authenticated room privacy routes', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: bearerHeaders('block-host-token'),
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'block-host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(result.roomCode, 'block-guest-token');
+    await hostAfterGuest;
+    const secondGuestResponse = await exports.default.fetch(
+      `https://friendly-clash.test/api/rooms/${result.roomCode}/connect?spectator=1`,
+      { headers: { Upgrade: 'websocket', ...bearerHeaders('block-guest-token') } },
+    );
+    expect(secondGuestResponse.status).toBe(101);
+    const guestSecond = (secondGuestResponse as Response & { webSocket?: WebSocket }).webSocket;
+    if (!guestSecond) throw new Error('Expected the secondary account WebSocket.');
+    const guestSecondAuth = waitForMessage(guestSecond, 'authenticated');
+    const guestSecondHistory = waitForMessage(guestSecond, 'chat_history');
+    guestSecond.accept();
+    expect((await guestSecondAuth).role).toBe('spectator');
+    await guestSecondHistory;
+
+    const endpoint = `https://friendly-clash.test/api/rooms/${result.roomCode}/block?targetUserId=22222222-2222-4222-8222-222222222222`;
+    const initial = await exports.default.fetch(endpoint, { headers: bearerHeaders('block-host-token') });
+    await expect(initial.json()).resolves.toEqual({ blocked: false });
+
+    const blocked = await exports.default.fetch(endpoint, {
+      method: 'POST',
+      headers: { ...bearerHeaders('block-host-token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetUserId: '22222222-2222-4222-8222-222222222222', blocked: true }),
+    });
+    expect(blocked.status).toBe(200);
+    const afterBlock = await exports.default.fetch(endpoint, { headers: bearerHeaders('block-host-token') });
+    await expect(afterBlock.json()).resolves.toEqual({ blocked: true });
+
+    const hostOwnMessage = waitForMessage(host, 'chat_message');
+    const blockedGuestMessage = expectNoMessage(guest, 'chat_message');
+    const blockedSecondGuestMessage = expectNoMessage(guestSecond, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'This must stay private from the blocked account.' }));
+    await hostOwnMessage;
+    await Promise.all([blockedGuestMessage, blockedSecondGuestMessage]);
+
+    const unblocked = await exports.default.fetch(endpoint, {
+      method: 'POST',
+      headers: { ...bearerHeaders('block-host-token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetUserId: '22222222-2222-4222-8222-222222222222', blocked: false }),
+    });
+    expect(unblocked.status).toBe(200);
+    const afterUnblock = await exports.default.fetch(endpoint, { headers: bearerHeaders('block-host-token') });
+    await expect(afterUnblock.json()).resolves.toEqual({ blocked: false });
+
+    const unblockedGuestMessage = waitForMessage(guest, 'chat_message');
+    const unblockedSecondGuestMessage = waitForMessage(guestSecond, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'Delivery resumes after unblock.' }));
+    expect((await unblockedGuestMessage).payload).toMatchObject({ message: { text: 'Delivery resumes after unblock.' } });
+    expect((await unblockedSecondGuestMessage).payload).toMatchObject({ message: { text: 'Delivery resumes after unblock.' } });
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+    guestSecond.close(1000, 'Test complete');
+  });
+
+
+  it('fails closed for social delivery when a participant block-list lookup is unavailable', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(result.roomCode, 'privacy-fail-token');
+    await hostAfterGuest;
+
+    const guestDenied = waitForMessage(guest, 'room_error');
+    const hostNoGuestChat = expectNoMessage(host, 'chat_message');
+    guest.send(JSON.stringify({ type: 'send_chat', text: 'Must fail closed' }));
+    expect((await guestDenied).payload).toMatchObject({ code: 'SOCIAL_CLOSED' });
+    await hostNoGuestChat;
+
+    const hostOwnChat = waitForMessage(host, 'chat_message');
+    const guestNoHostChat = expectNoMessage(guest, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'Only verified participants receive this' }));
+    await hostOwnChat;
+    await guestNoHostChat;
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('preserves per-viewer mute attachments across Durable Object hibernation', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(result.roomCode, 'guest-token');
+    await hostAfterGuest;
+
+    host.send(JSON.stringify({ type: 'set_mute', targetUserId: 'test-guest-user', muted: true }));
+    await evictDurableObject(testExports.LudoRoom.getByName(result.roomCode));
+
+    const guestOwnMessage = waitForMessage(guest, 'chat_message');
+    const hostMutedMessage = expectNoMessage(host, 'chat_message');
+    guest.send(JSON.stringify({ type: 'send_chat', text: 'Muted after hibernation' }));
+    await guestOwnMessage;
+    await hostMutedMessage;
+
+    host.send(JSON.stringify({ type: 'set_mute', targetUserId: 'test-guest-user', muted: false }));
+    const hostUnmutedMessage = waitForMessage(host, 'chat_message');
+    guest.send(JSON.stringify({ type: 'send_chat', text: 'Unmuted after hibernation' }));
+    expect((await hostUnmutedMessage).payload).toMatchObject({ message: { text: 'Unmuted after hibernation' } });
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('deletes a lobby room after its last player explicitly leaves', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    const closed = new Promise<void>((resolve) => host.addEventListener('close', () => resolve(), { once: true }));
+    host.send(JSON.stringify({ type: 'leave_room' }));
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+      headers: { Upgrade: 'websocket', ...bearerHeaders('host-token') },
+    });
+    expect(response.status).toBe(404);
+    await response.text();
+  });
+
+  it('preserves chat history and sender rate-limit state across Durable Object eviction', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(roomCode, 'guest-token');
+    await hostAfterGuest;
+    const hostHistory = waitForMessage(host, 'chat_history');
+    host.send(JSON.stringify({ type: 'sync' }));
+    await hostHistory;
+    const guestHistory = waitForMessage(guest, 'chat_history');
+    guest.send(JSON.stringify({ type: 'sync' }));
+    await guestHistory;
+
+    for (let index = 0; index < 5; index += 1) {
+      const delivered = waitForMessage(host, 'chat_message');
+      host.send(JSON.stringify({ type: 'send_chat', text: `hibernation-${index}` }));
+      await delivered;
+    }
+    await evictDurableObject(testExports.LudoRoom.getByName(roomCode));
+
+    const replay = waitForMessage(host, 'chat_history');
+    host.send(JSON.stringify({ type: 'sync' }));
+    expect((await replay).payload).toMatchObject({
+      messages: [
+        { text: 'hibernation-0' }, { text: 'hibernation-1' }, { text: 'hibernation-2' },
+        { text: 'hibernation-3' }, { text: 'hibernation-4' },
+      ],
+    });
+    const limited = waitForMessage(host, 'room_error');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'sixth after eviction' }));
+    expect((await limited).payload).toMatchObject({ code: 'RATE_LIMITED' });
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('rejects malformed Supabase privacy payloads and fails closed for chat delivery', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const malformed = await connectPlayer(roomCode, 'privacy-malformed-token');
+    await hostAfterGuest;
+    const denied = waitForMessage(malformed, 'room_error');
+    const noDelivery = expectNoMessage(host, 'chat_message');
+    malformed.send(JSON.stringify({ type: 'send_chat', text: 'Malformed privacy must fail closed' }));
+    expect((await denied).payload).toMatchObject({ code: 'SOCIAL_CLOSED' });
+    await noDelivery;
+    host.close(1000, 'Test complete');
+    malformed.close(1000, 'Test complete');
+  });
+
+  it('cleans chat and closes social features after a normal terminal game action', async () => {
+    mockSupabaseUsers();
+    const { roomCode, host, guest } = await createStartedRoom();
+    const delivered = waitForMessage(host, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'before the winning move' }));
+    await delivered;
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    await runInDurableObject(stub, (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      const state = room.snapshot;
+      if (!state?.gameState) throw new Error('Expected a started match snapshot.');
+      const gameState = {
+        ...state.gameState,
+        tokens: state.gameState.tokens.map((tokens, index) => index === 0 ? [56, 56, 56, 55] : tokens),
+        phase: 'awaiting_move' as const,
+        diceValue: 1,
+        legalTokenIndices: [3],
+      };
+      room.commit({ ...state, gameState });
+    });
+    const hostClosed = waitForMessage(host, 'social_closed');
+    const guestClosed = waitForMessage(guest, 'social_closed');
+    host.send(JSON.stringify({ type: 'game_action', action: { type: 'move_token', tokenIndex: 3 } }));
+    await Promise.all([hostClosed, guestClosed]);
+    const persisted = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      return room.snapshot?.social;
+    });
+    expect(persisted).toMatchObject({ lifecycle: 'cleaned', chatHistory: [] });
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('cleans social state when a turn-timeout alarm completes the match', async () => {
+    mockSupabaseUsers();
+    const { roomCode, host, guest } = await createStartedRoom();
+    const delivered = waitForMessage(host, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'before timeout wins' }));
+    await delivered;
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    await runInDurableObject(stub, async (instance, state) => {
+      const room = instance as unknown as TestRoomInternals;
+      const snapshot = room.snapshot;
+      if (!snapshot?.gameState) throw new Error('Expected a started match snapshot.');
+      const gameState = {
+        ...snapshot.gameState,
+        tokens: snapshot.gameState.tokens.map((tokens, index) => index === 0 ? [56, 56, 56, 55] : tokens),
+        phase: 'awaiting_move' as const,
+        diceValue: 1,
+        legalTokenIndices: [3],
+      };
+      room.commit({ ...snapshot, gameState, turnDeadlineAt: Date.now() - 1 });
+      await state.storage.setAlarm(Date.now() - 1);
+    });
+    const hostClosed = waitForMessage(host, 'social_closed');
+    const guestClosed = waitForMessage(guest, 'social_closed');
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    await Promise.all([hostClosed, guestClosed]);
+    const persisted = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      return room.snapshot?.social;
+    });
+    expect(persisted).toMatchObject({ lifecycle: 'cleaned', chatHistory: [] });
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('restores a terminal marker after eviction and completes social cleanup', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    await runInDurableObject(stub, (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      if (!room.snapshot) throw new Error('Expected a room snapshot.');
+      room.commit({ ...room.snapshot, social: { ...room.snapshot.social!, lifecycle: 'terminal' } });
+    });
+    await evictDurableObject(stub);
+    const restored = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      return room.snapshot?.social;
+    });
+    expect(restored).toMatchObject({ lifecycle: 'cleaned', chatHistory: [] });
+    host.close(1000, 'Test complete');
+  });
+
+  it('restores an abandoned marker after eviction and deletes the room state', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    await runInDurableObject(stub, (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      if (!room.snapshot) throw new Error('Expected a room snapshot.');
+      room.commit({ ...room.snapshot, social: { ...room.snapshot.social!, lifecycle: 'abandoned' } });
+    });
+    await evictDurableObject(stub);
+    const restored = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      return room.snapshot;
+    });
+    expect(restored).toBeNull();
+    const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+      headers: { Upgrade: 'websocket', ...bearerHeaders('host-token') },
+    });
+    expect(response.status).toBe(404);
+    host.close(1000, 'Test complete');
+  });
+
+  it('abandons a match when every player reconnect deadline expires', async () => {
+    mockSupabaseUsers();
+    const { roomCode, host, guest } = await createStartedRoom();
+    const originalTime = Date.now();
+    host.close(1000, 'Disconnected');
+    guest.close(1000, 'Disconnected');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    try {
+      vi.setSystemTime(originalTime + 120_001);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      const snapshot = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        return room.snapshot;
+      });
+      expect(snapshot).toBeNull();
+    } finally {
+      vi.setSystemTime(originalTime);
+    }
+  });
+
 });

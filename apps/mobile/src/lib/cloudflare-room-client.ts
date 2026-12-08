@@ -60,6 +60,34 @@ export class CloudflareRoom {
     this.socket.send(JSON.stringify(message));
   }
 
+  async isBlockedUser(targetUserId: string): Promise<boolean> {
+    const response = await fetch(
+      `${this.serverUrl.replace(/\/$/, '')}/api/rooms/${encodeURIComponent(this.roomId)}/block?targetUserId=${encodeURIComponent(targetUserId)}`,
+      { headers: { Authorization: `Bearer ${this.accessToken()}` } },
+    );
+    const result = (await response.json()) as { blocked?: boolean; error?: string };
+    if (!response.ok || typeof result.blocked !== 'boolean') {
+      throw new Error(result.error ?? 'Could not verify this block setting.');
+    }
+    return result.blocked;
+  }
+
+  async setBlockedUser(targetUserId: string, blocked: boolean): Promise<void> {
+    const response = await fetch(
+      `${this.serverUrl.replace(/\/$/, '')}/api/rooms/${encodeURIComponent(this.roomId)}/block`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.accessToken()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetUserId, blocked }),
+      },
+    );
+    const result = (await response.json()) as { error?: string };
+    if (!response.ok) throw new Error(result.error ?? 'Could not update this block setting.');
+  }
+
   async leave(): Promise<void> {
     this.intentionalLeave = true;
     this.reconnecting = false;

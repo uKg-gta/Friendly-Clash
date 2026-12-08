@@ -73,3 +73,27 @@ jobs:
           test "$status" = "401"
           grep -q "valid Friendly Clash account" /tmp/friendly-clash-unauthorized.json
 
+  supabase-pgtap:
+    name: Supabase pgTAP (throwaway local stack)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        id: setup_supabase
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.65.5
+
+      - name: Start isolated local Supabase stack
+        run: supabase start -x studio,imgproxy,logflare,vector
+
+      - name: Run every Supabase pgTAP test against the local database
+        run: supabase test db
+
+      - name: Stop local Supabase stack
+        if: always() && steps.setup_supabase.outcome == 'success'
+        run: supabase stop --no-backup
