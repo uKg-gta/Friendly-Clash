@@ -3,7 +3,7 @@ import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'rea
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
-import { parseLudoGameView, type ClientMessage, type LobbyView, type ServerPayload } from '@friendly-clash/protocol';
+import { parseLudoGameView, type ClientMessage, type LobbyView, type RoomSocialInteraction, type ServerPayload } from '@friendly-clash/protocol';
 import { Button, Card, Chip, Screen } from '@/components';
 import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
@@ -408,6 +408,14 @@ export function RoomsScreen() {
           onChatRead={() => setUnreadChatCount(0)}
           onSendChat={(text) => send({ type: 'send_chat', text })}
           onSendReaction={(emoji) => send({ type: 'send_reaction', emoji })}
+          onSendInteraction={(targetPlayerId, interaction) => send({ type: 'send_interaction', targetPlayerId, interaction })}
+          onMuteUser={(targetUserId, muted) => send({ type: 'set_mute', targetUserId, muted })}
+          onBlockUser={(targetUserId, blocked) => {
+            const activeRoom = roomRef.current;
+            return activeRoom
+              ? activeRoom.setBlockedUser(targetUserId, blocked)
+              : Promise.reject(new Error('The room connection is no longer active.'));
+          }}
           soundEnabled={soundEnabled}
           hapticsEnabled={hapticsEnabled}
           onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
