@@ -100,7 +100,9 @@ test('Phase 8 wires in-match chat, unread state, reactions, player actions and p
   assert.match(rooms, /joined\.onMessage\('reaction'/);
   assert.match(rooms, /joined\.onMessage\('interaction'/);
   assert.match(screen, /latestInteraction\.interaction/);
-  assert.match(rooms, /setSocialError\(payload\.message\)/);
+  assert.match(rooms, /retryAfterMs/);
+  assert.match(rooms, /Try again in/);
+  assert.match(rooms, /setSocialError\(detail\)/);
   assert.match(screen, /socialErrorToast/);
   assert.match(screen, /chatError/);
   assert.match(screen, /useReducedMotion/);
