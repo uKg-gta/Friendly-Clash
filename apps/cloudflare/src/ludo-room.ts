@@ -594,8 +594,13 @@ export class LudoRoom extends DurableObject<Env> {
     const state = this.snapshot;
     if (!state) return;
     const social = this.socialState();
-    if (social.lifecycle === 'cleaned') return;
-    this.commit({ ...state, social: cleanSocialState('cleaned') });
+    if (social.lifecycle !== 'cleaned') {
+      this.commit({ ...state, social: cleanSocialState('cleaned') });
+    }
+    for (const [socket, attachment] of this.sessions.entries()) {
+      attachment.mutedUserIds = [];
+      socket.serializeAttachment(attachment);
+    }
     this.broadcast({ type: 'social_closed', payload: { reason: 'match_finished' } });
   }
 
