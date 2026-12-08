@@ -845,7 +845,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     await runInDurableObject(stub, (instance) => {
       const room = instance as unknown as TestRoomInternals;
       if (!room.snapshot) throw new Error('Expected a room snapshot.');
-      room.commit({ ...room.snapshot, social: { ...room.snapshot.social, lifecycle: 'terminal' } });
+      room.commit({ ...room.snapshot, social: { ...room.snapshot.social!, lifecycle: 'terminal' } });
     });
     await evictDurableObject(stub);
     const restored = await runInDurableObject(stub, async (instance) => {
@@ -868,7 +868,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     await runInDurableObject(stub, (instance) => {
       const room = instance as unknown as TestRoomInternals;
       if (!room.snapshot) throw new Error('Expected a room snapshot.');
-      room.commit({ ...room.snapshot, social: { ...room.snapshot.social, lifecycle: 'abandoned' } });
+      room.commit({ ...room.snapshot, social: { ...room.snapshot.social!, lifecycle: 'abandoned' } });
     });
     await evictDurableObject(stub);
     const restored = await runInDurableObject(stub, async (instance) => {
