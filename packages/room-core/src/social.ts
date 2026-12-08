@@ -49,7 +49,7 @@ export function setSocialPrivacy(
   allowPendingOverwrite = false,
 ): RoomSocialState {
   const current = state.privacyByUser[userId];
-  if ((current?.pending && !pending && !allowPendingOverwrite) || (current && updatedAt < current.updatedAt)) return state;
+  if ((current?.pending && !pending && !allowPendingOverwrite) || (current && updatedAt <= current.updatedAt)) return state;
   return {
     ...state,
     privacyByUser: {
