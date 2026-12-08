@@ -1,7 +1,7 @@
 # ADR 0003: Phase 9 authoritative match results, stats and history
 
 - **Status:** Accepted — owner approved Option A on 2026-12-09
-- **Date:** 2026-12-08
+- **Date:** 2026-12-09
 - **Scope:** Phase 9 only: persist completed/abandoned match results, derive player statistics, history and accepted-friends leaderboard
 - **Decision gate:** The owner approved Option A on 2026-12-09. Implementation is proceeding on the Phase 9 branch; no paid plan or Supabase project billing changes are authorized.
 
@@ -19,11 +19,11 @@ The required security properties are:
 - Leaderboard aggregates include accepted friends only and exclude blocked users.
 - The Worker never holds a Supabase service-role/secret key. Any privileged write boundary is isolated and explicitly approved.
 
-## Free-plan capacity and limits checked 2026-12-08
+## Free-plan capacity and limits checked 2026-12-09
 
 ### Supabase Free
 
-Official published quotas:
+Official published quotas (confirmed again on 2026-12-09):
 - Database size: 500 MB per project.
 - Edge Function invocations: 500,000 per month.
 - Egress: 5 GB uncached plus 5 GB cached per organization per month.
@@ -36,6 +36,8 @@ Sources:
 - [Supabase Edge Function limits and secrets](https://supabase.com/docs/guides/functions/limits)
 - [Supabase Edge Function pricing](https://supabase.com/docs/guides/functions/pricing)
 - [Supabase Free plan pricing](https://supabase.com/pricing)
+- [Supabase Edge Function authentication](https://supabase.com/docs/guides/functions/auth) — signed webhooks use `auth: 'none'`, then verify the signature and use the server-side `ctx.supabaseAdmin` client.
+- [Supabase new API keys](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys) — `SUPABASE_SECRET_KEYS` is supplied to Edge Functions; secret keys bypass RLS and must remain backend-only.
 
 Free has no paid overage allowance to rely on. Do not enable paid compute, add-ons, or billing for this phase.
 
@@ -63,7 +65,7 @@ Workload assumptions (planning estimate, not a benchmark):
 - Budget approximately 10 KB per match including row data, indexes and conservative overhead. This must be measured after the schema is implemented.
 - At 500,000 Edge Function invocations/month, the theoretical invocation ceiling is 500,000 match submissions/month if no other functions consume quota.
 - At the current approximately 13 MB database size, about 487 MB remains under the 500 MB published database quota. At the conservative 10 KB/match planning assumption, database space supports roughly 48,000 additional matches before accounting for future unrelated growth. Therefore database storage is the earlier modeled constraint, not Edge Function invocations.
-- The result submission itself adds no Durable Object SQLite row writes if the Worker forwards the final snapshot to Supabase without persisting a second result copy. Existing room gameplay continues to consume the Cloudflare DO quotas from ADR 0001.
+- The DO result outbox adds two SQLite row writes for a successful match (insert the pending result, then delete after acknowledgement), plus one row write for each retry/backoff update. Existing room gameplay continues to consume the Phase 6/8 DO quota budget.
 
 This estimate does not promise concurrency, throughput or exact retained-match capacity. Measure actual row/index size, query plans and egress before raising any admission limit. Add pagination and bounded response sizes so history and leaderboard reads do not unnecessarily consume egress. The Durable Object keeps one short-lived `result_outbox` row per result until the signed Edge Function acknowledges it. Successful delivery therefore adds approximately two SQLite writes per match (outbox insert + delete), plus one write per retry/backoff update. Using the Phase 6 320-write and Phase 8 91-write planning estimates, Phase 9 models **approximately 413 DO SQLite row writes per long four-player match** before retries. At 190 matches/day this is 78,470 modeled writes/day (21.5% below the 100,000 daily quota before other account usage). The 190/day figure remains provisional and is not an admission limit.
 
@@ -128,9 +130,18 @@ Relevant official guidance:
 - [Supabase Edge Function authentication patterns](https://supabase.com/docs/guides/functions/auth)
 - [Supabase Edge Function secrets](https://supabase.com/docs/guides/functions/secrets)
 
+## Deployment secret setup
+
+Before production deployment, create one random high-entropy HMAC value of at least 32 characters and store the exact same value in these secret stores:
+
+- GitHub repository Actions secret `RESULTS_HMAC_SECRET` — the existing main-branch Cloudflare deployment workflow writes it into the ignored `.dev.vars` file for deployment.
+- Supabase Edge Function secret `FRIENDLY_CLASH_RESULTS_HMAC_SECRET` — available only to the `record-match-result` function at runtime.
+
+Do not commit either value, put it in `apps/mobile/app.json`, or expose it to clients. Rotating it requires updating both stores before new result submissions can be accepted. The Worker deployment workflow now fails closed if the GitHub secret is missing or shorter than 32 characters.
+
 ## Consequences and unresolved implementation details
 
-- No result tables, migrations, function, UI, or Worker result calls are part of this ADR-only checkpoint.
+- The code changes are in PR #33. Production migrations and Edge Function/Worker deployment remain separate operational steps after merge and secret configuration.
 - Before implementation, settle the exact per-player stats payload and what constitutes a started match.
 - Define a bounded retention/export policy before history approaches the 500 MB database cap.
 - Verify current library/API versions from official docs during implementation.
