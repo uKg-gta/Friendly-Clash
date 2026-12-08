@@ -110,6 +110,7 @@ test('Phase 8 wires in-match chat, unread state, reactions, player actions and p
   assert.match(screen, /Animated\.timing/);
   assert.match(rooms, /setTimeout\(\(\) => setLatestReaction\(null\), 2_200\)/);
   assert.match(screen, /Room chat/);
+  assert.match(screen, /Array\.from\(value\)\.slice\(0, 200\)/);
   assert.match(screen, /fontSize: 14/);
   assert.match(screen, /unreadBadge/);
   assert.match(hud, /onLongPress=\{\(\) => onPlayerLongPress\(player\.id\)\}/);
