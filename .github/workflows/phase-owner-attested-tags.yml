@@ -12,7 +12,7 @@ jobs:
   create-tags:
     if: >-
       github.event.pull_request.merged == true &&
-      github.event.pull_request.head.ref == 'housekeeping/docs-ci-and-phase-records'
+      github.event.pull_request.head.ref == 'housekeeping/fix-owner-phase-tag-workflow'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -24,15 +24,18 @@ jobs:
           fetch-depth: 0
       - name: Create annotated owner-attested tags without moving existing tags
         env:
-          MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          OWNER_ATTESTED_MERGE_SHA: 63d8f94cd08e7170aecf3dd46bdd0a906563decf
         run: |
           set -euo pipefail
-          test -n "$MERGE_COMMIT_SHA"
+          test -n "$OWNER_ATTESTED_MERGE_SHA"
+          git cat-file -e "$OWNER_ATTESTED_MERGE_SHA^{commit}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for tag in phase-5-done phase-6-done phase-7-done phase-7b-done phase-8-done; do
             if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
               echo "Keeping existing tag $tag unchanged."
               continue
             fi
-            git tag --annotate "$tag" "$MERGE_COMMIT_SHA" --message "owner-attested complete"
+            git tag --annotate "$tag" "$OWNER_ATTESTED_MERGE_SHA" --message "owner-attested complete"
             git push origin "refs/tags/$tag"
           done
