@@ -86,3 +86,27 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.match(rooms, /event\.type === 'dice_rolled'/);
   assert.equal(appConfig.expo.android.versionCode, 11);
 });
+
+
+test('Phase 8 wires in-match chat, unread state, reactions, player actions and privacy controls', () => {
+  const rooms = source('RoomsScreen.tsx');
+  const screen = source('LudoGameScreen.tsx');
+  const hud = source('LudoHud.tsx');
+  const client = readFileSync(resolve(here, '../src/lib/cloudflare-room-client.ts'), 'utf8');
+
+  assert.match(rooms, /joined\.onMessage\('chat_history'/);
+  assert.match(rooms, /joined\.onMessage\('chat_message'/);
+  assert.match(rooms, /setUnreadChatCount\(\(count\) => count \+ 1\)/);
+  assert.match(rooms, /joined\.onMessage\('reaction'/);
+  assert.match(rooms, /setTimeout\(\(\) => setLatestReaction\(null\), 2_200\)/);
+  assert.match(screen, /Room chat/);
+  assert.match(screen, /fontSize: 14/);
+  assert.match(screen, /unreadBadge/);
+  assert.match(screen, /onLongPress=\{\(\) => onPlayerLongPress\(player\.id\)\}/);
+  assert.match(screen, /\['wave', 'nudge', 'cheer', 'taunt'\]/);
+  assert.match(screen, /set_mute/);
+  assert.match(screen, /onBlockUser/);
+  assert.match(screen, /allReactions = \[/);
+  assert.match(hud, /onPlayerLongPress: \(playerId: string\) => void/);
+  assert.match(client, /setBlockedUser\(targetUserId: string, blocked: boolean\)/);
+});
