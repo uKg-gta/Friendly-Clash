@@ -33,6 +33,7 @@ export function RoomsScreen() {
   const [chatMessages, setChatMessages] = useState<import('@friendly-clash/protocol').RoomSocialChatMessage[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [latestReaction, setLatestReaction] = useState<ServerPayload<'reaction'> | null>(null);
+  const [latestInteraction, setLatestInteraction] = useState<ServerPayload<'interaction'> | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
   const [gameScreenVisible, setGameScreenVisible] = useState(true);
   const [code, setCode] = useState('');
@@ -73,6 +74,7 @@ export function RoomsScreen() {
       setChatMessages([]);
       setUnreadChatCount(0);
       setLatestReaction(null);
+      setLatestInteraction(null);
       setSocialError(null);
       setSpectator(joined.role === 'spectator');
       setError(null);
@@ -111,6 +113,10 @@ export function RoomsScreen() {
         if (message.senderId !== session?.user.id) setUnreadChatCount((count) => count + 1);
       });
       joined.onMessage('reaction', (payload) => setLatestReaction(payload));
+      joined.onMessage('interaction', (payload) => {
+        setLatestInteraction(payload);
+        if (hapticsEnabledRef.current) void tapFeedback();
+      });
 
       joined.onMessage('turn_timer', (payload) => setTurnTimer(payload));
       joined.onMessage('turn_timed_out', () => setTurnTimer(null));
@@ -248,6 +254,12 @@ export function RoomsScreen() {
     const timeout = setTimeout(() => setSocialError(null), 3_500);
     return () => clearTimeout(timeout);
   }, [socialError]);
+
+  useEffect(() => {
+    if (!latestInteraction) return;
+    const timeout = setTimeout(() => setLatestInteraction(null), 2_200);
+    return () => clearTimeout(timeout);
+  }, [latestInteraction]);
 
   const send = useCallback((message: ClientMessage) => roomRef.current?.send(message), []);
   const isHost = Boolean(session?.user.id && lobby?.hostUserId === session.user.id);
@@ -424,6 +436,7 @@ export function RoomsScreen() {
           chatMessages={chatMessages}
           unreadChatCount={unreadChatCount}
           latestReaction={latestReaction}
+          latestInteraction={latestInteraction}
           socialError={socialError}
           onChatRead={() => setUnreadChatCount(0)}
           onSendChat={(text) => { send({ type: 'send_chat', text }); if (hapticsEnabledRef.current) void tapFeedback(); }}
