@@ -53,6 +53,28 @@ async function connectPlayer(roomCode: string, token: string): Promise<WebSocket
   return socket;
 }
 
+function expectNoMessage(socket: WebSocket, type: string, durationMs = 150): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const listener = (event: MessageEvent) => {
+      try {
+        const envelope = JSON.parse(String(event.data)) as RoomEnvelope;
+        if (envelope.type === type) {
+          clearTimeout(timeout);
+          socket.removeEventListener('message', listener);
+          reject(new Error(`Unexpected room message: ${type}`));
+        }
+      } catch {
+        // Ignore non-JSON frames.
+      }
+    };
+    const timeout = setTimeout(() => {
+      socket.removeEventListener('message', listener);
+      resolve();
+    }, durationMs);
+    socket.addEventListener('message', listener);
+  });
+}
+
 function mockSupabaseUsers(): void {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
@@ -469,6 +491,17 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const spectatorReaction = waitForMessage(host, 'reaction');
     spectator.send(JSON.stringify({ type: 'send_reaction', emoji: '👏' }));
     expect((await spectatorReaction).payload).toMatchObject({ senderName: 'Test spectator_token' });
+
+    const replay = waitForMessage(host, 'chat_history');
+    host.send(JSON.stringify({ type: 'sync' }));
+    expect((await replay).payload).toMatchObject({ messages: [{ text: 'Hello room' }] });
+
+    const guestInteraction = waitForMessage(guest, 'interaction');
+    const noSenderInteraction = expectNoMessage(host, 'interaction');
+    const noSpectatorInteraction = expectNoMessage(spectator, 'interaction');
+    host.send(JSON.stringify({ type: 'send_interaction', interaction: 'wave', targetPlayerId: 'test-guest-user' }));
+    expect((await guestInteraction).payload).toMatchObject({ targetPlayerId: 'test-guest-user', interaction: 'wave' });
+    await Promise.all([noSenderInteraction, noSpectatorInteraction]);
 
     const denied = waitForMessage(spectator, 'room_error');
     spectator.send(JSON.stringify({ type: 'send_chat', text: 'I should not be able to chat' }));
