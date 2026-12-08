@@ -932,7 +932,7 @@ export class LudoRoom extends DurableObject<Env> {
           continue;
         }
       } catch {
-        status = 0;
+        // A network/signing error keeps the default status code of zero for retry diagnostics.
       }
 
       const attempts = item.attempts + 1;
