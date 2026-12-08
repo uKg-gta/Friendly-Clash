@@ -25,6 +25,7 @@ type Props = {
   chatMessages: readonly RoomSocialChatMessage[];
   unreadChatCount: number;
   latestReaction: ServerPayload<'reaction'> | null;
+  latestInteraction: ServerPayload<'interaction'> | null;
   socialError: string | null;
   onChatRead: () => void;
   onSendChat: (text: string) => void;
@@ -54,6 +55,7 @@ function LudoGameScreenContent({
   chatMessages,
   unreadChatCount,
   latestReaction,
+  latestInteraction,
   socialError,
   onChatRead,
   onSendChat,
@@ -340,6 +342,11 @@ function LudoGameScreenContent({
               >
                 <Text style={styles.reactionToastText}>{latestReaction.senderName}  {latestReaction.emoji}</Text>
               </Animated.View>
+            ) : null}
+            {latestInteraction ? (
+              <View pointerEvents="none" style={styles.interactionToast}>
+                <Text style={styles.interactionToastText}>{latestInteraction.senderName} {latestInteraction.interaction}</Text>
+              </View>
             ) : null}
             {socialError ? (
               <View accessibilityRole="alert" style={styles.socialErrorToast}>
@@ -862,6 +869,8 @@ const styles = StyleSheet.create({
   socialButton: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 48 },
   socialGlyph: { color: '#E6BC5C', fontSize: 19, fontWeight: '700', lineHeight: 24 },
   socialLabel: { color: '#7f8aa1', fontSize: 11, letterSpacing: 1, fontWeight: '800' },
+  interactionToast: { position: 'absolute', top: 102, alignSelf: 'center', zIndex: 8, backgroundColor: 'rgba(16,23,37,0.96)', borderWidth: 1, borderColor: '#536b93', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8 },
+  interactionToastText: { color: '#e2ebff', fontSize: 13, fontWeight: '800', textTransform: 'capitalize' },
   socialErrorToast: { position: 'absolute', top: 104, alignSelf: 'center', zIndex: 9, maxWidth: '92%', backgroundColor: '#351b22', borderWidth: 1, borderColor: '#9b4650', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   socialErrorToastText: { color: '#ffd8dc', fontSize: 12, fontWeight: '700', textAlign: 'center' },
   reactionToast: { position: 'absolute', top: 58, alignSelf: 'center', zIndex: 8, backgroundColor: 'rgba(16,23,37,0.96)', borderWidth: 1, borderColor: '#9c783a', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 9 },
