@@ -549,6 +549,12 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const afterBlock = await exports.default.fetch(endpoint, { headers: bearerHeaders('block-host-token') });
     await expect(afterBlock.json()).resolves.toEqual({ blocked: true });
 
+    const hostOwnMessage = waitForMessage(host, 'chat_message');
+    const blockedGuestMessage = expectNoMessage(guest, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'This must stay private from the blocked account.' }));
+    await hostOwnMessage;
+    await blockedGuestMessage;
+
     const unblocked = await exports.default.fetch(endpoint, {
       method: 'POST',
       headers: { ...bearerHeaders('block-host-token'), 'Content-Type': 'application/json' },
@@ -557,6 +563,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     expect(unblocked.status).toBe(200);
     const afterUnblock = await exports.default.fetch(endpoint, { headers: bearerHeaders('block-host-token') });
     await expect(afterUnblock.json()).resolves.toEqual({ blocked: false });
+
+    const unblockedGuestMessage = waitForMessage(guest, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'Delivery resumes after unblock.' }));
+    expect((await unblockedGuestMessage).payload).toMatchObject({ message: { text: 'Delivery resumes after unblock.' } });
 
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
