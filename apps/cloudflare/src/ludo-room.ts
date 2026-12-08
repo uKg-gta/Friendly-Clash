@@ -916,7 +916,7 @@ export class LudoRoom extends DurableObject<Env> {
           item.match_id,
           item.payload,
         );
-        const response = await fetch(`${this.appEnv.SUPABASE_URL.replace(/\\/$/, '')}/functions/v1/record-match-result`, {
+        const response = await fetch(`${this.appEnv.SUPABASE_URL.replace(/\/$/, '')}/functions/v1/record-match-result`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
