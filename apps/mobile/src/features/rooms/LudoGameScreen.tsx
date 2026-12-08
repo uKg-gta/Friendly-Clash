@@ -461,7 +461,7 @@ function LudoGameScreenContent({
           </View>
         </Modal>
 
-        <Modal visible={chatVisible} animationType="slide" transparent onRequestClose={() => setChatVisible(false)}>
+        <Modal visible={chatVisible && game.phase !== 'finished'} animationType="slide" transparent onRequestClose={() => setChatVisible(false)}>
           <View style={styles.chatBackdrop}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setChatVisible(false)} />
             <View style={styles.chatPanel}>
