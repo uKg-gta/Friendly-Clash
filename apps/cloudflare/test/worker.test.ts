@@ -104,7 +104,10 @@ function mockSupabaseUsers(): void {
     if (url.pathname === '/rest/v1/profiles') {
       return Response.json([{ username: user.username, display_name: user.display_name }]);
     }
-    if (url.pathname === '/rest/v1/rpc/get_my_block_list') return Response.json(blockLists.get(bearer) ?? []);
+    if (url.pathname === '/rest/v1/rpc/get_my_block_list') {
+      if (bearer === 'privacy-fail-token') return new Response('Privacy lookup unavailable', { status: 503 });
+      return Response.json(blockLists.get(bearer) ?? []);
+    }
     if (url.pathname === '/rest/v1/rpc/block_user' || url.pathname === '/rest/v1/rpc/unblock_user') {
       const body = await request.json() as { p_target_user_id?: string };
       if (typeof body.p_target_user_id !== 'string') return new Response('Invalid RPC input', { status: 400 });
@@ -567,6 +570,65 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const unblockedGuestMessage = waitForMessage(guest, 'chat_message');
     host.send(JSON.stringify({ type: 'send_chat', text: 'Delivery resumes after unblock.' }));
     expect((await unblockedGuestMessage).payload).toMatchObject({ message: { text: 'Delivery resumes after unblock.' } });
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+
+  it('fails closed for social delivery when a participant block-list lookup is unavailable', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(result.roomCode, 'privacy-fail-token');
+    await hostAfterGuest;
+
+    const guestDenied = waitForMessage(guest, 'room_error');
+    const hostNoGuestChat = expectNoMessage(host, 'chat_message');
+    guest.send(JSON.stringify({ type: 'send_chat', text: 'Must fail closed' }));
+    expect((await guestDenied).payload).toMatchObject({ code: 'SOCIAL_CLOSED' });
+    await hostNoGuestChat;
+
+    const hostOwnChat = waitForMessage(host, 'chat_message');
+    const guestNoHostChat = expectNoMessage(guest, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'Only verified participants receive this' }));
+    await hostOwnChat;
+    await guestNoHostChat;
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('preserves per-viewer mute attachments across Durable Object hibernation', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(result.roomCode, 'guest-token');
+    await hostAfterGuest;
+
+    host.send(JSON.stringify({ type: 'set_mute', targetUserId: 'test-guest-user', muted: true }));
+    await evictDurableObject(testExports.LudoRoom.getByName(result.roomCode));
+
+    const guestOwnMessage = waitForMessage(guest, 'chat_message');
+    const hostMutedMessage = expectNoMessage(host, 'chat_message');
+    guest.send(JSON.stringify({ type: 'send_chat', text: 'Muted after hibernation' }));
+    await guestOwnMessage;
+    await hostMutedMessage;
+
+    host.send(JSON.stringify({ type: 'set_mute', targetUserId: 'test-guest-user', muted: false }));
+    const hostUnmutedMessage = waitForMessage(host, 'chat_message');
+    guest.send(JSON.stringify({ type: 'send_chat', text: 'Unmuted after hibernation' }));
+    expect((await hostUnmutedMessage).payload).toMatchObject({ message: { text: 'Unmuted after hibernation' } });
 
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
