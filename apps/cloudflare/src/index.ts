@@ -2,7 +2,7 @@ import type { PlayerIdentity } from './types.js';
 import { authenticateSupabaseToken } from './auth.js';
 
 type RoomStub = {
-  initialize(input: { roomCode: string; host: PlayerIdentity }): Promise<void>;
+  initialize(input: { roomCode: string; matchId: string; host: PlayerIdentity }): Promise<void>;
   isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean>;
   preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<number>;
   applyPrivacyBlockList(input: {
@@ -124,8 +124,9 @@ export default {
       if (!identity) return json({ error: 'Sign in with a valid Friendly Clash account before creating a room.' }, 401);
 
       const roomCode = createRoomCode();
+      const matchId = crypto.randomUUID();
       const room = context.exports.LudoRoom.getByName(roomCode);
-      await room.initialize({ roomCode, host: identity });
+      await room.initialize({ roomCode, matchId, host: identity });
       return json({ roomCode });
     }
 
