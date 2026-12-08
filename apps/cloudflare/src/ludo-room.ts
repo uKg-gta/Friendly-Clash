@@ -106,7 +106,7 @@ export class LudoRoom extends DurableObject<Env> {
         await this.finishAbandonment();
         return;
       }
-      if (this.snapshot.social?.lifecycle === 'terminal') this.finishTerminalSocialCleanup();
+      if (this.snapshot.social?.lifecycle === 'terminal' || this.snapshot.social?.lifecycle === 'cleaned') this.finishTerminalSocialCleanup();
       await this.scheduleNextAlarm();
     });
   }
