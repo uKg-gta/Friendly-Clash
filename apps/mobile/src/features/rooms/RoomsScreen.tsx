@@ -114,7 +114,7 @@ export function RoomsScreen() {
         setChatMessages((current) => [...current.filter((item) => item.id !== message.id), message].slice(-50));
         if (message.senderId !== session?.user.id) setUnreadChatCount((count) => count + 1);
       });
-      joined.onMessage('reaction', (payload) => setLatestReaction(payload));
+      joined.onMessage('reaction', (payload) => { setLatestReaction(payload); if (hapticsEnabledRef.current) void tapFeedback(); });
       joined.onMessage('interaction', (payload) => {
         setLatestInteraction(payload);
         if (hapticsEnabledRef.current) void tapFeedback();
