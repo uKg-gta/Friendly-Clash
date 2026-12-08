@@ -45,6 +45,9 @@ export interface RoomSocialState {
 }
 
 export interface RoomSnapshot {
+  readonly matchId: string;
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
   readonly roomCode: string;
   readonly hostUserId: string;
   readonly phase: RoomPhase;
