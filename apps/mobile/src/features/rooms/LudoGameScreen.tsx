@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Animated, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { LudoPublicView } from '@friendly-clash/game-core';
 import type { LobbyView, RoomSocialChatMessage, RoomSocialInteraction, ServerPayload } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
 import { LudoScene3D } from './LudoScene3D';
 import { LudoHud } from './LudoHud';
+import { useReducedMotion } from '@/lib/motion';
 
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
 type GraphicsQuality = 'high' | 'standard';
@@ -90,6 +91,21 @@ function LudoGameScreenContent({
     graphicsQuality: 'high',
   });
   const [clockNow, setClockNow] = useState(Date.now());
+  const reducedMotion = useReducedMotion();
+  const reactionOpacity = useRef(new Animated.Value(1)).current;
+  const reactionTranslateY = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!latestReaction) return;
+    reactionOpacity.setValue(1);
+    reactionTranslateY.setValue(0);
+    if (reducedMotion) return;
+    const animation = Animated.parallel([
+      Animated.timing(reactionOpacity, { toValue: 0, delay: 1_200, duration: 1_000, useNativeDriver: true }),
+      Animated.timing(reactionTranslateY, { toValue: -18, duration: 2_200, useNativeDriver: true }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [latestReaction, reactionOpacity, reactionTranslateY, reducedMotion]);
   useEffect(() => {
     let active = true;
     void SecureStore.getItemAsync('ludo.experimental-3d-board')
@@ -315,9 +331,15 @@ function LudoGameScreenContent({
               />
             )}
             {latestReaction ? (
-              <View pointerEvents="none" style={styles.reactionToast}>
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.reactionToast,
+                  { opacity: reactionOpacity, transform: [{ translateY: reactionTranslateY }] },
+                ]}
+              >
                 <Text style={styles.reactionToastText}>{latestReaction.senderName}  {latestReaction.emoji}</Text>
-              </View>
+              </Animated.View>
             ) : null}
             {socialError ? (
               <View accessibilityRole="alert" style={styles.socialErrorToast}>
