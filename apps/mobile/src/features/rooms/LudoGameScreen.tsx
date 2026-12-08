@@ -110,9 +110,13 @@ function LudoGameScreenContent({
   useEffect(() => {
     let active = true;
     void SecureStore.getItemAsync('ludo.auto-move-single')
-      .then((value) => { if (active) setAutoMoveSingle(value === 'true'); })
+      .then((value) => {
+        if (active) setAutoMoveSingle(value === 'true');
+      })
       .catch(() => undefined);
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
   const toggleAutoMoveSingle = () => {
     setAutoMoveSingle((current) => {
@@ -136,7 +140,13 @@ function LudoGameScreenContent({
   );
   const isMyTurn = !spectator && game.currentPlayerId === currentUserId;
   useEffect(() => {
-    if (!autoMoveSingle || spectator || !isMyTurn || game.phase !== 'awaiting_move' || game.legalTokenIndices.length !== 1) {
+    if (
+      !autoMoveSingle ||
+      spectator ||
+      !isMyTurn ||
+      game.phase !== 'awaiting_move' ||
+      game.legalTokenIndices.length !== 1
+    ) {
       if (game.phase !== 'awaiting_move') autoMoveHandled.current = null;
       return;
     }
@@ -146,7 +156,17 @@ function LudoGameScreenContent({
     if (autoMoveHandled.current === key) return;
     autoMoveHandled.current = key;
     onMove(tokenIndex);
-  }, [autoMoveSingle, spectator, isMyTurn, game.gameId, game.currentPlayerId, game.phase, game.legalTokenIndices, game.diceValue, onMove]);
+  }, [
+    autoMoveSingle,
+    spectator,
+    isMyTurn,
+    game.gameId,
+    game.currentPlayerId,
+    game.phase,
+    game.legalTokenIndices,
+    game.diceValue,
+    onMove,
+  ]);
 
   const winners = game.phase === 'finished' ? players.filter((player) => player.id === game.winnerId) : [];
 
@@ -244,9 +264,17 @@ function LudoGameScreenContent({
                 onDiagnostics={handleSceneDiagnostics}
               />
             )}
-            <LudoHud game={game} players={players} currentUserId={currentUserId} spectator={spectator}
-              turnSecondsRemaining={turnSecondsRemaining} showTurnCountdown={showTurnCountdown}
-              camera={camera} onCameraChange={setCamera} onRoll={onRoll} />
+            <LudoHud
+              game={game}
+              players={players}
+              currentUserId={currentUserId}
+              spectator={spectator}
+              turnSecondsRemaining={turnSecondsRemaining}
+              showTurnCountdown={showTurnCountdown}
+              camera={camera}
+              onCameraChange={setCamera}
+              onRoll={onRoll}
+            />
             {game.phase === 'awaiting_move' && isMyTurn ? (
               <View style={styles.legalMoveDock} pointerEvents="box-none">
                 <ScrollView
@@ -330,10 +358,16 @@ function LudoGameScreenContent({
               <View style={styles.settingRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.settingTitle}>Auto-1</Text>
-                  <Text style={styles.settingSubtitle}>Automatically move when exactly one legal pawn is available. The server still validates the move.</Text>
+                  <Text style={styles.settingSubtitle}>
+                    Automatically move when exactly one legal pawn is available. The server still validates the move.
+                  </Text>
                 </View>
-                <Pressable accessibilityRole="switch" accessibilityState={{ checked: autoMoveSingle }}
-                  onPress={toggleAutoMoveSingle} style={[styles.toggle, autoMoveSingle && styles.toggleOn]}>
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: autoMoveSingle }}
+                  onPress={toggleAutoMoveSingle}
+                  style={[styles.toggle, autoMoveSingle && styles.toggleOn]}
+                >
                   <View style={[styles.toggleKnob, autoMoveSingle && styles.toggleKnobOn]} />
                 </Pressable>
               </View>
@@ -456,7 +490,13 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#E6BC5C' },
-  statusText: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 1.3, fontFamily: 'sans-serif-condensed' },
+  statusText: {
+    color: '#E6BC5C',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 1.3,
+    fontFamily: 'sans-serif-condensed',
+  },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   headerIconButton: {
     width: 48,

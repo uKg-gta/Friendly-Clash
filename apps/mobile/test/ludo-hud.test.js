@@ -9,7 +9,8 @@ const hudPath = resolve(here, '../src/features/rooms/LudoHud.tsx');
 test('Part B HUD exposes all four player docks, progress, dice and camera presets', async () => {
   const hud = await readFile(hudPath, 'utf8');
   for (const color of ['red', 'green', 'yellow', 'blue']) assert.match(hud, new RegExp(color + ':'));
-  for (const label of ['3D Iso', 'Cinematic', 'Top-Down', 'Home {home}/4', 'cap', 'tap a glowing pawn to hop']) assert.ok(hud.includes(label), label);
+  for (const label of ['3D Iso', 'Cinematic', 'Top-Down', 'Home {home}/4', 'cap', 'tap a glowing pawn to hop'])
+    assert.ok(hud.includes(label), label);
   assert.match(hud, /turnSecondsRemaining/);
 });
 test('Auto-1 is opt-in, persisted locally, and only submits a sole legal move through onMove', async () => {

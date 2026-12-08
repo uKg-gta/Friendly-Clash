@@ -4,76 +4,242 @@ import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fon
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
 type DisplayPlayer = LudoPublicView['players'][number] & { name: string; connected: boolean };
-type Props = { game: LudoPublicView; players: DisplayPlayer[]; currentUserId: string; spectator: boolean; turnSecondsRemaining: number | null; showTurnCountdown: boolean; camera: CameraPreset; onCameraChange: (preset: CameraPreset) => void; onRoll: () => void };
-const COLORS: Record<LudoPlayerColor, string> = { red: '#E54858', green: '#22B573', yellow: '#EAB839', blue: '#4B7CF0' };
-const POSITIONS: Record<LudoPlayerColor, 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'> = { red: 'topLeft', green: 'topRight', blue: 'bottomLeft', yellow: 'bottomRight' };
-const CAMERA_OPTIONS: { key: CameraPreset; label: string }[] = [{ key: 'isometric', label: '3D Iso' }, { key: 'cinematic', label: 'Cinematic' }, { key: 'top', label: 'Top-Down' }];
-export function LudoHud({ game, players, currentUserId, spectator, turnSecondsRemaining, showTurnCountdown, camera, onCameraChange, onRoll }: Props) {
-  const [fontsLoaded] = useFonts({ Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold });
+type Props = {
+  game: LudoPublicView;
+  players: DisplayPlayer[];
+  currentUserId: string;
+  spectator: boolean;
+  turnSecondsRemaining: number | null;
+  showTurnCountdown: boolean;
+  camera: CameraPreset;
+  onCameraChange: (preset: CameraPreset) => void;
+  onRoll: () => void;
+};
+const COLORS: Record<LudoPlayerColor, string> = {
+  red: '#E54858',
+  green: '#22B573',
+  yellow: '#EAB839',
+  blue: '#4B7CF0',
+};
+const POSITIONS: Record<LudoPlayerColor, 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'> = {
+  red: 'topLeft',
+  green: 'topRight',
+  blue: 'bottomLeft',
+  yellow: 'bottomRight',
+};
+const CAMERA_OPTIONS: { key: CameraPreset; label: string }[] = [
+  { key: 'isometric', label: '3D Iso' },
+  { key: 'cinematic', label: 'Cinematic' },
+  { key: 'top', label: 'Top-Down' },
+];
+export function LudoHud({
+  game,
+  players,
+  currentUserId,
+  spectator,
+  turnSecondsRemaining,
+  showTurnCountdown,
+  camera,
+  onCameraChange,
+  onRoll,
+}: Props) {
+  const [fontsLoaded] = useFonts({
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
+  });
   const current = players.find((player) => player.id === game.currentPlayerId);
   const localCanRoll = !spectator && game.currentPlayerId === currentUserId && game.phase === 'awaiting_roll';
-  const status = game.phase === 'awaiting_move' && current
-    ? `${current.id === currentUserId ? 'You' : current.name} rolled ${game.diceValue ?? ''} — tap a glowing pawn to hop.`
-    : game.phase === 'finished' ? 'Match complete'
-      : current ? `${current.id === currentUserId ? 'Your' : current.name + "'s"} turn — roll the dice.`
-        : 'Waiting for players';
-  return <View pointerEvents="box-none" style={styles.layer}>
-    <View style={styles.cameraRow} pointerEvents="box-none"><View style={styles.cameraPill}>
-      {CAMERA_OPTIONS.map((option) => <Pressable key={option.key} accessibilityRole="button" accessibilityState={{ selected: camera === option.key }}
-        onPress={() => onCameraChange(option.key)} style={[styles.cameraChip, camera === option.key && styles.cameraChipActive]}>
-        <Text style={[styles.cameraText, fontsLoaded && { fontFamily: 'SpaceGrotesk_600SemiBold' }, camera === option.key && styles.cameraTextActive]}>{option.label}</Text>
-      </Pressable>)}
-    </View></View>
-    {players.map((player) => {
-      const active = player.id === game.currentPlayerId && game.phase !== 'finished';
-      const canRoll = active && localCanRoll && player.id === currentUserId;
-      const seconds = active && showTurnCountdown ? turnSecondsRemaining : null;
-      const ratio = seconds === null ? 0 : Math.max(0, Math.min(1, seconds / 15));
-      const home = player.tokens.filter((step) => step === 56).length;
-      const initials = player.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
-      return <View key={player.id} pointerEvents="box-none" style={[styles.dockPosition, styles[POSITIONS[player.color]]]}>
-        <View style={[styles.dock, active && { borderColor: COLORS[player.color], shadowColor: COLORS[player.color], shadowOpacity: 0.28, shadowRadius: 8, elevation: 4 }]}>
-          <View style={[styles.avatarRing, { borderColor: active ? COLORS[player.color] : '#39445D' }]}>
-            <View style={[styles.avatar, { backgroundColor: COLORS[player.color] }]}><Text style={styles.avatarText}>{initials}</Text></View>
-          </View>
-          <View style={styles.meta}>
-            <Text numberOfLines={1} style={[styles.playerName, fontsLoaded && { fontFamily: 'Manrope_800ExtraBold' }]}>{player.name}{player.id === currentUserId ? ' · You' : ''}</Text>
-            <Text numberOfLines={1} style={[styles.playerStats, fontsLoaded && { fontFamily: 'Manrope_600SemiBold' }]}>Home {home}/4 · {player.stats.captures} cap</Text>
-            {seconds !== null ? <Text style={styles.timerText}>{seconds}s left</Text> : null}
-            {!player.connected ? <Text style={styles.offline}>Offline</Text> : null}
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Roll dice for ${player.name}`} disabled={!canRoll} onPress={onRoll}
-            style={[styles.die, canRoll && styles.dieReady]}>
-            <Text style={[styles.dieText, canRoll && styles.dieReadyText]}>{active && game.diceValue !== null ? game.diceValue : '⚄'}</Text>
-          </Pressable>
-          {seconds !== null ? <View style={[styles.timerTrack, { width: `${ratio * 100}%`, backgroundColor: COLORS[player.color] }]} /> : null}
+  const status =
+    game.phase === 'awaiting_move' && current
+      ? `${current.id === currentUserId ? 'You' : current.name} rolled ${game.diceValue ?? ''} — tap a glowing pawn to hop.`
+      : game.phase === 'finished'
+        ? 'Match complete'
+        : current
+          ? `${current.id === currentUserId ? 'Your' : current.name + "'s"} turn — roll the dice.`
+          : 'Waiting for players';
+  return (
+    <View pointerEvents="box-none" style={styles.layer}>
+      <View style={styles.cameraRow} pointerEvents="box-none">
+        <View style={styles.cameraPill}>
+          {CAMERA_OPTIONS.map((option) => (
+            <Pressable
+              key={option.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: camera === option.key }}
+              onPress={() => onCameraChange(option.key)}
+              style={[styles.cameraChip, camera === option.key && styles.cameraChipActive]}
+            >
+              <Text
+                style={[
+                  styles.cameraText,
+                  fontsLoaded && { fontFamily: 'SpaceGrotesk_600SemiBold' },
+                  camera === option.key && styles.cameraTextActive,
+                ]}
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          ))}
         </View>
-      </View>;
-    })}
-    <View pointerEvents="none" style={styles.callout}><Text numberOfLines={2} style={[styles.calloutText, fontsLoaded && { fontFamily: 'SpaceGrotesk_700Bold' }]}>{status}</Text></View>
-  </View>;
+      </View>
+      {players.map((player) => {
+        const active = player.id === game.currentPlayerId && game.phase !== 'finished';
+        const canRoll = active && localCanRoll && player.id === currentUserId;
+        const seconds = active && showTurnCountdown ? turnSecondsRemaining : null;
+        const ratio = seconds === null ? 0 : Math.max(0, Math.min(1, seconds / 15));
+        const home = player.tokens.filter((step) => step === 56).length;
+        const initials =
+          player.name
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((part) => part[0]?.toUpperCase())
+            .join('') || '?';
+        return (
+          <View key={player.id} pointerEvents="box-none" style={[styles.dockPosition, styles[POSITIONS[player.color]]]}>
+            <View
+              style={[
+                styles.dock,
+                active && {
+                  borderColor: COLORS[player.color],
+                  shadowColor: COLORS[player.color],
+                  shadowOpacity: 0.28,
+                  shadowRadius: 8,
+                  elevation: 4,
+                },
+              ]}
+            >
+              <View style={[styles.avatarRing, { borderColor: active ? COLORS[player.color] : '#39445D' }]}>
+                <View style={[styles.avatar, { backgroundColor: COLORS[player.color] }]}>
+                  <Text style={styles.avatarText}>{initials}</Text>
+                </View>
+              </View>
+              <View style={styles.meta}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.playerName, fontsLoaded && { fontFamily: 'Manrope_800ExtraBold' }]}
+                >
+                  {player.name}
+                  {player.id === currentUserId ? ' · You' : ''}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.playerStats, fontsLoaded && { fontFamily: 'Manrope_600SemiBold' }]}
+                >
+                  Home {home}/4 · {player.stats.captures} cap
+                </Text>
+                {seconds !== null ? <Text style={styles.timerText}>{seconds}s left</Text> : null}
+                {!player.connected ? <Text style={styles.offline}>Offline</Text> : null}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Roll dice for ${player.name}`}
+                disabled={!canRoll}
+                onPress={onRoll}
+                style={[styles.die, canRoll && styles.dieReady]}
+              >
+                <Text style={[styles.dieText, canRoll && styles.dieReadyText]}>
+                  {active && game.diceValue !== null ? game.diceValue : '⚄'}
+                </Text>
+              </Pressable>
+              {seconds !== null ? (
+                <View
+                  style={[styles.timerTrack, { width: `${ratio * 100}%`, backgroundColor: COLORS[player.color] }]}
+                />
+              ) : null}
+            </View>
+          </View>
+        );
+      })}
+      <View pointerEvents="none" style={styles.callout}>
+        <Text numberOfLines={2} style={[styles.calloutText, fontsLoaded && { fontFamily: 'SpaceGrotesk_700Bold' }]}>
+          {status}
+        </Text>
+      </View>
+    </View>
+  );
 }
 const styles = StyleSheet.create({
   layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 4 },
   cameraRow: { position: 'absolute', top: 8, left: 0, right: 0, alignItems: 'center' },
-  cameraPill: { flexDirection: 'row', padding: 3, borderRadius: 24, backgroundColor: 'rgba(12,18,34,0.94)', borderWidth: 1, borderColor: '#35405A', gap: 2 },
+  cameraPill: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 24,
+    backgroundColor: 'rgba(12,18,34,0.94)',
+    borderWidth: 1,
+    borderColor: '#35405A',
+    gap: 2,
+  },
   cameraChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 18, minHeight: 34, justifyContent: 'center' },
   cameraChipActive: { backgroundColor: '#F2C14E' },
   cameraText: { color: '#AAB6D2', fontSize: 11, fontWeight: '700' },
   cameraTextActive: { color: '#17130A' },
   dockPosition: { position: 'absolute', width: '47%', maxWidth: 218 },
-  topLeft: { top: 54, left: 8 }, topRight: { top: 54, right: 8 },
-  bottomLeft: { bottom: 52, left: 8 }, bottomRight: { bottom: 52, right: 8 },
-  dock: { minHeight: 58, borderRadius: 14, borderWidth: 1.3, borderColor: '#303B55', backgroundColor: 'rgba(13,20,38,0.94)', paddingHorizontal: 7, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
-  avatarRing: { width: 34, height: 34, borderRadius: 18, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  topLeft: { top: 54, left: 8 },
+  topRight: { top: 54, right: 8 },
+  bottomLeft: { bottom: 52, left: 8 },
+  bottomRight: { bottom: 52, right: 8 },
+  dock: {
+    minHeight: 58,
+    borderRadius: 14,
+    borderWidth: 1.3,
+    borderColor: '#303B55',
+    backgroundColor: 'rgba(13,20,38,0.94)',
+    paddingHorizontal: 7,
+    paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    overflow: 'hidden',
+  },
+  avatarRing: {
+    width: 34,
+    height: 34,
+    borderRadius: 18,
+    borderWidth: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   avatar: { width: 25, height: 25, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
-  meta: { flex: 1, minWidth: 0, gap: 2 }, playerName: { color: '#F5F7FF', fontSize: 11, fontWeight: '800' },
-  playerStats: { color: '#A0ACCA', fontSize: 10, fontWeight: '600' }, timerText: { color: '#F2C14E', fontSize: 9, fontWeight: '800' },
+  meta: { flex: 1, minWidth: 0, gap: 2 },
+  playerName: { color: '#F5F7FF', fontSize: 11, fontWeight: '800' },
+  playerStats: { color: '#A0ACCA', fontSize: 10, fontWeight: '600' },
+  timerText: { color: '#F2C14E', fontSize: 9, fontWeight: '800' },
   offline: { color: '#F18C95', fontSize: 9, fontWeight: '800' },
-  die: { width: 31, height: 31, borderRadius: 9, borderWidth: 1, borderColor: '#59627A', backgroundColor: '#202B49', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  dieReady: { borderColor: '#F2C14E', backgroundColor: '#F2C14E' }, dieText: { color: '#F2C14E', fontSize: 17, fontWeight: '900' }, dieReadyText: { color: '#17130A' },
+  die: {
+    width: 31,
+    height: 31,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#59627A',
+    backgroundColor: '#202B49',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  dieReady: { borderColor: '#F2C14E', backgroundColor: '#F2C14E' },
+  dieText: { color: '#F2C14E', fontSize: 17, fontWeight: '900' },
+  dieReadyText: { color: '#17130A' },
   timerTrack: { position: 'absolute', bottom: 0, left: 0, height: 2, opacity: 0.9 },
-  callout: { position: 'absolute', left: 10, right: 10, bottom: 8, minHeight: 38, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(242,193,78,0.35)', backgroundColor: 'rgba(9,14,30,0.96)', justifyContent: 'center' },
+  callout: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    bottom: 8,
+    minHeight: 38,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(242,193,78,0.35)',
+    backgroundColor: 'rgba(9,14,30,0.96)',
+    justifyContent: 'center',
+  },
   calloutText: { color: '#F5F7FF', fontSize: 11, fontWeight: '700', textAlign: 'center' },
 });
