@@ -1,13 +1,14 @@
-import { Component, useCallback, useEffect, useMemo, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
-import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
+import type { LudoPublicView } from '@friendly-clash/game-core';
 import type { LobbyView, ServerPayload } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
 import { LudoScene3D } from './LudoScene3D';
+import { LudoHud } from './LudoHud';
 
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
 type GraphicsQuality = 'high' | 'standard';
@@ -30,24 +31,6 @@ type Props = {
   onBackToRoom: () => void;
 };
 
-const PLAYER_COLOR: Record<LudoPlayerColor, string> = {
-  red: '#E54858',
-  green: '#22B573',
-  yellow: '#EAB839',
-  blue: '#4B7CF0',
-};
-
-function initials(name: string): string {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part.charAt(0).toUpperCase())
-      .join('') || '?'
-  );
-}
-
 function LudoGameScreenContent({
   visible,
   game,
@@ -65,6 +48,8 @@ function LudoGameScreenContent({
   onExit,
 }: Props) {
   const [camera, setCamera] = useState<CameraPreset>('isometric');
+  const [autoMoveSingle, setAutoMoveSingle] = useState(false);
+  const autoMoveHandled = useRef<string | null>(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
   const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
@@ -122,7 +107,20 @@ function LudoGameScreenContent({
       }),
     [currentUserId, game.players, lobby],
   );
-  const localPlayer = players.find((player) => player.id === currentUserId);
+  useEffect(() => {
+    let active = true;
+    void SecureStore.getItemAsync('ludo.auto-move-single')
+      .then((value) => { if (active) setAutoMoveSingle(value === 'true'); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const toggleAutoMoveSingle = () => {
+    setAutoMoveSingle((current) => {
+      const next = !current;
+      void SecureStore.setItemAsync('ludo.auto-move-single', String(next)).catch(() => undefined);
+      return next;
+    });
+  };
   useEffect(() => {
     if (!turnTimer?.enabled || turnTimer.expiresAt === null) return;
     setClockNow(Date.now());
@@ -137,7 +135,19 @@ function LudoGameScreenContent({
     turnTimer?.enabled && turnTimer.playerId === game.currentPlayerId && turnSecondsRemaining !== null,
   );
   const isMyTurn = !spectator && game.currentPlayerId === currentUserId;
-  const canRoll = isMyTurn && game.phase === 'awaiting_roll';
+  useEffect(() => {
+    if (!autoMoveSingle || spectator || !isMyTurn || game.phase !== 'awaiting_move' || game.legalTokenIndices.length !== 1) {
+      if (game.phase !== 'awaiting_move') autoMoveHandled.current = null;
+      return;
+    }
+    const tokenIndex = game.legalTokenIndices[0];
+    if (tokenIndex === undefined) return;
+    const key = `${game.gameId}:${game.currentPlayerId}:${game.diceValue}:${tokenIndex}`;
+    if (autoMoveHandled.current === key) return;
+    autoMoveHandled.current = key;
+    onMove(tokenIndex);
+  }, [autoMoveSingle, spectator, isMyTurn, game.gameId, game.currentPlayerId, game.phase, game.legalTokenIndices, game.diceValue, onMove]);
+
   const winners = game.phase === 'finished' ? players.filter((player) => player.id === game.winnerId) : [];
 
   const confirmExit = () => {
@@ -184,61 +194,6 @@ function LudoGameScreenContent({
                 <Text style={styles.headerExitIcon}>✕</Text>
               </Pressable>
             </View>
-          </View>
-
-          <View style={styles.playerStrip}>
-            {players
-              .filter((player) => player.id !== currentUserId)
-              .map((player) => {
-                const active = game.currentPlayerId === player.id && game.phase !== 'finished';
-                return (
-                  <View
-                    key={player.id}
-                    style={[
-                      styles.playerCard,
-                      active && {
-                        borderColor: PLAYER_COLOR[player.color],
-                        backgroundColor: '#151c2a',
-                        shadowColor: PLAYER_COLOR[player.color],
-                        shadowOpacity: 0.24,
-                        shadowRadius: 6,
-                        elevation: 2,
-                      },
-                    ]}
-                  >
-                    <View style={[styles.avatar, { backgroundColor: PLAYER_COLOR[player.color] }]}>
-                      <Text style={styles.avatarText}>{initials(player.name)}</Text>
-                    </View>
-                    <View style={styles.playerInfo}>
-                      <Text numberOfLines={1} style={styles.playerName}>
-                        {player.name}
-                      </Text>
-                      <View style={styles.playerMeta}>
-                        <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[player.color] }]} />
-                        <Text style={[styles.playerState, !player.connected && styles.offlineState]}>
-                          {!player.connected
-                            ? 'OFFLINE'
-                            : active
-                              ? 'ACTIVE'
-                              : player.isHost
-                                ? 'HOST'
-                                : player.color.toUpperCase()}
-                        </Text>
-                        {active && showTurnCountdown ? (
-                          <Text style={styles.turnCountdown}>{turnSecondsRemaining}s</Text>
-                        ) : null}
-                      </View>
-                    </View>
-                    {active && game.phase === 'awaiting_move' && game.diceValue !== null ? (
-                      <View style={styles.opponentRoll}>
-                        <Text style={styles.opponentRollText}>{game.diceValue}</Text>
-                      </View>
-                    ) : active ? (
-                      <View style={[styles.activeDot, { backgroundColor: PLAYER_COLOR[player.color] }]} />
-                    ) : null}
-                  </View>
-                );
-              })}
           </View>
 
           <View style={styles.boardStage}>
@@ -289,6 +244,9 @@ function LudoGameScreenContent({
                 onDiagnostics={handleSceneDiagnostics}
               />
             )}
+            <LudoHud game={game} players={players} currentUserId={currentUserId} spectator={spectator}
+              turnSecondsRemaining={turnSecondsRemaining} showTurnCountdown={showTurnCountdown}
+              camera={camera} onCameraChange={setCamera} onRoll={onRoll} />
             {game.phase === 'awaiting_move' && isMyTurn ? (
               <View style={styles.legalMoveDock} pointerEvents="box-none">
                 <ScrollView
@@ -305,54 +263,6 @@ function LudoGameScreenContent({
               </View>
             ) : null}
           </View>
-
-          {localPlayer ? (
-            <View
-              style={[
-                styles.localPlayerCard,
-                isMyTurn &&
-                  game.phase !== 'finished' && {
-                    borderColor: PLAYER_COLOR[localPlayer.color],
-                    shadowColor: PLAYER_COLOR[localPlayer.color],
-                    shadowOpacity: 0.3,
-                    shadowRadius: 8,
-                    elevation: 3,
-                  },
-              ]}
-            >
-              <View style={[styles.avatar, styles.localAvatar, { backgroundColor: PLAYER_COLOR[localPlayer.color] }]}>
-                <Text style={styles.avatarText}>{initials(localPlayer.name)}</Text>
-              </View>
-              <View style={styles.playerInfo}>
-                <Text numberOfLines={1} style={styles.localPlayerName}>
-                  {localPlayer.name} <Text style={styles.youTag}>· YOU</Text>
-                </Text>
-                <View style={styles.localPlayerMeta}>
-                  <View style={[styles.colorDot, { backgroundColor: PLAYER_COLOR[localPlayer.color] }]} />
-                  {isMyTurn && game.phase === 'awaiting_move' ? (
-                    <Text style={styles.yourTurnBadge}>TAP A HIGHLIGHTED TOKEN</Text>
-                  ) : isMyTurn && game.phase !== 'finished' ? (
-                    <Text style={styles.yourTurnBadge}>YOUR TURN</Text>
-                  ) : (
-                    <Text style={styles.localPlayerState}>
-                      {game.phase === 'finished' ? 'Match complete' : 'In the game'}
-                    </Text>
-                  )}
-                  {showTurnCountdown ? <Text style={styles.turnCountdown}>{turnSecondsRemaining}s LEFT</Text> : null}
-                </View>
-              </View>
-              <View style={styles.diceResult}>
-                <Text style={styles.diceResultLabel}>DICE</Text>
-                <Text style={styles.diceResultValue}>{game.diceValue ?? '—'}</Text>
-              </View>
-              {canRoll ? (
-                <Pressable accessibilityRole="button" onPress={onRoll} style={styles.rollButton}>
-                  <Text style={styles.rollButtonGlyph}>⚄</Text>
-                  <Text style={styles.rollButtonText}>ROLL</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
 
           <View style={styles.socialBar}>
             <Pressable style={styles.socialButton} onPress={() => showComingSoon('Chat')}>
@@ -414,6 +324,17 @@ function LudoGameScreenContent({
                   style={[styles.toggle, board3dEnabled && styles.toggleOn]}
                 >
                   <View style={[styles.toggleKnob, board3dEnabled && styles.toggleKnobOn]} />
+                </Pressable>
+              </View>
+              <Text style={styles.settingsLabel}>MOVEMENT</Text>
+              <View style={styles.settingRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.settingTitle}>Auto-1</Text>
+                  <Text style={styles.settingSubtitle}>Automatically move when exactly one legal pawn is available. The server still validates the move.</Text>
+                </View>
+                <Pressable accessibilityRole="switch" accessibilityState={{ checked: autoMoveSingle }}
+                  onPress={toggleAutoMoveSingle} style={[styles.toggle, autoMoveSingle && styles.toggleOn]}>
+                  <View style={[styles.toggleKnob, autoMoveSingle && styles.toggleKnobOn]} />
                 </Pressable>
               </View>
               <Text style={styles.settingsLabel}>GRAPHICS</Text>
@@ -535,7 +456,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#E6BC5C' },
-  statusText: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 1.3 },
+  statusText: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 1.3, fontFamily: 'sans-serif-condensed' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   headerIconButton: {
     width: 48,
