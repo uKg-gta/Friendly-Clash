@@ -201,7 +201,7 @@ Assumptions: **30 chat messages total** and **60 reactions total** in one four-p
 - **360 outbound social frames:** 90 events × 4 recipients (120 chat + 240 reaction deliveries).
 - **450 total WebSocket frames:** 90 inbound + 360 outbound. This excludes gameplay/sync traffic, errors, reconnect history replay and interaction events.
 - **4.5 Durable Object request-equivalents** for incoming social frames: 90 ÷ 20. Outgoing frames are not charged in the DO request dimension.
-- Four connection creations add approximately four DO requests, for approximately **8.5 DO request-equivalents** total in this illustrative social-plus-initial-connections scenario. This excludes room creation, reconnects, alarms and gameplay requests; it is not a whole-match request estimate.
+- Four connection creations add approximately four DO requests, for approximately **8.5 DO request-equivalents** total in this illustrative social-plus-initial-connections scenario. This excludes room creation, reconnects, alarms and gameplay requests; it is not a whole-match request estimate. It also excludes in-match block/unblock Worker-to-DO RPC calls: Cloudflare counts each separate Durable Object stub RPC method call as one additional DO request, so those privacy actions add request usage beyond 8.5.
 
 **91 additional SQLite row writes — assumptions and exclusions:**
 
@@ -236,7 +236,7 @@ Repository files inspected on the Phase 8 branch/current `main` base:
 
 Official plan/API sources checked 2026-12-08:
 
-- Cloudflare, [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) — Free DO request/duration and SQLite read/write/storage quotas; 20:1 incoming WebSocket metering; outbound WebSocket messages uncharged; hibernation duration behavior.
+- Cloudflare, [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) — Free DO request/duration and SQLite read/write/storage quotas; each stub RPC method call counts as a request; 20:1 incoming WebSocket metering; outbound WebSocket messages uncharged; hibernation duration behavior.
 - Cloudflare, [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/) — Free class/storage limits and WebSocket message ceiling.
 - Cloudflare, [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) — Workers Free requests, CPU, memory and subrequest limits.
 - Cloudflare, [Use WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) — Hibernation WebSocket API and serialized attachments.
