@@ -47,7 +47,9 @@ jobs:
 
       - name: Prepare Worker secrets
         # Supabase URL and publishable key are public client config.
-        # The result HMAC is a separate private GitHub Actions secret.
+        # Phase 9: this is the same high-entropy value configured as the
+        # Supabase FRIENDLY_CLASH_RESULTS_HMAC_SECRET Edge Function secret.
+        # The deploy pipeline installs it into the Worker; do not expose it to the app.
         env:
           RESULTS_HMAC_SECRET: ${{ secrets.RESULTS_HMAC_SECRET }}
         run: |
