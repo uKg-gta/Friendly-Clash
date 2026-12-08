@@ -28,14 +28,14 @@ export function buildMatchResultPayload(
   endedAt: number,
   reason: string,
 ): MatchResultPayload | null {
+  const startedAt = snapshot.startedAt;
   if (
     typeof snapshot.matchId !== 'string' ||
-    typeof snapshot.startedAt !== 'number' ||
-    !Number.isFinite(snapshot.startedAt) ||
+    (startedAt !== null && (typeof startedAt !== 'number' || !Number.isFinite(startedAt))) ||
     !snapshot.gameState ||
     snapshot.players.length < 2 ||
     !Number.isFinite(endedAt) ||
-    endedAt < snapshot.startedAt
+    (startedAt !== null && endedAt < startedAt)
   ) return null;
 
   const result = status === 'finished' ? ludoGame.getResult(snapshot.gameState) : null;
@@ -54,7 +54,7 @@ export function buildMatchResultPayload(
     matchId: snapshot.matchId,
     game: 'ludo',
     roomCode: snapshot.roomCode,
-    startedAt: new Date(snapshot.startedAt).toISOString(),
+    startedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
     endedAt: new Date(endedAt).toISOString(),
     status,
     resultSummary: { winnerId, reason },

@@ -115,8 +115,30 @@ export class LudoRoom extends DurableObject<Env> {
         await this.scheduleNextAlarm();
         return;
       }
-      if (this.snapshot.phase === 'lobby' && typeof this.snapshot.matchId !== 'string') {
-        this.commit({ ...this.snapshot, matchId: crypto.randomUUID(), startedAt: null, endedAt: null });
+      const snapshotMatchId =
+        typeof this.snapshot.matchId === 'string' && this.snapshot.matchId.length > 0
+          ? this.snapshot.matchId
+          : crypto.randomUUID();
+      const snapshotStartedAt =
+        typeof this.snapshot.startedAt === 'number' && Number.isFinite(this.snapshot.startedAt)
+          ? this.snapshot.startedAt
+          : null;
+      const snapshotEndedAt =
+        typeof this.snapshot.endedAt === 'number' && Number.isFinite(this.snapshot.endedAt)
+          ? this.snapshot.endedAt
+          : null;
+      if (
+        snapshotMatchId !== this.snapshot.matchId ||
+        snapshotStartedAt !== this.snapshot.startedAt ||
+        snapshotEndedAt !== this.snapshot.endedAt
+      ) {
+        // Older live snapshots predate Phase 9. Keep them recordable without fabricating a start time.
+        this.commit({
+          ...this.snapshot,
+          matchId: snapshotMatchId,
+          startedAt: this.snapshot.phase === 'lobby' ? null : snapshotStartedAt,
+          endedAt: snapshotEndedAt,
+        });
       }
       if (!this.snapshot.social) this.commit({ ...this.snapshot, social: createSocialState() });
       if (this.snapshot.social?.lifecycle === 'abandoned') {
