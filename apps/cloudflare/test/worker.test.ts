@@ -50,8 +50,9 @@ async function connectPlayer(roomCode: string, token: string): Promise<WebSocket
   if (!socket) throw new Error('Expected the room Worker to return a WebSocket.');
   const authenticated = waitForMessage(socket, 'authenticated');
   const lobby = waitForMessage(socket, 'lobby_state');
+  const history = waitForMessage(socket, 'chat_history');
   socket.accept();
-  await Promise.all([authenticated, lobby]);
+  await Promise.all([authenticated, lobby, history]);
   return socket;
 }
 
@@ -698,6 +699,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const closed = new Promise<void>((resolve) => host.addEventListener('close', () => resolve(), { once: true }));
     host.send(JSON.stringify({ type: 'leave_room' }));
     await closed;
+    await new Promise((resolve) => setTimeout(resolve, 25));
     const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
       headers: { Upgrade: 'websocket', ...bearerHeaders('host-token') },
     });
