@@ -116,7 +116,11 @@ export function RoomsScreen() {
         setChatMessages((current) => [...current.filter((item) => item.id !== message.id), message].slice(-50));
         if (message.senderId !== session?.user.id) setUnreadChatCount((count) => count + 1);
       });
-      joined.onMessage('reaction', (payload) => { setReactionQueue((current) => [...current, { sequence: ++reactionSequenceRef.current, payload }].slice(-8)); if (hapticsEnabledRef.current) void tapFeedback(); });
+      joined.onMessage('reaction', (payload) => {
+        const sequence = ++reactionSequenceRef.current;
+        setReactionQueue((current) => [...current, { sequence, payload }].slice(-8));
+        if (hapticsEnabledRef.current) void tapFeedback();
+      });
       joined.onMessage('interaction', (payload) => {
         setLatestInteraction(payload);
         if (hapticsEnabledRef.current) void tapFeedback();
