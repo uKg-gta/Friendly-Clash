@@ -9,6 +9,8 @@
 
 The accepted design is being implemented in PR #30. The branch contains the shared social protocol and room-core rules, the caller-scoped block-list RPC migration, Worker/DO chat and privacy handling, mobile chat/reaction/player-action controls, and the owner Android QA checklist at `docs/qa/phase-8.md`. This record describes implementation scope, not a completion claim: green CI, database migration verification, owner-run physical-device QA and the separate merge gate remain required.
 
+A read-only check of the connected Friendly Clash Supabase project on 2026-12-08 confirmed that only the Phase 4/5 migrations are applied; the Phase 8 migration remains pending and was **not** applied to the live database. The existing `public.user_blocks` table denies direct SELECT/INSERT to both `anon` and `authenticated`, and the `private` schema is usable by `authenticated` but not `anon`. The Supabase security advisor also reported a pre-existing exposed `public.rls_auto_enable()` SECURITY DEFINER function callable by `anon` and `authenticated`; that unrelated baseline issue is not changed in Phase 8.
+
 ## Context and verified current behavior
 
 The current transport is one SQLite-backed Durable Object per room. `apps/cloudflare/src/ludo-room.ts` accepts hibernatable WebSockets, restores serialized socket attachments, parses typed `ClientMessage` values and broadcasts typed server messages. The transport caps payloads at 8 KiB and currently applies a 12-message/second per-socket guard. The current `RoomSnapshot` is stored as one JSON row in the DO SQLite table `room_state`.
