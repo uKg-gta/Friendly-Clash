@@ -1,6 +1,7 @@
 import { exports } from 'cloudflare:workers';
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { RoomSnapshot } from '@friendly-clash/room-core';
+import { verifyResultRequest } from '../../../supabase/functions/record-match-result/signature.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
@@ -9,7 +10,13 @@ type TestRoomInternals = {
   initialized: Promise<void>;
   snapshot: RoomSnapshot | null;
   commit(next: RoomSnapshot): void;
+  abandonRoom(state: RoomSnapshot): Promise<void>;
+  ensureMatchResult(state: RoomSnapshot, status: 'finished' | 'abandoned', reason: string, endedAt: number): void;
+  flushPendingResults(): Promise<void>;
 };
+
+const resultDeliveryStatuses: number[] = [];
+const receivedResults: { body: string; timestamp: string; requestId: string; signature: string }[] = [];
 const testExports = exports as unknown as TestWorkerExports;
 
 type RoomEnvelope = {
@@ -131,6 +138,19 @@ function mockSupabaseUsers(): void {
       display_name: 'Test ' + suffix,
     };
 
+    if (url.pathname === '/functions/v1/record-match-result') {
+      const body = await request.text();
+      receivedResults.push({
+        body,
+        timestamp: request.headers.get('x-fc-timestamp') ?? '',
+        requestId: request.headers.get('x-fc-request-id') ?? '',
+        signature: request.headers.get('x-fc-signature') ?? '',
+      });
+      const status = resultDeliveryStatuses.shift() ?? 200;
+      return status >= 200 && status < 300
+        ? Response.json({ accepted: true, matchId: request.headers.get('x-fc-request-id') })
+        : new Response('Transient result-writer failure', { status });
+    }
     if (url.pathname === '/auth/v1/user') {
       return Response.json({ id: user.id });
     }
@@ -161,6 +181,8 @@ function mockSupabaseUsers(): void {
 describe('Friendly Clash Cloudflare room Worker', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    resultDeliveryStatuses.length = 0;
+    receivedResults.length = 0;
   });
 
   it('exposes a lightweight health endpoint', async () => {
@@ -925,4 +947,134 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       vi.setSystemTime(originalTime);
     }
   });
+  it('migrates a pre-Phase-9 active snapshot and records the result without inventing its start time', async () => {
+    mockSupabaseUsers();
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+
+    await runInDurableObject(stub, (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+      const legacySnapshot = {
+        ...room.snapshot,
+        matchId: undefined,
+        startedAt: undefined,
+        endedAt: undefined,
+      } as unknown as RoomSnapshot;
+      room.commit(legacySnapshot);
+    });
+    await evictDurableObject(stub);
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      const migrated = room.snapshot;
+      expect(migrated?.matchId).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(migrated?.startedAt).toBeNull();
+      if (!migrated) throw new Error('Expected the legacy room to be restored.');
+      await room.abandonRoom(migrated);
+    });
+
+    expect(receivedResults).toHaveLength(1);
+    const payload = JSON.parse(receivedResults[0]!.body) as {
+      startedAt: string | null;
+      status: string;
+      resultSummary: { reason: string };
+    };
+    expect(payload.startedAt).toBeNull();
+    expect(payload.status).toBe('abandoned');
+    expect(payload.resultSummary.reason).toBe('all_players_expired');
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('persists an abandoned match result and retries delivery after the room snapshot is deleted', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push(503, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const originalTime = Date.now();
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+      await room.abandonRoom(room.snapshot);
+      expect(room.snapshot).toBeNull();
+    });
+
+    expect(receivedResults).toHaveLength(1);
+    const firstAttempt = receivedResults[0]!;
+    const payload = JSON.parse(firstAttempt.body) as {
+      matchId: string;
+      status: string;
+      resultSummary: { winnerId: string | null };
+      players: { won: boolean; placement: number | null }[];
+    };
+    expect(payload.status).toBe('abandoned');
+    expect(payload.resultSummary.winnerId).toBeNull();
+    expect(payload.players.every((player) => !player.won && player.placement === null)).toBe(true);
+    expect(await verifyResultRequest(
+      'friendly-clash-test-results-hmac-secret-32-bytes-min',
+      firstAttempt.timestamp,
+      firstAttempt.requestId,
+      firstAttempt.body,
+      firstAttempt.signature,
+    )).toBe(true);
+
+    try {
+      vi.setSystemTime(originalTime + 5_000);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(2);
+      expect(receivedResults[1]?.requestId).toBe(payload.matchId);
+      const pendingRows = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as { ctx: DurableObjectState };
+        return room.ctx.storage.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM result_outbox').toArray()[0]?.count ?? -1;
+      });
+      expect(pendingRows).toBe(0);
+    } finally {
+      vi.setSystemTime(originalTime);
+      host.close(1000, 'Test complete');
+      guest.close(1000, 'Test complete');
+    }
+  });
+
+  it('records a finished match from the room result snapshot exactly once', async () => {
+    mockSupabaseUsers();
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot?.gameState) throw new Error('Expected a started Ludo game.');
+      const winnerId = room.snapshot.players[0]!.userId;
+      const finishedState = {
+        ...room.snapshot.gameState,
+        phase: 'finished' as const,
+        winnerId,
+      };
+      const finishedSnapshot = {
+        ...room.snapshot,
+        phase: 'finished' as const,
+        endedAt: Date.now(),
+        gameState: finishedState,
+      };
+      room.commit(finishedSnapshot);
+      room.ensureMatchResult(finishedSnapshot, 'finished', 'game_won', finishedSnapshot.endedAt!);
+      room.ensureMatchResult(finishedSnapshot, 'finished', 'game_won', finishedSnapshot.endedAt!);
+      await room.flushPendingResults();
+    });
+    expect(receivedResults).toHaveLength(1);
+    const payload = JSON.parse(receivedResults[0]!.body) as {
+      status: string;
+      resultSummary: { winnerId: string };
+      players: { userId: string; won: boolean; placement: number | null }[];
+    };
+    expect(payload.status).toBe('finished');
+    expect(payload.resultSummary.winnerId).toBe(payload.players.find((player) => player.won)?.userId);
+    expect(payload.players.filter((player) => player.won)).toHaveLength(1);
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
 });

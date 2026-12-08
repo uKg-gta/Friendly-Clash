@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -7,7 +7,15 @@ import { Button } from '@/components/Button';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { validateDisplayName, validateUsername } from '@/lib/profile-validation.js';
+import type { Json, MatchHistoryEntry, MatchStats } from '@/lib/database.types';
+import { appendUniqueMatchHistory, getNextMatchHistoryCursor } from '@/lib/match-history';
 import { colors, radii, spacing, typography } from '@/theme';
+
+function describeMatchStats(value: Json): string {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'Stats unavailable';
+  const stats = value as { rolls?: number; sixes?: number; captures?: number };
+  return `${stats.rolls ?? 0} rolls · ${stats.sixes ?? 0} sixes · ${stats.captures ?? 0} captures`;
+}
 
 export default function ProfileScreen() {
   const { session, profile, saveProfile, signOut, deleteAccount } = useAuth();
@@ -19,11 +27,87 @@ export default function ProfileScreen() {
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [matchStats, setMatchStats] = useState<MatchStats | null>(null);
+  const [matchHistory, setMatchHistory] = useState<MatchHistoryEntry[]>([]);
+  const [historyCursor, setHistoryCursor] = useState<ReturnType<typeof getNextMatchHistoryCursor>>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   useEffect(() => {
     setDisplayName(profile?.display_name ?? '');
     setUsername(profile?.username ?? '');
   }, [profile?.display_name, profile?.username]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (!session?.user.id) {
+        setMatchStats(null);
+        setMatchHistory([]);
+        setHistoryCursor(null);
+        setHasMoreHistory(false);
+        return () => {
+          active = false;
+        };
+      }
+
+      const loadMatchData = async () => {
+        setStatsLoading(true);
+        setHistoryError(null);
+        try {
+          const [statsResult, historyResult] = await Promise.all([
+            supabase.rpc('get_my_match_stats'),
+            supabase.rpc('get_my_match_history', {
+              p_limit: 10,
+              p_before_ended_at: null,
+              p_before_match_id: null,
+            }),
+          ]);
+          if (statsResult.error) throw statsResult.error;
+          if (historyResult.error) throw historyResult.error;
+          if (!active) return;
+          const page = historyResult.data ?? [];
+          setMatchStats(statsResult.data?.[0] ?? null);
+          setMatchHistory(page);
+          setHistoryCursor(getNextMatchHistoryCursor(page));
+          setHasMoreHistory(page.length === 10);
+        } catch (cause) {
+          if (active) setHistoryError(cause instanceof Error ? cause.message : 'Match stats could not be loaded.');
+        } finally {
+          if (active) setStatsLoading(false);
+        }
+      };
+
+      void loadMatchData();
+      return () => {
+        active = false;
+      };
+    }, [session?.user.id]),
+  );
+
+  const loadMoreHistory = async () => {
+    if (!historyCursor || historyLoadingMore || !hasMoreHistory) return;
+    setHistoryLoadingMore(true);
+    setHistoryError(null);
+    try {
+      const { data, error: historyLoadError } = await supabase.rpc('get_my_match_history', {
+        p_limit: 10,
+        ...historyCursor,
+      });
+      if (historyLoadError) throw historyLoadError;
+      const page = data ?? [];
+      setMatchHistory((current) => appendUniqueMatchHistory(current, page));
+      const nextCursor = getNextMatchHistoryCursor(page);
+      if (nextCursor) setHistoryCursor(nextCursor);
+      setHasMoreHistory(page.length === 10);
+    } catch (cause) {
+      setHistoryError(cause instanceof Error ? cause.message : 'More match history could not be loaded.');
+    } finally {
+      setHistoryLoadingMore(false);
+    }
+  };
 
   const avatarUrl = useMemo(() => {
     if (!profile?.avatar_path) return null;
@@ -162,6 +246,55 @@ export default function ProfileScreen() {
           </Button>
         </View>
 
+        <View style={styles.statsPanel}>
+          <Text style={styles.avatarHeading}>Match stats</Text>
+          {statsLoading ? (
+            <ActivityIndicator color={colors.gold} />
+          ) : (
+            <View style={styles.statsGrid}>
+              {[
+                { label: 'PLAYED', value: String(matchStats?.played ?? 0) },
+                { label: 'WON', value: String(matchStats?.won ?? 0) },
+                { label: 'WIN RATE', value: `${Number(matchStats?.win_rate ?? 0).toFixed(1)}%` },
+                { label: 'CURRENT STREAK', value: String(matchStats?.current_streak ?? 0) },
+                { label: 'BEST STREAK', value: String(matchStats?.best_streak ?? 0) },
+              ].map((item) => (
+                <View style={styles.statsTile} key={item.label}>
+                  <Text style={styles.statsValue}>{item.value}</Text>
+                  <Text style={styles.statsLabel}>{item.label}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        <View style={styles.historyPanel}>
+          <Text style={styles.avatarHeading}>Match history</Text>
+          {matchHistory.length === 0 && !statsLoading ? (
+            <Text style={styles.helper}>Your completed and abandoned matches will appear here.</Text>
+          ) : null}
+          {matchHistory.map((entry) => (
+            <View style={styles.historyRow} key={entry.match_id}>
+              <View style={styles.historyText}>
+                <Text style={styles.historyTitle}>{entry.game === 'ludo' ? 'Classic Ludo' : entry.game}</Text>
+                <Text style={styles.helper}>
+                  {new Date(entry.ended_at).toLocaleDateString()} · {entry.status === 'abandoned' ? 'Abandoned' : entry.won ? 'Victory' : 'Finished'}
+                </Text>
+                <Text style={styles.helper}>{describeMatchStats(entry.stats)}</Text>
+              </View>
+              <Text style={styles.historyOutcome}>
+                {entry.status === 'abandoned' ? 'ABANDONED' : entry.won ? 'WON' : `PLACE ${entry.placement ?? 2}`}
+              </Text>
+            </View>
+          ))}
+          {historyError ? <Text style={styles.error}>{historyError}</Text> : null}
+          {hasMoreHistory ? (
+            <Button variant="secondary" onPress={() => void loadMoreHistory()} disabled={historyLoadingMore}>
+              {historyLoadingMore ? 'Loading…' : 'Load more matches'}
+            </Button>
+          ) : null}
+        </View>
+
         <View style={styles.fieldGroup}>
           <Text style={styles.label}>DISPLAY NAME</Text>
           <TextInput
@@ -262,6 +395,48 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   settingsCopy: { gap: spacing[1] },
+  statsPanel: {
+    gap: spacing[3],
+    padding: spacing[4],
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
+  statsTile: {
+    width: '48%',
+    minHeight: 66,
+    justifyContent: 'center',
+    gap: spacing[1],
+    padding: spacing[3],
+    borderRadius: radii.control,
+    backgroundColor: colors.surfaceRaised,
+  },
+  statsValue: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.title },
+  statsLabel: { color: colors.textMuted, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs },
+  historyPanel: {
+    gap: spacing[3],
+    padding: spacing[4],
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  historyRow: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing[3],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingVertical: spacing[2],
+  },
+  historyText: { flex: 1, gap: spacing[1] },
+  historyTitle: { color: colors.text, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
+  historyOutcome: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs },
+
   fieldGroup: { gap: spacing[2] },
   label: {
     color: colors.textMuted,
