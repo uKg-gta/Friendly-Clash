@@ -1,9 +1,9 @@
 # ADR 0003: Phase 9 authoritative match results, stats and history
 
-- **Status:** Proposed — owner approval required before implementation
+- **Status:** Accepted — owner approved Option A on 2026-12-09
 - **Date:** 2026-12-08
 - **Scope:** Phase 9 only: persist completed/abandoned match results, derive player statistics, history and accepted-friends leaderboard
-- **Decision gate:** Do not create migrations, Edge Functions, Worker changes or mobile UI until the owner approves this ADR.
+- **Decision gate:** The owner approved Option A on 2026-12-09. Implementation is proceeding on the Phase 9 branch; no paid plan or Supabase project billing changes are authorized.
 
 ## Context
 
@@ -65,7 +65,7 @@ Workload assumptions (planning estimate, not a benchmark):
 - At the current approximately 13 MB database size, about 487 MB remains under the 500 MB published database quota. At the conservative 10 KB/match planning assumption, database space supports roughly 48,000 additional matches before accounting for future unrelated growth. Therefore database storage is the earlier modeled constraint, not Edge Function invocations.
 - The result submission itself adds no Durable Object SQLite row writes if the Worker forwards the final snapshot to Supabase without persisting a second result copy. Existing room gameplay continues to consume the Cloudflare DO quotas from ADR 0001.
 
-This estimate does not promise concurrency, throughput or exact retained-match capacity. Measure actual row/index size, query plans and egress before raising any admission limit. Add pagination and bounded response sizes so history and leaderboard reads do not unnecessarily consume egress.
+This estimate does not promise concurrency, throughput or exact retained-match capacity. Measure actual row/index size, query plans and egress before raising any admission limit. Add pagination and bounded response sizes so history and leaderboard reads do not unnecessarily consume egress. The Durable Object keeps one short-lived `result_outbox` row per result until the signed Edge Function acknowledges it. Successful delivery therefore adds approximately two SQLite writes per match (outbox insert + delete), plus one write per retry/backoff update. Using the Phase 6 320-write and Phase 8 91-write planning estimates, Phase 9 models **approximately 413 DO SQLite row writes per long four-player match** before retries. At 190 matches/day this is 78,470 modeled writes/day (21.5% below the 100,000 daily quota before other account usage). The 190/day figure remains provisional and is not an admission limit.
 
 ## Result-writer options
 
