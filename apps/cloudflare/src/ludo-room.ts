@@ -19,7 +19,6 @@ import {
   type PlayerIdentity,
   type RoomSnapshot,
   type RoomSocialState,
-  type RoomSocialInteraction,
   SocialRuleError,
   createSocialState,
   cleanSocialState,
@@ -302,7 +301,7 @@ export class LudoRoom extends DurableObject<Env> {
             now: Date.now(),
           });
           this.commit({ ...state, social });
-          this.broadcastSocial(attachment.userId, {
+          this.broadcastSocialToUser(command.targetPlayerId, attachment.userId, {
             type: 'interaction',
             payload: {
               senderId: attachment.userId,
@@ -553,6 +552,15 @@ export class LudoRoom extends DurableObject<Env> {
     for (const [socket, attachment] of this.sessions.entries()) {
       if (!attachment.userId) continue;
       if (!isSocialDeliveryAllowed(social, senderId, attachment.userId, attachment.mutedUserIds ?? [])) continue;
+      this.send(socket, message);
+    }
+  }
+
+  private broadcastSocialToUser(recipientId: string, senderId: string, message: ServerMessage): void {
+    const social = this.socialState();
+    for (const [socket, attachment] of this.sessions.entries()) {
+      if (attachment.userId !== recipientId) continue;
+      if (!isSocialDeliveryAllowed(social, senderId, recipientId, attachment.mutedUserIds ?? [])) continue;
       this.send(socket, message);
     }
   }
