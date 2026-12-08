@@ -32,6 +32,7 @@ export function RoomsScreen() {
   const [diceRollSequence, setDiceRollSequence] = useState(0);
   const [chatMessages, setChatMessages] = useState<import('@friendly-clash/protocol').RoomSocialChatMessage[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [mutedUserIds, setMutedUserIds] = useState<string[]>([]);
   const [latestReaction, setLatestReaction] = useState<ServerPayload<'reaction'> | null>(null);
   const [latestInteraction, setLatestInteraction] = useState<ServerPayload<'interaction'> | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
@@ -73,6 +74,7 @@ export function RoomsScreen() {
       setDiceRollSequence(0);
       setChatMessages([]);
       setUnreadChatCount(0);
+      setMutedUserIds([]);
       setLatestReaction(null);
       setLatestInteraction(null);
       setSocialError(null);
@@ -435,6 +437,7 @@ export function RoomsScreen() {
           spectator={spectator}
           chatMessages={chatMessages}
           unreadChatCount={unreadChatCount}
+          mutedUserIds={mutedUserIds}
           latestReaction={latestReaction}
           latestInteraction={latestInteraction}
           socialError={socialError}
@@ -443,6 +446,7 @@ export function RoomsScreen() {
           onSendReaction={(emoji) => { send({ type: 'send_reaction', emoji }); if (hapticsEnabledRef.current) void tapFeedback(); }}
           onSendInteraction={(targetPlayerId, interaction) => { send({ type: 'send_interaction', targetPlayerId, interaction }); if (hapticsEnabledRef.current) void tapFeedback(); }}
           onMuteUser={(targetUserId, muted) => {
+            setMutedUserIds((current) => muted ? [...new Set([...current, targetUserId])] : current.filter((id) => id !== targetUserId));
             send({ type: 'set_mute', targetUserId, muted });
             if (hapticsEnabledRef.current) void tapFeedback();
           }}
