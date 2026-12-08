@@ -48,6 +48,8 @@ The `Deploy Friendly Clash Cloudflare Worker` workflow runs on relevant pushes t
 
 The workflow reads the public Supabase project URL and publishable key from `apps/mobile/app.json` (the same canonical values shipped in the mobile app), writes them to the ignored `.dev.vars` file for Cloudflare's secret-binding deployment, runs a `cf deploy --dry-run`, then deploys with `GIT_COMMIT_SHA=${GITHUB_SHA}`. The Cloudflare API token remains a required secret and is never written to the repository.
 
+The deploy script uses `cf deploy --force` intentionally. This Worker was originally uploaded through Cloudflare's script API, and `cf` otherwise blocks the first repository-managed deploy in non-interactive CI. Before enabling this override, the live Worker configuration was compared with `cloudflare.config.ts`: the `LudoRoom` SQLite Durable Object export, compatibility date and flag, standard usage model, and observability settings match. **Treat `cloudflare.config.ts` as the source of truth**; dashboard or script-API configuration edits that are not represented in the repository can be overwritten by deployment.
+
 ## Free-plan compatibility
 
 The Worker retains its existing SQLite-backed Durable Object configuration. The deployment workflow adds no paid-only plan settings, CPU overrides, or paid-only products. Cloudflare account plan and billing remain controlled in the Cloudflare account, not by this workflow.
