@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
-import { Alert, Animated, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { LudoPublicView } from '@friendly-clash/game-core';
 import type { LobbyView, RoomSocialChatMessage, RoomSocialInteraction, ServerPayload } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -470,7 +470,7 @@ function LudoGameScreenContent({
         </Modal>
 
         <Modal visible={chatVisible && game.phase !== 'finished'} animationType="slide" transparent onRequestClose={() => setChatVisible(false)}>
-          <View style={styles.chatBackdrop}>
+          <KeyboardAvoidingView style={styles.chatBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setChatVisible(false)} />
             <View style={styles.chatPanel}>
               <View style={styles.settingsHandle} />
@@ -481,7 +481,7 @@ function LudoGameScreenContent({
                 </Pressable>
               </View>
               {socialError ? <Text accessibilityRole="alert" style={styles.chatError}>{socialError}</Text> : null}
-              <ScrollView style={styles.chatHistory} contentContainerStyle={styles.chatHistoryContent}>
+              <ScrollView style={styles.chatHistory} contentContainerStyle={styles.chatHistoryContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                 {chatMessages.length === 0 ? <Text style={styles.chatEmpty}>Say hello to your friends.</Text> : null}
                 {chatMessages.map((message) => (
                   <View key={message.id} style={styles.chatMessage}>
@@ -500,7 +500,7 @@ function LudoGameScreenContent({
                 </View>
               ) : null}
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
 
         {game.phase === 'finished' ? (
