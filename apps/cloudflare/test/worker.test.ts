@@ -77,6 +77,10 @@ function mockSupabaseUsers(): void {
     if (url.pathname === '/rest/v1/profiles') {
       return Response.json([{ username: user.username, display_name: user.display_name }]);
     }
+    if (url.pathname === '/rest/v1/rpc/get_my_block_list') return Response.json([]);
+    if (url.pathname === '/rest/v1/rpc/block_user' || url.pathname === '/rest/v1/rpc/unblock_user') {
+      return Response.json(null);
+    }
     return new Response('Unexpected test request.', { status: 404 });
   });
 }
@@ -428,4 +432,51 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
   });
+
+  it('delivers chat with history and reactions to verified participants while rejecting spectator chat', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(result.roomCode, 'guest-token');
+    await hostAfterGuest;
+
+    const spectatorResponse = await exports.default.fetch(
+      `https://friendly-clash.test/api/rooms/${result.roomCode}/connect?spectator=1`,
+      { headers: { Upgrade: 'websocket', ...bearerHeaders('spectator-token') } },
+    );
+    expect(spectatorResponse.status).toBe(101);
+    const spectator = (spectatorResponse as Response & { webSocket?: WebSocket }).webSocket;
+    if (!spectator) throw new Error('Expected a spectator WebSocket.');
+    const spectatorAuth = waitForMessage(spectator, 'authenticated');
+    const spectatorHistory = waitForMessage(spectator, 'chat_history');
+    spectator.accept();
+    await spectatorAuth;
+    expect((await spectatorHistory).payload).toMatchObject({ messages: [] });
+
+    const hostChat = waitForMessage(host, 'chat_message');
+    const guestChat = waitForMessage(guest, 'chat_message');
+    const spectatorChat = waitForMessage(spectator, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'Hello room' }));
+    for (const envelope of await Promise.all([hostChat, guestChat, spectatorChat])) {
+      expect((envelope.payload as { message: { text: string } }).message.text).toBe('Hello room');
+    }
+
+    const spectatorReaction = waitForMessage(host, 'reaction');
+    spectator.send(JSON.stringify({ type: 'send_reaction', emoji: '👏' }));
+    expect((await spectatorReaction).payload).toMatchObject({ senderName: 'Test spectator_token' });
+
+    const denied = waitForMessage(spectator, 'room_error');
+    spectator.send(JSON.stringify({ type: 'send_chat', text: 'I should not be able to chat' }));
+    expect((await denied).payload).toMatchObject({ code: 'PERMISSION_DENIED' });
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+    spectator.close(1000, 'Test complete');
+  });
+
 });
