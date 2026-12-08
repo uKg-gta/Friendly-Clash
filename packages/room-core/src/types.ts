@@ -29,6 +29,8 @@ export interface RoomSocialChatMessage {
 export interface RoomSocialPrivacyState {
   readonly verified: boolean;
   readonly blockedUserIds: readonly string[];
+  readonly updatedAt: number;
+  readonly pending: boolean;
 }
 
 export interface RoomSocialState {
