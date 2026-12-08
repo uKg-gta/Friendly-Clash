@@ -472,6 +472,7 @@ function LudoGameScreenContent({
                   <Text style={styles.settingsClose}>✕</Text>
                 </Pressable>
               </View>
+              {socialError ? <Text accessibilityRole="alert" style={styles.chatError}>{socialError}</Text> : null}
               <ScrollView style={styles.chatHistory} contentContainerStyle={styles.chatHistoryContent}>
                 {chatMessages.length === 0 ? <Text style={styles.chatEmpty}>Say hello to your friends.</Text> : null}
                 {chatMessages.map((message) => (
@@ -874,6 +875,7 @@ const styles = StyleSheet.create({
   playerActionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   playerActionButton: { minWidth: 48, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: '#354158', backgroundColor: '#172235', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   playerActionText: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
+  chatError: { color: '#ffd8dc', backgroundColor: '#351b22', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12, fontWeight: '700' },
   chatBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   chatPanel: { height: '72%', backgroundColor: '#101725', borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderColor: '#29354a', padding: 18, paddingBottom: 24, gap: 12 },
   chatClose: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
