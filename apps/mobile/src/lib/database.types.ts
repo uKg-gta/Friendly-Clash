@@ -41,7 +41,7 @@ export type MatchHistoryEntry = {
   match_id: string;
   game: string;
   room_code: string;
-  started_at: string;
+  started_at: string | null;
   ended_at: string;
   status: 'finished' | 'abandoned';
   result_summary: Json;

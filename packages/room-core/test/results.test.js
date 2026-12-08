@@ -55,9 +55,19 @@ test('abandoned started match preserves player stats but does not award wins or 
   assert.ok(payload.players.every((player) => player.won === false && player.placement === null));
 });
 
-test('lobby abandonment and pre-Phase-9 snapshots do not produce results', () => {
+test('empty lobbies are ignored while migrated legacy matches retain results without inventing a start time', () => {
   const lobby = createRoomSnapshot({ roomCode: 'room000001', host: identity('player-a') });
   assert.equal(buildMatchResultPayload(lobby, 'abandoned', 5_000, 'empty_lobby'), null);
-  const legacy = { ...startedRoom(), matchId: undefined, startedAt: undefined };
-  assert.equal(buildMatchResultPayload(legacy, 'abandoned', 120_000, 'all_players_expired'), null);
+
+  const legacy = {
+    ...startedRoom(),
+    matchId: '00000000-0000-4000-8000-000000000002',
+    startedAt: null,
+  };
+  const payload = buildMatchResultPayload(legacy, 'abandoned', 120_000, 'all_players_expired');
+  assert.equal(payload.startedAt, null);
+  assert.equal(payload.status, 'abandoned');
+
+  const unMigrated = { ...legacy, matchId: undefined };
+  assert.equal(buildMatchResultPayload(unMigrated, 'abandoned', 120_000, 'all_players_expired'), null);
 });

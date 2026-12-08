@@ -8,6 +8,7 @@ Run this checklist on at least two physical Android devices using distinct authe
 - [ ] Repeat the same result submission through the test harness; confirm it is idempotent and does not add another match or participant row.
 - [ ] Disconnect all seated players from a started match until reconnect grace expires; confirm it is recorded as abandoned with no winner, no placements and no win increment.
 - [ ] Leave an empty lobby before starting; confirm it is not counted as a played match.
+- [ ] Restore a pre-Phase-9 active room snapshot; confirm the match is recorded with an unknown start timestamp rather than dropped or assigned a fabricated start time.
 - [ ] Simulate a temporary Edge Function failure; confirm the Durable Object retains the result outbox item and retries after backoff, including after room-state deletion/eviction.
 
 ## Profile stats and history

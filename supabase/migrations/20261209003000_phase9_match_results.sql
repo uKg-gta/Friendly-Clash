@@ -3,7 +3,7 @@ create table public.matches (
   id uuid primary key,
   game text not null check (game = 'ludo'),
   room_code text not null check (room_code ~ '^[0-9a-z]{10}$'),
-  started_at timestamptz not null,
+  started_at timestamptz,
   ended_at timestamptz not null,
   status text not null check (status in ('finished', 'abandoned')),
   result_summary jsonb not null default '{}'::jsonb,
@@ -107,7 +107,6 @@ begin
   if v_game is distinct from 'ludo'
      or v_room_code is null
      or v_room_code !~ '^[0-9a-z]{10}$'
-     or v_started_at is null
      or v_ended_at is null
      or v_ended_at < v_started_at
      or v_status is null
@@ -248,8 +247,9 @@ begin
   select count(*) into v_played
   from public.match_players mp
   join public.matches m on m.id = mp.match_id
-  where mp.user_id = p_user_id
-    and m.started_at is not null;
+  -- Every persisted match has seated players; empty lobbies never reach this table.
+  -- Legacy live rooms may not have a trustworthy start timestamp after an upgrade.
+  where mp.user_id = p_user_id;
 
   select
     count(*) filter (where m.status = 'finished'),

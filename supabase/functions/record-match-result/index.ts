@@ -1,5 +1,6 @@
 import { withSupabase } from "npm:@supabase/server@1.10.0";
 import { verifyResultRequest } from "./signature.ts";
+import { readBoundedBody } from "./body.ts";
 
 const MAX_BODY_BYTES = 32 * 1024;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -27,10 +28,13 @@ export default {
     const signature = request.headers.get("x-fc-signature") ?? "";
     if (!UUID_PATTERN.test(requestId)) return reply(400, { error: "Invalid result request identifier." });
 
-    const rawBody = await request.text();
-    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
-      return reply(413, { error: "The match result is too large." });
+    const body = await readBoundedBody(request.body, request.headers.get("content-length"), MAX_BODY_BYTES);
+    if (!body.ok) {
+      return body.reason === "too_large"
+        ? reply(413, { error: "The match result is too large." })
+        : reply(400, { error: "The match result body is invalid." });
     }
+    const rawBody = body.body;
 
     const verified = await verifyResultRequest(secret, timestamp, requestId, rawBody, signature);
     if (!verified) return reply(401, { error: "The match result signature is invalid or expired." });

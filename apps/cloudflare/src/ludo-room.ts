@@ -755,10 +755,11 @@ export class LudoRoom extends DurableObject<Env> {
   }
 
   private async abandonRoom(state: RoomSnapshot): Promise<void> {
-    const reason = state.startedAt === null ? 'empty_lobby' : 'all_players_expired';
+    const emptyLobby = state.phase === 'lobby';
+    const reason = emptyLobby ? 'empty_lobby' : 'all_players_expired';
     this.ensureMatchResult(state, 'abandoned', reason, Date.now());
     const social = markSocialLifecycle(state.social ?? createSocialState(), 'abandoned');
-    this.commit({ ...state, endedAt: state.startedAt === null ? null : Date.now(), social });
+    this.commit({ ...state, endedAt: emptyLobby ? null : Date.now(), social });
     await this.finishAbandonment();
     await this.flushPendingResults();
     await this.scheduleNextAlarm();

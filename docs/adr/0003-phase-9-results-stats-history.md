@@ -113,10 +113,10 @@ This is a proposed exception to the default rule that Worker Supabase calls use 
 
 ## Proposed data and authorization model (after approval)
 
-- `matches`: UUID primary key; game; room code; started/ended timestamps; status `finished` or `abandoned`; authoritative result summary; unique server-generated match identifier for idempotency.
+- `matches`: UUID primary key; game; room code; nullable started timestamp (null only for legacy active rooms whose start time predates Phase 9), required ended timestamp; status `finished` or `abandoned`; authoritative result summary; unique server-generated match identifier for idempotency.
 - `match_players`: match ID, user ID, seat/colour, placement, won flag and per-player stats. Unique constraint on `(match_id, user_id)`; foreign key to `matches`.
 - Insert the match and all participant rows in one transaction. A retry with the same match identifier returns the existing committed result and never inserts duplicate player rows.
-- Validate that the winner is one of the match participants; enforce one winner for a finished match when the game rules produce a winner. Abandoned matches have status `abandoned`, no winner and do not increment wins or streaks. They do increment played only if the match reached the agreed started state; define that threshold in implementation tests.
+- Validate that the winner is one of the match participants; enforce one winner for a finished match when the game rules produce a winner. Abandoned matches have status `abandoned`, no winner and do not increment wins or streaks. A result is persisted only for a match with at least two seated participants; empty lobbies are excluded. Older active rooms restored after a Worker upgrade are still recorded, but their unknown start time remains null rather than being guessed.
 - Client roles receive SELECT only through RLS policies that scope history to the authenticated user's own rows. Revoke client INSERT/UPDATE/DELETE privileges on both result tables.
 - Derive played, won, win-rate, current streak and best streak from committed match/player rows (or a transactionally maintained aggregate if profiling later justifies it). Define streak ordering by `ended_at` and a stable match ID tie-breaker.
 - Expose friends leaderboard only through a view or RPC that joins accepted friendships and excludes either-direction blocks. Do not expose raw result rows for other users through broad policies.

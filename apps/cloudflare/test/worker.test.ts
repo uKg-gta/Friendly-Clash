@@ -947,6 +947,47 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       vi.setSystemTime(originalTime);
     }
   });
+  it('migrates a pre-Phase-9 active snapshot and records the result without inventing its start time', async () => {
+    mockSupabaseUsers();
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+
+    await runInDurableObject(stub, (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+      const legacySnapshot = {
+        ...room.snapshot,
+        matchId: undefined,
+        startedAt: undefined,
+        endedAt: undefined,
+      } as unknown as RoomSnapshot;
+      room.commit(legacySnapshot);
+    });
+    await evictDurableObject(stub);
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      const migrated = room.snapshot;
+      expect(migrated?.matchId).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(migrated?.startedAt).toBeNull();
+      if (!migrated) throw new Error('Expected the legacy room to be restored.');
+      await room.abandonRoom(migrated);
+    });
+
+    expect(receivedResults).toHaveLength(1);
+    const payload = JSON.parse(receivedResults[0]!.body) as {
+      startedAt: string | null;
+      status: string;
+      resultSummary: { reason: string };
+    };
+    expect(payload.startedAt).toBeNull();
+    expect(payload.status).toBe('abandoned');
+    expect(payload.resultSummary.reason).toBe('all_players_expired');
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
   it('persists an abandoned match result and retries delivery after the room snapshot is deleted', async () => {
     mockSupabaseUsers();
     resultDeliveryStatuses.push(503, 200);

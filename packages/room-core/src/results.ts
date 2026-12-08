@@ -7,7 +7,7 @@ export interface MatchResultPayload {
   readonly matchId: string;
   readonly game: 'ludo';
   readonly roomCode: string;
-  readonly startedAt: string;
+  readonly startedAt: string | null;
   readonly endedAt: string;
   readonly status: MatchResultStatus;
   readonly resultSummary: { readonly winnerId: string | null; readonly reason: string };

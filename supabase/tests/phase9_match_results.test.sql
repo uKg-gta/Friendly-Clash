@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(24);
+select plan(25);
 
 insert into auth.users (id, aud, role, email, raw_app_meta_data, raw_user_meta_data) values
 ('50000000-0000-4000-8000-000000000001','authenticated','authenticated','phase9-a@example.invalid','{"provider":"google","providers":["google"]}','{}'),
@@ -109,6 +109,19 @@ select lives_ok($$
   }'::jsonb)
 $$, 'abandoned match is stored without a winner');
 
+select lives_ok($$
+  select public.fc_record_match_result('{
+    "matchId":"60000000-0000-4000-8000-000000000005",
+    "game":"ludo","roomCode":"room000005",
+    "startedAt":null,"endedAt":"2026-12-05T10:05:00Z",
+    "status":"abandoned","resultSummary":{"winnerId":null,"reason":"legacy_live_match"},
+    "players":[
+      {"userId":"50000000-0000-4000-8000-000000000001","seat":1,"colour":"red","placement":null,"won":false,"stats":{"rolls":4,"sixes":1,"captures":0}},
+      {"userId":"50000000-0000-4000-8000-000000000003","seat":2,"colour":"green","placement":null,"won":false,"stats":{"rolls":3,"sixes":0,"captures":0}}
+    ]
+  }'::jsonb)
+$$, 'legacy started match can be recorded without an invented start timestamp');
+
 reset role;
 insert into public.friendships (user_low,user_high,requested_by,status) values
 ('50000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000001','accepted'),
@@ -119,12 +132,12 @@ insert into public.user_blocks (blocker_id,blocked_id) values
 set local role authenticated;
 select set_config('request.jwt.claim.sub','50000000-0000-4000-8000-000000000001',true);
 
-select is((select played from public.get_my_match_stats()),4::bigint,'played includes finished and abandoned started matches');
+select is((select played from public.get_my_match_stats()),5::bigint,'played includes legacy started matches with unknown start timestamps');
 select is((select won from public.get_my_match_stats()),2::bigint,'won counts only authoritative finished wins');
 select is((select win_rate from public.get_my_match_stats()),66.67::numeric,'win rate uses finished matches only');
 select is((select current_streak from public.get_my_match_stats()),1,'current streak uses newest finished results and ignores abandoned matches');
 select is((select best_streak from public.get_my_match_stats()),1,'best streak is computed from finished results');
-select is((select count(*)::integer from public.get_my_match_history(10,null,null)),4,'history includes the player’s finished and abandoned matches');
+select is((select count(*)::integer from public.get_my_match_history(10,null,null)),5,'history includes legacy matches with unknown start timestamps');
 select is((select count(*)::integer from public.get_friends_leaderboard(10) where user_id='50000000-0000-4000-8000-000000000002'),0,'leaderboard excludes a blocked accepted friend');
 select is((select count(*)::integer from public.get_friends_leaderboard(10) where user_id='50000000-0000-4000-8000-000000000003'),1,'leaderboard includes an accepted unblocked friend');
 
