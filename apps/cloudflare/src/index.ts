@@ -3,6 +3,7 @@ import { authenticateSupabaseToken } from './auth.js';
 
 type RoomStub = {
   initialize(input: { roomCode: string; host: PlayerIdentity }): Promise<void>;
+  isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean>;
   preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<void>;
   applyPrivacyBlockList(input: { userId: string; targetUserId: string; blockedUserIds: string[] }): Promise<void>;
   fetch(request: Request): Promise<Response>;
@@ -131,6 +132,23 @@ export default {
     }
 
     const blockMatch = /^\/api\/rooms\/([0-9a-z]{10})\/block$/.exec(url.pathname);
+    if (blockMatch && request.method === 'GET') {
+      const accessToken = bearerToken(request);
+      const identity = await authenticateSupabaseToken(env, accessToken);
+      if (!identity) return json({ error: 'Sign in with a valid Friendly Clash account before checking blocks.' }, 401);
+      const targetUserId = url.searchParams.get('targetUserId') ?? '';
+      if (!UUID_PATTERN.test(targetUserId) || targetUserId === identity.userId) {
+        return json({ error: 'Choose another room participant.' }, 400);
+      }
+      const room = context.exports.LudoRoom.getByName(blockMatch[1]!);
+      if (!(await room.isActiveParticipantPair({ userId: identity.userId, targetUserId }))) {
+        return json({ error: 'Both accounts must be connected participants in this room.' }, 409);
+      }
+      const blockList = await fetchMyBlockList(env, accessToken);
+      if (blockList === null) return json({ error: 'Your privacy settings could not be verified.' }, 503);
+      return json({ blocked: blockList.includes(targetUserId) });
+    }
+
     if (blockMatch && request.method === 'POST') {
       const accessToken = bearerToken(request);
       const identity = await authenticateSupabaseToken(env, accessToken);
