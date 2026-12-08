@@ -14,6 +14,7 @@ type Props = {
   camera: CameraPreset;
   onCameraChange: (preset: CameraPreset) => void;
   onRoll: () => void;
+  onPlayerLongPress: (playerId: string) => void;
 };
 const COLORS: Record<LudoPlayerColor, string> = {
   red: '#E54858',
@@ -42,6 +43,7 @@ export function LudoHud({
   camera,
   onCameraChange,
   onRoll,
+  onPlayerLongPress,
 }: Props) {
   const [fontsLoaded] = useFonts({
     Manrope_600SemiBold,
@@ -112,11 +114,17 @@ export function LudoHud({
                 },
               ]}
             >
-              <View style={[styles.avatarRing, { borderColor: active ? COLORS[player.color] : '#39445D' }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`More actions for ${player.name}`}
+                disabled={player.id === currentUserId || spectator}
+                onLongPress={() => onPlayerLongPress(player.id)}
+                style={[styles.avatarRing, { borderColor: active ? COLORS[player.color] : '#39445D' }]}
+              >
                 <View style={[styles.avatar, { backgroundColor: COLORS[player.color] }]}>
                   <Text style={styles.avatarText}>{initials}</Text>
                 </View>
-              </View>
+              </Pressable>
               <View style={styles.meta}>
                 <Text
                   numberOfLines={1}
