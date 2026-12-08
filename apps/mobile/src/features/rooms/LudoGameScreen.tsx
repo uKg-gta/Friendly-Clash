@@ -24,6 +24,7 @@ type Props = {
   spectator: boolean;
   chatMessages: readonly RoomSocialChatMessage[];
   unreadChatCount: number;
+  mutedUserIds: readonly string[];
   latestReaction: ServerPayload<'reaction'> | null;
   latestInteraction: ServerPayload<'interaction'> | null;
   socialError: string | null;
@@ -54,6 +55,7 @@ function LudoGameScreenContent({
   spectator,
   chatMessages,
   unreadChatCount,
+  mutedUserIds,
   latestReaction,
   latestInteraction,
   socialError,
@@ -81,7 +83,6 @@ function LudoGameScreenContent({
   const [quickReactionsVisible, setQuickReactionsVisible] = useState(false);
   const [fullReactionTrayVisible, setFullReactionTrayVisible] = useState(false);
   const [actionTargetId, setActionTargetId] = useState<string | null>(null);
-  const [mutedUserIds, setMutedUserIds] = useState<string[]>([]);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
   const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
@@ -446,9 +447,7 @@ function LudoGameScreenContent({
               ) : null}
               <Pressable accessibilityRole="button" style={styles.playerActionButton} onPress={() => {
                 if (!actionTargetId) return;
-                const muted = !mutedUserIds.includes(actionTargetId);
-                setMutedUserIds((current) => muted ? [...current, actionTargetId] : current.filter((id) => id !== actionTargetId));
-                onMuteUser(actionTargetId, muted);
+                onMuteUser(actionTargetId, !mutedUserIds.includes(actionTargetId));
               }}>
                 <Text style={styles.playerActionText}>{mutedUserIds.includes(actionTargetId ?? '') ? 'UNMUTE' : 'MUTE'}</Text>
               </Pressable>
