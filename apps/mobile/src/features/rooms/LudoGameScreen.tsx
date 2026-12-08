@@ -202,7 +202,7 @@ function LudoGameScreenContent({
 
   useEffect(() => {
     if (chatVisible) onChatRead();
-  }, [chatVisible, onChatRead]);
+  }, [chatVisible, chatMessages, onChatRead]);
 
   const sendChatDraft = () => {
     const text = chatDraft.trim();
@@ -372,17 +372,21 @@ function LudoGameScreenContent({
             <View style={styles.playerActionPanel}>
               <View style={styles.settingsHandle} />
               <Text style={styles.settingsTitle}>{players.find((player) => player.id === actionTargetId)?.name ?? 'Player'}</Text>
-              <Text style={styles.settingsLabel}>SEND INTERACTION</Text>
-              <View style={styles.playerActionGrid}>
-                {(['wave', 'nudge', 'cheer', 'taunt'] as const).map((interaction) => (
-                  <Pressable key={interaction} accessibilityRole="button" onPress={() => {
-                    if (actionTargetId) onSendInteraction(actionTargetId, interaction);
-                    setActionTargetId(null);
-                  }} style={styles.playerActionButton}>
-                    <Text style={styles.playerActionText}>{interaction.toUpperCase()}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              {!spectator ? (
+                <>
+                  <Text style={styles.settingsLabel}>SEND INTERACTION</Text>
+                  <View style={styles.playerActionGrid}>
+                    {(['wave', 'nudge', 'cheer', 'taunt'] as const).map((interaction) => (
+                      <Pressable key={interaction} accessibilityRole="button" onPress={() => {
+                        if (actionTargetId) onSendInteraction(actionTargetId, interaction);
+                        setActionTargetId(null);
+                      }} style={styles.playerActionButton}>
+                        <Text style={styles.playerActionText}>{interaction.toUpperCase()}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
+              ) : null}
               <Pressable accessibilityRole="button" style={styles.playerActionButton} onPress={() => {
                 if (!actionTargetId) return;
                 const muted = !mutedUserIds.includes(actionTargetId);
