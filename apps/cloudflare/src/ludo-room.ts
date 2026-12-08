@@ -115,6 +115,9 @@ export class LudoRoom extends DurableObject<Env> {
         await this.scheduleNextAlarm();
         return;
       }
+      if (this.snapshot.phase === 'lobby' && typeof this.snapshot.matchId !== 'string') {
+        this.commit({ ...this.snapshot, matchId: crypto.randomUUID(), startedAt: null, endedAt: null });
+      }
       if (!this.snapshot.social) this.commit({ ...this.snapshot, social: createSocialState() });
       if (this.snapshot.social?.lifecycle === 'abandoned') {
         this.ensureMatchResult(this.snapshot, 'abandoned', 'all_players_expired', this.snapshot.endedAt ?? Date.now());
