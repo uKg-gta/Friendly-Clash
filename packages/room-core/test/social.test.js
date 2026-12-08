@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ALLOWED_REACTIONS, SOCIAL_CHAT_HISTORY_LIMIT, createSocialState, isSocialDeliveryAllowed,
+  recordChatMessage, recordInteraction, recordReaction, setSocialPrivacy,
+} from '../dist/index.js';
+
+const uid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+test('chat trims text, validates Unicode and UTF-8 size, and retains only 50', () => {
+  let state = createSocialState();
+  const first = recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: '  hello  ', now: 1 });
+  assert.equal(first.message.text, 'hello');
+  state = first.state;
+  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'x'.repeat(201), now: 2 }), { code: 'CHAT_TOO_LONG' });
+  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: '💛'.repeat(201), now: 3 }), { code: 'CHAT_TOO_LONG' });
+  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'bad\u0001text', now: 4 }), { code: 'INVALID_CHAT' });
+  for (let i = 0; i < 51; i++) state = recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'x', now: 20_000 + i * 2_000 }).state;
+  assert.equal(state.chatHistory.length, SOCIAL_CHAT_HISTORY_LIMIT);
+  assert.equal(state.chatHistory[0].id, 3);
+});
+
+test('chat rate-limits each sender to five messages per rolling ten seconds', () => {
+  let state = createSocialState();
+  for (let i = 0; i < 5; i++) state = recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'hello', now: i * 1_000 }).state;
+  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'sixth', now: 5_000 }), { code: 'RATE_LIMITED', retryAfterMs: 5_000 });
+});
+
+test('reactions are allowlisted and limited to ten per sender per ten seconds', () => {
+  let state = createSocialState();
+  assert.equal(ALLOWED_REACTIONS.length, 24);
+  assert.throws(() => recordReaction(state, { senderId: uid(1), emoji: '🤖', now: 0 }), { code: 'INVALID_REACTION' });
+  for (let i = 0; i < 10; i++) state = recordReaction(state, { senderId: uid(1), emoji: '👏', now: i });
+  assert.throws(() => recordReaction(state, { senderId: uid(1), emoji: '👏', now: 10 }), { code: 'RATE_LIMITED' });
+});
+
+test('interaction sender limits and room-wide nudge target cooldown are deterministic', () => {
+  let state = createSocialState();
+  for (let i = 0; i < 5; i++) state = recordInteraction(state, { senderId: uid(1), targetPlayerId: uid(2), interaction: 'wave', now: i });
+  assert.throws(() => recordInteraction(state, { senderId: uid(1), targetPlayerId: uid(2), interaction: 'cheer', now: 6 }), { code: 'RATE_LIMITED' });
+  state = recordInteraction(state, { senderId: uid(2), targetPlayerId: uid(1), interaction: 'nudge', now: 20_000 });
+  assert.throws(() => recordInteraction(state, { senderId: uid(3), targetPlayerId: uid(1), interaction: 'nudge', now: 21_000 }), { code: 'RATE_LIMITED' });
+});
+
+test('blocking is symmetric, per-viewer mute applies only to the viewer, and unverified privacy fails closed', () => {
+  let state = createSocialState();
+  state = setSocialPrivacy(state, uid(1), true, [uid(2)]);
+  state = setSocialPrivacy(state, uid(2), true, []);
+  state = setSocialPrivacy(state, uid(3), true, []);
+  assert.equal(isSocialDeliveryAllowed(state, uid(1), uid(2)), false);
+  assert.equal(isSocialDeliveryAllowed(state, uid(2), uid(1)), false);
+  assert.equal(isSocialDeliveryAllowed(state, uid(1), uid(3)), true);
+  assert.equal(isSocialDeliveryAllowed(state, uid(1), uid(3), [uid(1)]), false);
+  state = setSocialPrivacy(state, uid(3), false, []);
+  assert.equal(isSocialDeliveryAllowed(state, uid(1), uid(3)), false);
+  assert.equal(isSocialDeliveryAllowed(state, uid(3), uid(3)), false);
+});

@@ -1,6 +1,6 @@
 import type { LudoEvent, LudoPublicView } from '@friendly-clash/game-core';
-import type { LobbyView } from '@friendly-clash/room-core';
-export type { LobbyView, LobbyPlayer } from '@friendly-clash/room-core';
+import type { LobbyView, RoomSocialChatMessage, RoomSocialInteraction } from '@friendly-clash/room-core';
+export type { LobbyView, LobbyPlayer, RoomSocialChatMessage, RoomSocialInteraction } from '@friendly-clash/room-core';
 
 export type ClientMessage =
   | { readonly type: 'sync' }
@@ -11,7 +11,11 @@ export type ClientMessage =
       readonly type: 'game_action';
       readonly action: { readonly type: 'roll' } | { readonly type: 'move_token'; readonly tokenIndex: number };
     }
-  | { readonly type: 'leave_room' };
+  | { readonly type: 'leave_room' }
+  | { readonly type: 'send_chat'; readonly text: string }
+  | { readonly type: 'send_reaction'; readonly emoji: string }
+  | { readonly type: 'send_interaction'; readonly interaction: RoomSocialInteraction; readonly targetPlayerId: string }
+  | { readonly type: 'set_mute'; readonly targetUserId: string; readonly muted: boolean };
 
 export type ServerMessage =
   | { readonly type: 'authenticated'; readonly roomCode: string; readonly role: 'player' | 'spectator' }
@@ -28,7 +32,12 @@ export type ServerMessage =
       };
     }
   | { readonly type: 'turn_timed_out'; readonly payload: { readonly playerId: string } }
-  | { readonly type: 'room_error'; readonly payload: { readonly code: string; readonly message: string } };
+  | { readonly type: 'chat_history'; readonly payload: { readonly messages: readonly RoomSocialChatMessage[] } }
+  | { readonly type: 'chat_message'; readonly payload: { readonly message: RoomSocialChatMessage } }
+  | { readonly type: 'reaction'; readonly payload: { readonly senderId: string; readonly senderName: string; readonly emoji: string; readonly sentAt: number } }
+  | { readonly type: 'interaction'; readonly payload: { readonly senderId: string; readonly senderName: string; readonly interaction: RoomSocialInteraction; readonly targetPlayerId: string; readonly sentAt: number } }
+  | { readonly type: 'social_closed'; readonly payload: { readonly reason: 'match_finished' } }
+  | { readonly type: 'room_error'; readonly payload: { readonly code: string; readonly message: string; readonly retryAfterMs?: number } };
 
 export type ServerMessageType = ServerMessage['type'];
 export type ServerMessageOf<T extends ServerMessageType> = Extract<ServerMessage, { readonly type: T }>;
@@ -62,6 +71,20 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         };
       }
       return null;
+    case 'send_chat':
+      return typeof value.text === 'string' ? { type: 'send_chat', text: value.text } : null;
+    case 'send_reaction':
+      return typeof value.emoji === 'string' ? { type: 'send_reaction', emoji: value.emoji } : null;
+    case 'send_interaction':
+      if (
+        (value.interaction === 'wave' || value.interaction === 'nudge' || value.interaction === 'cheer' || value.interaction === 'taunt') &&
+        typeof value.targetPlayerId === 'string' && value.targetPlayerId.length > 0
+      ) return { type: 'send_interaction', interaction: value.interaction, targetPlayerId: value.targetPlayerId };
+      return null;
+    case 'set_mute':
+      return typeof value.targetUserId === 'string' && value.targetUserId.length > 0 && typeof value.muted === 'boolean'
+        ? { type: 'set_mute', targetUserId: value.targetUserId, muted: value.muted }
+        : null;
     case 'game_action':
       if (!isRecord(value.action)) return null;
       if (value.action.type === 'roll' && Object.keys(value.action).length === 1) {

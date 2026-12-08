@@ -12,6 +12,10 @@ test('accepts every supported client message shape', () => {
     { type: 'game_action', action: { type: 'roll' } },
     { type: 'game_action', action: { type: 'move_token', tokenIndex: 3 } },
     { type: 'leave_room' },
+    { type: 'send_chat', text: 'Hello friends' },
+    { type: 'send_reaction', emoji: '👏' },
+    { type: 'send_interaction', interaction: 'wave', targetPlayerId: 'player-2' },
+    { type: 'set_mute', targetUserId: 'player-2', muted: true },
   ];
   for (const message of messages) assert.deepEqual(parseClientMessage(message), message);
 });
@@ -99,4 +103,16 @@ test('accepts a finished Ludo public view generated from terminal game state', (
     assert.equal(parsed.value.phase, 'finished');
     assert.equal(parsed.value.winnerId, 'player-1');
   }
+});
+
+
+test('rejects malformed social intents at the protocol boundary', () => {
+  for (const message of [
+    { type: 'send_chat' },
+    { type: 'send_chat', text: 42 },
+    { type: 'send_reaction', emoji: 1 },
+    { type: 'send_interaction', interaction: 'dance', targetPlayerId: 'player-2' },
+    { type: 'send_interaction', interaction: 'wave', targetPlayerId: '' },
+    { type: 'set_mute', targetUserId: 'player-2', muted: 'yes' },
+  ]) assert.equal(parseClientMessage(message), null);
 });
