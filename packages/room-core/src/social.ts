@@ -39,8 +39,28 @@ export function cleanSocialState(lifecycle: 'cleaned' | 'abandoned'): RoomSocial
   return { ...createSocialState(), lifecycle };
 }
 
-export function setSocialPrivacy(state: RoomSocialState, userId: string, verified: boolean, blockedUserIds: readonly string[]): RoomSocialState {
-  return { ...state, privacyByUser: { ...state.privacyByUser, [userId]: { verified, blockedUserIds: verified ? [...blockedUserIds] : [] } } };
+export function setSocialPrivacy(
+  state: RoomSocialState,
+  userId: string,
+  verified: boolean,
+  blockedUserIds: readonly string[],
+  updatedAt: number = Date.now(),
+  pending = false,
+): RoomSocialState {
+  const current = state.privacyByUser[userId];
+  if (current?.pending || (current && updatedAt < current.updatedAt)) return state;
+  return {
+    ...state,
+    privacyByUser: {
+      ...state.privacyByUser,
+      [userId]: {
+        verified,
+        blockedUserIds: verified ? [...blockedUserIds] : [],
+        updatedAt,
+        pending,
+      },
+    },
+  };
 }
 
 export function isSocialDeliveryAllowed(
