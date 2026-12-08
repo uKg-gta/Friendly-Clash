@@ -56,6 +56,34 @@ The room service reuses `packages/game-core` and delegates deterministic room-st
 
 **Verification boundary (2026-12-06):** Worker `friendly-clash-room-server` is deployed at `https://friendly-clash-room-server.umangghiria90.workers.dev`. Its `LudoRoom` module export is configured as a SQLite-backed Durable Object; the Worker has `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` secret bindings (no service-role key), observability is enabled, and the `workers.dev` subdomain is on. The production smoke workflow confirmed `/health` and confirmed unauthenticated room creation is rejected with HTTP 401. Mobile `app.json` and `.env.example` default to this endpoint. On `main` commit `0a3910e898431d0ebae08ffecc9cac19c73dd2e6`, Cloudflare checks passed with 13 Worker/DO tests, including malformed internal identities, UTF-8 byte-size rejection, rate limiting, real WebSocket reconnect and DO eviction/rehydration; the Prototype workflow also passed full repository checks and Chromium E2E. The latest source bundle includes a UTF-8 byte-counting hardening change but has not yet been promoted; the live Worker is still on the earlier verified bundle. EAS could not create a new Android build because the connected sandbox requires an EAS subscription; no paid build was started. Consequently the live two-account Android match and reconnect test remains outstanding, and Phase 6 is not closed. The original Colyseus server remains intact as rollback/reference.
 
+## Phase 9 match results, stats and history
+
+Phase 9 stores authoritative match outcomes in Supabase. Every room receives a server-generated UUID match ID at creation. The room-core snapshot records the match start time when the host starts the game and the end time when the game finishes or a started match is abandoned. The Worker/DO builds the result payload only from the authoritative room snapshot and the game-core result; mobile clients cannot submit or modify results.
+
+### Result-writer trust boundary
+
+The Worker has no Supabase service-role/secret API key and never calls privileged Supabase REST endpoints. The approved server-to-server exception is one signed HTTPS request to the Supabase Edge Function `record-match-result`:
+
+- The Worker holds `RESULTS_HMAC_SECRET` as a Cloudflare Worker secret. It signs the exact UTF-8 request body together with a timestamp and match UUID.
+- The Edge Function holds the same value as `FRIENDLY_CLASH_RESULTS_HMAC_SECRET` in Supabase Function secrets. It verifies the HMAC, enforces a five-minute timestamp window, limits bodies to 32 KiB, and requires the request UUID to equal the payload match ID.
+- Only after successful verification does the Edge Function use its Supabase server-side admin client to call `public.fc_record_match_result(jsonb)`. The Supabase secret key remains inside the Edge Function runtime and never reaches the Worker, mobile bundle or repository.
+- The database RPC verifies that it is executing as `service_role`, validates the participant set, seats, colours, game, room code, timestamps, stats, winner and placements, then inserts the match and player rows in one transaction.
+- A unique match UUID plus an exact-payload idempotency hash makes a repeated result submission safe. A conflicting payload for an already-recorded match ID is rejected.
+
+The Durable Object has a separate SQLite `result_outbox` table, independent of the room snapshot row. It stores the final result before terminal cleanup deletes the room snapshot. Failed Edge Function calls remain in the outbox and retry with backoff using a fresh HMAC timestamp/signature. Successful delivery removes the outbox row. The room alarm scheduler considers both gameplay deadlines and pending result retry deadlines, so delivery continues even after the game-room snapshot has been deleted. The outbox contains only final match-result payloads; it is not a second copy of the live room state.
+
+Old pre-Phase-9 lobby snapshots are assigned a new match UUID when restored, before a future start. A match already in progress before Phase 9 has no trustworthy recorded start timestamp or match UUID; it is not backfilled or counted.
+
+### Database access model
+
+- `matches` and `match_players` have RLS enabled. Authenticated clients have SELECT only; they receive no INSERT, UPDATE or DELETE privileges on either table.
+- A player can read a match only when their own user UUID appears in that match's `match_players` rows. The history RPC derives the caller from `auth.uid()` and uses a bounded stable cursor page.
+- The result-writer RPC is executable only by `service_role`; no public, anon or authenticated execute grant exists.
+- Played counts started matches (including abandoned matches). Won and win-rate use finished matches only. Current and best streaks are computed from finished match results; abandoned matches do not award wins and do not break a streak.
+- The friends leaderboard RPC returns aggregates for accepted friends only and excludes a relationship if either friend has blocked the other. It does not expose a broad read policy for other players' raw match rows.
+
+No production migration or function deployment is claimed by this source change. Configure both signing secrets in their respective secret stores before deploying the Phase 9 Worker/function pair.
+
 ## Shared game contract
 
 `packages/game-core/src/types.ts` defines `GameModule` with player limits, initial state creation, legal-action lookup, injected randomness, player-scoped public views, terminal-state detection and results.
