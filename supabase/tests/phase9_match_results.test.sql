@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(23);
+select plan(24);
 
 insert into auth.users (id, aud, role, email, raw_app_meta_data, raw_user_meta_data) values
 ('50000000-0000-4000-8000-000000000001','authenticated','authenticated','phase9-a@example.invalid','{"provider":"google","providers":["google"]}','{}'),
