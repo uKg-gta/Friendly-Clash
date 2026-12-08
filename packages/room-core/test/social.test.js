@@ -20,6 +20,16 @@ test('chat trims text, validates Unicode and UTF-8 size, and retains only 50', (
   assert.equal(state.chatHistory[0].id, 3);
 });
 
+test('chat accepts the exact 200-code-point and 800-byte Unicode boundary', () => {
+  const accepted = recordChatMessage(createSocialState(), {
+    senderId: uid(1), senderName: 'A', text: '😀'.repeat(200), now: 1,
+  });
+  assert.equal(Array.from(accepted.message.text).length, 200);
+  assert.throws(() => recordChatMessage(createSocialState(), {
+    senderId: uid(1), senderName: 'A', text: '😀'.repeat(201), now: 1,
+  }), { code: 'CHAT_TOO_LONG' });
+});
+
 test('chat rate-limits each sender to five messages per rolling ten seconds', () => {
   let state = createSocialState();
   for (let i = 0; i < 5; i++) state = recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'hello', now: i * 1_000 }).state;
