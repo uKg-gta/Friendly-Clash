@@ -106,7 +106,7 @@ Architecture and acceptance criteria:
 - Run Ludo through `packages/game-core`; keep platform-independent room transitions in `packages/room-core` and shared client/server wire contracts plus untrusted-input parsing in `packages/protocol`. The Worker owns clocks, randomness, sockets, alarms and persistence; mobile sends typed intents only.
 - Clients send intents only; validate every action server-side.
 - Test room rules and lifecycle transitions in `packages/room-core`: host permissions/departure, four-player capacity, reconnect grace periods, turn actions, injected timeout handling and alarm scheduling. Test the protocol parser against malformed payloads and the Worker boundary against four-seat rooms and invalid WebSocket intents.
-- Still required before closure: Durable Object hibernation/restore and storage recovery, rate-limit enforcement, malformed identity and oversized-message tests, reconnect edge cases under actual sockets, plus live two-account Android verification.
+- **History (superseded):** The 2026-12-06 status listed Durable Object hibernation/restore and storage recovery, rate-limit enforcement, malformed identity and oversized-message tests, actual-socket reconnect edge cases, and live two-account Android verification as open gates. The 2026-12-08 owner attestation supersedes that open Phase 6 status.
 - Require green PR CI for formatting, lint, typecheck, build, unit/integration tests and Chromium E2E. No local execution is claimed where no local runtime was used.
 - Deploy only after the Worker passes verification and the owner has a live Android build. Do not provision paid services or exceed Cloudflare free allowances without explicit approval.
 - Confirm rollback to Colyseus before removing it.
