@@ -51,7 +51,7 @@ Run this checklist on at least two physical Android devices after the Phase 8 AP
 - [ ] Interactive controls are at least 48dp and have accessible labels.
 - [ ] Chat unread badge increments for incoming messages and clears when CHAT is opened.
 - [ ] Reaction toast floats/fades normally and remains static when Android Reduce Motion is enabled.
-- [ ] Permission/rate-limit errors appear as a visible match-screen toast and clear automatically.
+- [ ] Permission/rate-limit errors appear as a visible match-screen toast and clear automatically. Rate-limit feedback includes the retry delay.
 - [ ] Chat, reaction and player-action controls close or hide immediately when the match finishes.
 - [ ] Existing gameplay, 2D fallback, 3D renderer diagnostics, reconnect, sound and haptics continue working.
 - [ ] Verify voice remains a placeholder; Phase 8 does not enable voice functionality.
