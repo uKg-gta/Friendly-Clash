@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   cameraChipActive: { backgroundColor: '#F2C14E' },
   cameraText: { color: '#AAB6D2', fontSize: 11, fontWeight: '700' },
   cameraTextActive: { color: '#17130A' },
-  dockPosition: { position: 'absolute', width: '47%', maxWidth: 218 },
+  dockPosition: { position: 'absolute', width: '45%', maxWidth: 218 },
   topLeft: { top: 54, left: 8 },
   topRight: { top: 54, right: 8 },
   bottomLeft: { bottom: 52, left: 8 },
@@ -209,6 +209,7 @@ const styles = StyleSheet.create({
   },
   avatarRing: {
     width: 48,
+    minWidth: 48,
     height: 48,
     borderRadius: 24,
     borderWidth: 2.5,
