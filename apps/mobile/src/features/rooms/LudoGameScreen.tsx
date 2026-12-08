@@ -236,6 +236,8 @@ function LudoGameScreenContent({
     }).catch((error) => Alert.alert('Privacy status unavailable', error instanceof Error ? error.message : 'Try again.'));
   };
 
+  const updateChatDraft = (value: string) => setChatDraft(Array.from(value).slice(0, 200).join(''));
+
   const sendChatDraft = () => {
     const text = chatDraft.trim();
     if (!text) return;
@@ -490,8 +492,8 @@ function LudoGameScreenContent({
               </ScrollView>
               {!spectator && game.phase !== 'finished' ? (
                 <View style={styles.chatComposer}>
-                  <TextInput value={chatDraft} onChangeText={setChatDraft} placeholder="Message your room…" placeholderTextColor="#8490a6"
-                    maxLength={200} multiline style={styles.chatInput} accessibilityLabel="Chat message" />
+                  <TextInput value={chatDraft} onChangeText={updateChatDraft} placeholder="Message your room…" placeholderTextColor="#8490a6"
+                    multiline style={styles.chatInput} accessibilityLabel="Chat message" />
                   <Pressable accessibilityRole="button" onPress={sendChatDraft} disabled={!chatDraft.trim()} style={styles.chatSend}>
                     <Text style={styles.chatSendText}>SEND</Text>
                   </Pressable>
