@@ -3,7 +3,7 @@ import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'rea
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
-import { parseLudoGameView, type ClientMessage, type LobbyView, type RoomSocialInteraction, type ServerPayload } from '@friendly-clash/protocol';
+import { parseLudoGameView, type ClientMessage, type LobbyView, type ServerPayload } from '@friendly-clash/protocol';
 import { Button, Card, Chip, Screen } from '@/components';
 import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
