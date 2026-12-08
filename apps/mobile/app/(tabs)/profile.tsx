@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing[2],
   },
   historyText: { flex: 1, gap: spacing[1] },
-  historyTitle: { color: colors.text, fontFamily: 'Manrope_700Bold', fontSize: typography.size.sm },
+  historyTitle: { color: colors.text, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   historyOutcome: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs },
 
   fieldGroup: { gap: spacing[2] },
