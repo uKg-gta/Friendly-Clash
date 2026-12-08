@@ -179,7 +179,7 @@ export class LudoRoom extends DurableObject<Env> {
   override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
     await this.initialized;
     const attachment = this.sessions.get(socket) ?? (socket.deserializeAttachment() as SessionAttachment | null);
-    if (!attachment?.authenticated || !this.snapshot) {
+    if (!attachment?.authenticated || attachment.left || attachment.replaced || !this.snapshot) {
       this.sendError(socket, 'ROOM_NOT_FOUND', 'This room is no longer available.');
       socket.close(4404, 'Room not found');
       return;
@@ -362,7 +362,7 @@ export class LudoRoom extends DurableObject<Env> {
     if (!attachment?.authenticated || !attachment.userId || attachment.left || attachment.replaced || !this.snapshot) return;
 
     const anotherSession = [...this.sessions.entries()].some(
-      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.authenticated && otherAttachment.userId === attachment.userId,
+      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.authenticated && !otherAttachment.left && !otherAttachment.replaced && otherAttachment.userId === attachment.userId,
     );
     const next = disconnectPlayer(this.snapshot, attachment.userId, Date.now(), anotherSession, RECONNECT_GRACE_MS);
     if (next === this.snapshot) return;
@@ -422,7 +422,7 @@ export class LudoRoom extends DurableObject<Env> {
     }
 
     const hasActiveSocket = [...this.sessions.entries()].some(
-      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.authenticated && otherAttachment.userId === identity.userId,
+      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.authenticated && !otherAttachment.left && !otherAttachment.replaced && otherAttachment.userId === identity.userId,
     );
 
     try {
@@ -464,6 +464,7 @@ export class LudoRoom extends DurableObject<Env> {
   private rejectSocket(socket: WebSocket, attachment: SessionAttachment, code: string, message: string): void {
     attachment.left = true;
     socket.serializeAttachment(attachment);
+    this.sessions.delete(socket);
     this.sendError(socket, code, message);
     socket.close(socketCloseCode(code), code);
   }
@@ -528,7 +529,7 @@ export class LudoRoom extends DurableObject<Env> {
   }
 
   private hasActiveParticipantSession(userId: string): boolean {
-    return [...this.sessions.values()].some((attachment) => attachment.authenticated && attachment.userId === userId && !attachment.left);
+    return [...this.sessions.values()].some((attachment) => attachment.authenticated && attachment.userId === userId && !attachment.left && !attachment.replaced);
   }
 
   private isUuid(value: unknown): value is string {
@@ -565,7 +566,7 @@ export class LudoRoom extends DurableObject<Env> {
   private broadcastSocial(senderId: string, message: ServerMessage): void {
     const social = this.socialState();
     for (const [socket, attachment] of this.sessions.entries()) {
-      if (!attachment.userId) continue;
+      if (!attachment.authenticated || attachment.left || attachment.replaced || !attachment.userId) continue;
       if (!isSocialDeliveryAllowed(social, senderId, attachment.userId, attachment.mutedUserIds ?? [])) continue;
       this.send(socket, message);
     }
@@ -574,7 +575,7 @@ export class LudoRoom extends DurableObject<Env> {
   private broadcastSocialToUser(recipientId: string, senderId: string, message: ServerMessage): void {
     const social = this.socialState();
     for (const [socket, attachment] of this.sessions.entries()) {
-      if (attachment.userId !== recipientId) continue;
+      if (!attachment.authenticated || attachment.left || attachment.replaced || attachment.userId !== recipientId) continue;
       if (!isSocialDeliveryAllowed(social, senderId, recipientId, attachment.mutedUserIds ?? [])) continue;
       this.send(socket, message);
     }
@@ -656,7 +657,7 @@ export class LudoRoom extends DurableObject<Env> {
 
   private publishGameStates(): void {
     for (const [socket, attachment] of this.sessions.entries()) {
-      if (attachment.userId) this.sendGameState(socket, attachment.userId);
+      if (attachment.authenticated && !attachment.left && !attachment.replaced && attachment.userId) this.sendGameState(socket, attachment.userId);
     }
   }
 
@@ -690,7 +691,7 @@ export class LudoRoom extends DurableObject<Env> {
 
   private broadcast(message: ServerMessage): void {
     for (const [socket, attachment] of this.sessions.entries()) {
-      if (attachment.userId) this.send(socket, message);
+      if (attachment.authenticated && !attachment.left && !attachment.replaced && attachment.userId) this.send(socket, message);
     }
   }
 
