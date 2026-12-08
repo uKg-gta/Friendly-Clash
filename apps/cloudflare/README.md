@@ -6,6 +6,15 @@ This is the authoritative Ludo backend, implemented with Cloudflare Workers and 
 
 Copy `.dev.vars.example` to `.dev.vars` and set the Supabase project URL and publishable key. The file is git-ignored and is used for local development and deployment secrets. Do not commit it. The Worker verifies access tokens through Supabase Auth `/auth/v1/user`, then reads the authenticated player's own profile using the same JWT and existing profile RLS. No service-role key is used.
 
+## Phase 9 result-signing secret
+
+The production Worker must have the `RESULTS_HMAC_SECRET` binding. Configure the same high-entropy value (at least 32 characters) in both secret stores:
+
+- GitHub Actions repository secret: `RESULTS_HMAC_SECRET`
+- Supabase Edge Function secret: `FRIENDLY_CLASH_RESULTS_HMAC_SECRET`
+
+The deployment workflow reads the GitHub Actions value and installs it as a Cloudflare Worker secret during deployment. Never put this value in `.dev.vars.example`, mobile configuration, source control, or chat.
+
 ## Local development
 
 From the repository root:
