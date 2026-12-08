@@ -82,7 +82,7 @@ Old pre-Phase-9 lobby snapshots are assigned a new match UUID when restored, bef
 - Played counts started matches (including abandoned matches). Won and win-rate use finished matches only. Current and best streaks are computed from finished match results; abandoned matches do not award wins and do not break a streak.
 - The friends leaderboard RPC returns aggregates for accepted friends only and excludes a relationship if either friend has blocked the other. It does not expose a broad read policy for other players' raw match rows.
 
-No production migration or function deployment is claimed by this source change. Configure both signing secrets in their respective secret stores before deploying the Phase 9 Worker/function pair.
+Production deployment record (2026-12-08 UTC): the Phase 9 migration is applied to the production Supabase project as migration version `20261208205418`; `record-match-result` is active as Edge Function version 1 with HMAC verification (`verify_jwt=false`); and Cloudflare Worker `friendly-clash-room-server` is deployed as version 6 from `main` commit `e9e49199238fb7b82acd8ac47c5235184eb765fd`, with the `RESULTS_HMAC_SECRET` binding present. Deployment does not by itself prove a signed match result has completed the full Worker → Edge Function → database round trip; that remains an end-to-end QA gate.
 
 ## Shared game contract
 
