@@ -20,6 +20,7 @@ import {
   type RoomSnapshot,
   type RoomSocialState,
   SocialRuleError,
+  buildMatchResultPayload,
   createSocialState,
   cleanSocialState,
   markSocialLifecycle,
@@ -30,6 +31,7 @@ import {
   recordInteraction,
 } from '@friendly-clash/room-core';
 import { parseClientMessage, type ServerMessage } from '@friendly-clash/protocol';
+import { signResultRequest } from './result-signature.js';
 
 const RECONNECT_GRACE_MS = 120_000;
 const MAX_MESSAGE_BYTES = 8_192;
@@ -84,12 +86,17 @@ export class LudoRoom extends DurableObject<Env> {
   private snapshot: RoomSnapshot | null = null;
   private readonly sessions = new Map<WebSocket, SessionAttachment>();
   private readonly initialized: Promise<void>;
+  private readonly appEnv: Env;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.appEnv = env;
     this.initialized = this.ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(
         'CREATE TABLE IF NOT EXISTS room_state (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)',
+      );
+      this.ctx.storage.sql.exec(
+        'CREATE TABLE IF NOT EXISTS result_outbox (match_id TEXT PRIMARY KEY, payload TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at INTEGER NOT NULL, last_status INTEGER)',
       );
       const rows = this.ctx.storage.sql.exec<{ data: string }>('SELECT data FROM room_state WHERE id = 1').toArray();
       if (rows[0]) this.snapshot = JSON.parse(rows[0].data) as RoomSnapshot;
@@ -105,21 +112,27 @@ export class LudoRoom extends DurableObject<Env> {
       }
       if (!this.snapshot) {
         this.closeOrphanedSockets();
-        await this.ctx.storage.deleteAlarm();
+        await this.scheduleNextAlarm();
         return;
       }
       if (!this.snapshot.social) this.commit({ ...this.snapshot, social: createSocialState() });
       if (this.snapshot.social?.lifecycle === 'abandoned') {
+        this.ensureMatchResult(this.snapshot, 'abandoned', 'all_players_expired', this.snapshot.endedAt ?? Date.now());
         await this.finishAbandonment();
         return;
       }
-      if (this.snapshot.social?.lifecycle === 'terminal' || this.snapshot.social?.lifecycle === 'cleaned')
+      if (this.snapshot.social?.lifecycle === 'terminal' || this.snapshot.social?.lifecycle === 'cleaned') {
+        if (this.snapshot.phase === 'finished') {
+          this.ensureMatchResult(this.snapshot, 'finished', 'game_won', this.snapshot.endedAt ?? Date.now());
+        }
         this.finishTerminalSocialCleanup();
+      }
+      await this.flushPendingResults();
       await this.scheduleNextAlarm();
     });
   }
 
-  async initialize(input: { roomCode: string; host: PlayerIdentity }): Promise<void> {
+  async initialize(input: { roomCode: string; matchId: string; host: PlayerIdentity }): Promise<void> {
     await this.initialized;
     if (this.snapshot) throw new Error('This room code is already in use.');
     this.commit(createRoomSnapshot(input));
@@ -253,7 +266,11 @@ export class LudoRoom extends DurableObject<Env> {
           this.publishGameStates();
           if (transition.snapshot.phase === 'finished') this.broadcastTurnTimerDisabled();
           else this.publishTurnTimer(transition.snapshot);
-          if (transition.snapshot.phase === 'finished') this.finishTerminalSocialCleanup();
+          if (transition.snapshot.phase === 'finished') {
+            this.ensureMatchResult(next, 'finished', 'game_won', next.endedAt ?? Date.now());
+            this.finishTerminalSocialCleanup();
+            await this.flushPendingResults();
+          }
           await this.scheduleNextAlarm();
           return;
         }
@@ -400,7 +417,11 @@ export class LudoRoom extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     await this.initialized;
-    if (!this.snapshot) return;
+    if (!this.snapshot) {
+      await this.flushPendingResults();
+      await this.scheduleNextAlarm();
+      return;
+    }
 
     const now = Date.now();
     const result = applyRoomAlarm(this.snapshot, now, secureRandom);
@@ -412,7 +433,7 @@ export class LudoRoom extends DurableObject<Env> {
     if (result.changed) {
       const next =
         result.snapshot.phase === 'finished'
-          ? { ...result.snapshot, social: markSocialLifecycle(this.socialState(), 'terminal') }
+          ? { ...result.snapshot, endedAt: result.snapshot.endedAt ?? now, social: markSocialLifecycle(this.socialState(), 'terminal') }
           : result.snapshot;
       this.commit(next);
       this.publishLobby();
@@ -421,7 +442,9 @@ export class LudoRoom extends DurableObject<Env> {
       else this.publishTurnTimer(result.snapshot);
     }
     if (this.snapshot?.phase === 'finished' && this.socialState().lifecycle === 'terminal') {
+      this.ensureMatchResult(this.snapshot, 'finished', 'turn_timeout_or_auto_play', this.snapshot.endedAt ?? now);
       this.finishTerminalSocialCleanup();
+      await this.flushPendingResults();
       await this.scheduleNextAlarm();
       return;
     }
@@ -523,17 +546,22 @@ export class LudoRoom extends DurableObject<Env> {
     }
     this.commit(next);
     this.publishLobby();
+    await this.flushPendingResults();
     await this.scheduleNextAlarm();
   }
 
   private async scheduleNextAlarm(): Promise<void> {
-    if (!this.snapshot) return;
-    const nextAlarmAt = getNextAlarmAt(this.snapshot, Date.now());
-    if (nextAlarmAt === null) {
+    const roomAlarmAt = this.snapshot ? getNextAlarmAt(this.snapshot, Date.now()) : null;
+    const outboxRows = this.ctx.storage.sql.exec<{ next_attempt_at: number | null }>(
+      'SELECT MIN(next_attempt_at) AS next_attempt_at FROM result_outbox',
+    ).toArray();
+    const resultAlarmAt = outboxRows[0]?.next_attempt_at ?? null;
+    const deadlines = [roomAlarmAt, resultAlarmAt].filter((value): value is number => typeof value === 'number' && value > 0);
+    if (deadlines.length === 0) {
       await this.ctx.storage.deleteAlarm();
       return;
     }
-    await this.ctx.storage.setAlarm(nextAlarmAt);
+    await this.ctx.storage.setAlarm(Math.min(...deadlines));
   }
 
   async isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean> {
@@ -724,9 +752,13 @@ export class LudoRoom extends DurableObject<Env> {
   }
 
   private async abandonRoom(state: RoomSnapshot): Promise<void> {
+    const reason = state.startedAt === null ? 'empty_lobby' : 'all_players_expired';
+    this.ensureMatchResult(state, 'abandoned', reason, Date.now());
     const social = markSocialLifecycle(state.social ?? createSocialState(), 'abandoned');
-    this.commit({ ...state, social });
+    this.commit({ ...state, endedAt: state.startedAt === null ? null : Date.now(), social });
     await this.finishAbandonment();
+    await this.flushPendingResults();
+    await this.scheduleNextAlarm();
   }
 
   private async finishAbandonment(): Promise<void> {
@@ -743,7 +775,7 @@ export class LudoRoom extends DurableObject<Env> {
     this.sessions.clear();
     this.ctx.storage.sql.exec('DELETE FROM room_state WHERE id = 1');
     this.snapshot = null;
-    await this.ctx.storage.deleteAlarm();
+    await this.scheduleNextAlarm();
   }
 
   private isAllMatchPlayersExpired(state: RoomSnapshot, now: number): boolean {
@@ -842,6 +874,75 @@ export class LudoRoom extends DurableObject<Env> {
     if (attachment.messageCount <= MAX_MESSAGES_PER_SECOND) return false;
     this.sendError(socket, 'RATE_LIMITED', 'Too many messages. Slow down.');
     return true;
+  }
+
+  private ensureMatchResult(
+    snapshot: RoomSnapshot,
+    status: 'finished' | 'abandoned',
+    reason: string,
+    endedAt: number,
+  ): void {
+    const payload = buildMatchResultPayload(snapshot, status, endedAt, reason);
+    if (!payload) return;
+    this.ctx.storage.sql.exec(
+      'INSERT OR IGNORE INTO result_outbox (match_id, payload, attempts, next_attempt_at, last_status) VALUES (?, ?, 0, ?, NULL)',
+      payload.matchId,
+      JSON.stringify(payload),
+      Date.now(),
+    );
+  }
+
+  private async flushPendingResults(): Promise<void> {
+    const now = Date.now();
+    const pending = this.ctx.storage.sql.exec<{
+      match_id: string;
+      payload: string;
+      attempts: number;
+    }>(
+      'SELECT match_id, payload, attempts FROM result_outbox WHERE next_attempt_at <= ? ORDER BY next_attempt_at ASC LIMIT 5',
+      now,
+    ).toArray();
+
+    for (const item of pending) {
+      let status = 0;
+      try {
+        const timestamp = String(Math.floor(Date.now() / 1000));
+        const signature = await signResultRequest(
+          this.appEnv.RESULTS_HMAC_SECRET,
+          timestamp,
+          item.match_id,
+          item.payload,
+        );
+        const response = await fetch(`${this.appEnv.SUPABASE_URL.replace(/\\/$/, '')}/functions/v1/record-match-result`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-fc-timestamp': timestamp,
+            'x-fc-request-id': item.match_id,
+            'x-fc-signature': signature,
+          },
+          body: item.payload,
+        });
+        status = response.status;
+        if (response.ok) {
+          this.ctx.storage.sql.exec('DELETE FROM result_outbox WHERE match_id = ?', item.match_id);
+          continue;
+        }
+      } catch {
+        status = 0;
+      }
+
+      const attempts = item.attempts + 1;
+      const delays = [1_000, 5_000, 30_000, 300_000, 3_600_000];
+      const delay = delays[Math.min(attempts - 1, delays.length - 1)]!;
+      this.ctx.storage.sql.exec(
+        'UPDATE result_outbox SET attempts = ?, next_attempt_at = ?, last_status = ? WHERE match_id = ?',
+        attempts,
+        Date.now() + delay,
+        status,
+        item.match_id,
+      );
+    }
   }
 
   private commit(next: RoomSnapshot): void {
