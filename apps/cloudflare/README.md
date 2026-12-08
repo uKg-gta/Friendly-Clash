@@ -42,13 +42,11 @@ GIT_COMMIT_SHA="$(git rev-parse HEAD)" npm run deploy --workspace @friendly-clas
 
 The deploy script reads the `.dev.vars` secrets file and injects the commit SHA using the `GIT_COMMIT_SHA` process environment variable. Do not commit `.dev.vars`.
 
-The `Deploy Friendly Clash Cloudflare Worker` workflow runs on relevant pushes to `main` and can be run manually with GitHub Actions → **Deploy Friendly Clash Cloudflare Worker** → **Run workflow**. Add these repository Actions secrets first:
+The `Deploy Friendly Clash Cloudflare Worker` workflow runs on relevant pushes to `main` and can be run manually with GitHub Actions → **Deploy Friendly Clash Cloudflare Worker** → **Run workflow**. Add this repository Actions secret:
 
 - `CLOUDFLARE_API_TOKEN` — an API token scoped to deploy this Worker.
-- `SUPABASE_URL` — the production Supabase project URL.
-- `SUPABASE_PUBLISHABLE_KEY` — the production Supabase publishable key.
 
-The workflow injects `GIT_COMMIT_SHA=${GITHUB_SHA}`, prepares the ignored `.dev.vars` file from the Supabase secrets, runs a `cf deploy --dry-run`, then deploys.
+The workflow reads the public Supabase project URL and publishable key from `apps/mobile/app.json` (the same canonical values shipped in the mobile app), writes them to the ignored `.dev.vars` file for Cloudflare's secret-binding deployment, runs a `cf deploy --dry-run`, then deploys with `GIT_COMMIT_SHA=${GITHUB_SHA}`. The Cloudflare API token remains a required secret and is never written to the repository.
 
 ## Free-plan compatibility
 
