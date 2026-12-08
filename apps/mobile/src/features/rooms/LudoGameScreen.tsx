@@ -24,6 +24,7 @@ type Props = {
   chatMessages: readonly RoomSocialChatMessage[];
   unreadChatCount: number;
   latestReaction: ServerPayload<'reaction'> | null;
+  socialError: string | null;
   onChatRead: () => void;
   onSendChat: (text: string) => void;
   onSendReaction: (emoji: string) => void;
@@ -52,6 +53,7 @@ function LudoGameScreenContent({
   chatMessages,
   unreadChatCount,
   latestReaction,
+  socialError,
   onChatRead,
   onSendChat,
   onSendReaction,
@@ -315,6 +317,11 @@ function LudoGameScreenContent({
             {latestReaction ? (
               <View pointerEvents="none" style={styles.reactionToast}>
                 <Text style={styles.reactionToastText}>{latestReaction.senderName}  {latestReaction.emoji}</Text>
+              </View>
+            ) : null}
+            {socialError ? (
+              <View accessibilityRole="alert" style={styles.socialErrorToast}>
+                <Text style={styles.socialErrorToastText}>{socialError}</Text>
               </View>
             ) : null}
             <LudoHud
@@ -827,6 +834,8 @@ const styles = StyleSheet.create({
   socialButton: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 48 },
   socialGlyph: { color: '#E6BC5C', fontSize: 19, fontWeight: '700', lineHeight: 24 },
   socialLabel: { color: '#7f8aa1', fontSize: 11, letterSpacing: 1, fontWeight: '800' },
+  socialErrorToast: { position: 'absolute', top: 104, alignSelf: 'center', zIndex: 9, maxWidth: '92%', backgroundColor: '#351b22', borderWidth: 1, borderColor: '#9b4650', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  socialErrorToastText: { color: '#ffd8dc', fontSize: 12, fontWeight: '700', textAlign: 'center' },
   reactionToast: { position: 'absolute', top: 58, alignSelf: 'center', zIndex: 8, backgroundColor: 'rgba(16,23,37,0.96)', borderWidth: 1, borderColor: '#9c783a', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 9 },
   reactionToastText: { color: '#F8E5B0', fontSize: 14, fontWeight: '800' },
   quickReactionBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingVertical: 7, backgroundColor: '#101725', borderTopWidth: 1, borderColor: '#29354a' },
