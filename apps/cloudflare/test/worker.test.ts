@@ -570,6 +570,18 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const hostAfterGuest = waitForMessage(host, 'lobby_state');
     const guest = await connectPlayer(result.roomCode, 'block-guest-token');
     await hostAfterGuest;
+    const secondGuestResponse = await exports.default.fetch(
+      `https://friendly-clash.test/api/rooms/${result.roomCode}/connect?spectator=1`,
+      { headers: { Upgrade: 'websocket', ...bearerHeaders('block-guest-token') } },
+    );
+    expect(secondGuestResponse.status).toBe(101);
+    const guestSecond = (secondGuestResponse as Response & { webSocket?: WebSocket }).webSocket;
+    if (!guestSecond) throw new Error('Expected the secondary account WebSocket.');
+    const guestSecondAuth = waitForMessage(guestSecond, 'authenticated');
+    const guestSecondHistory = waitForMessage(guestSecond, 'chat_history');
+    guestSecond.accept();
+    expect((await guestSecondAuth).role).toBe('spectator');
+    await guestSecondHistory;
 
     const endpoint = `https://friendly-clash.test/api/rooms/${result.roomCode}/block?targetUserId=22222222-2222-4222-8222-222222222222`;
     const initial = await exports.default.fetch(endpoint, { headers: bearerHeaders('block-host-token') });
@@ -586,9 +598,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     const hostOwnMessage = waitForMessage(host, 'chat_message');
     const blockedGuestMessage = expectNoMessage(guest, 'chat_message');
+    const blockedSecondGuestMessage = expectNoMessage(guestSecond, 'chat_message');
     host.send(JSON.stringify({ type: 'send_chat', text: 'This must stay private from the blocked account.' }));
     await hostOwnMessage;
-    await blockedGuestMessage;
+    await Promise.all([blockedGuestMessage, blockedSecondGuestMessage]);
 
     const unblocked = await exports.default.fetch(endpoint, {
       method: 'POST',
@@ -600,11 +613,14 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     await expect(afterUnblock.json()).resolves.toEqual({ blocked: false });
 
     const unblockedGuestMessage = waitForMessage(guest, 'chat_message');
+    const unblockedSecondGuestMessage = waitForMessage(guestSecond, 'chat_message');
     host.send(JSON.stringify({ type: 'send_chat', text: 'Delivery resumes after unblock.' }));
     expect((await unblockedGuestMessage).payload).toMatchObject({ message: { text: 'Delivery resumes after unblock.' } });
+    expect((await unblockedSecondGuestMessage).payload).toMatchObject({ message: { text: 'Delivery resumes after unblock.' } });
 
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
+    guestSecond.close(1000, 'Test complete');
   });
 
 
