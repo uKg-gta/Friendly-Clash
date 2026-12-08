@@ -46,9 +46,8 @@ jobs:
           npm run test --workspace @friendly-clash/cloudflare
 
       - name: Prepare Worker secrets
-        # These two Supabase values are intentionally public client config,
-        # already shipped in the mobile app. Read the canonical source rather
-        # than requiring duplicate GitHub Actions secrets.
+        # Supabase URL and publishable key are public client config.
+        # The result HMAC is a separate private GitHub Actions secret.
         env:
           RESULTS_HMAC_SECRET: ${{ secrets.RESULTS_HMAC_SECRET }}
         run: |
@@ -73,7 +72,7 @@ jobs:
 
           writeFileSync(
             'apps/cloudflare/.dev.vars',
-            `SUPABASE_URL=${supabaseUrl}\nSUPABASE_PUBLISHABLE_KEY=${publishableKey}\n`,
+            `SUPABASE_URL=${supabaseUrl}\nSUPABASE_PUBLISHABLE_KEY=${publishableKey}\nRESULTS_HMAC_SECRET=${resultsHmacSecret}\n`,
             { mode: 0o600 },
           );
           NODE
