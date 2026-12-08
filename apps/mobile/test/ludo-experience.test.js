@@ -98,6 +98,8 @@ test('Phase 8 wires in-match chat, unread state, reactions, player actions and p
   assert.match(rooms, /joined\.onMessage\('chat_message'/);
   assert.match(rooms, /setUnreadChatCount\(\(count\) => count \+ 1\)/);
   assert.match(rooms, /joined\.onMessage\('reaction'/);
+  assert.match(rooms, /joined\.onMessage\('interaction'/);
+  assert.match(screen, /latestInteraction\.interaction/);
   assert.match(rooms, /setSocialError\(payload\.message\)/);
   assert.match(screen, /socialErrorToast/);
   assert.match(screen, /chatError/);
