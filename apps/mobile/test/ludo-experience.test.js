@@ -108,7 +108,8 @@ test('Phase 8 wires in-match chat, unread state, reactions, player actions and p
   assert.match(screen, /chatError/);
   assert.match(screen, /useReducedMotion/);
   assert.match(screen, /Animated\.timing/);
-  assert.match(rooms, /setTimeout\(\(\) => setLatestReaction\(null\), 2_200\)/);
+  assert.match(rooms, /setTimeout\(\(\) => setReactionQueue\(\(current\) => current\.slice\(1\)\), 2_200\)/);
+  assert.match(rooms, /reactionSequenceRef/);
   assert.match(screen, /Room chat/);
   assert.match(screen, /KeyboardAvoidingView/);
   assert.match(screen, /Platform\.OS === 'ios' \? 'padding' : 'height'/);
