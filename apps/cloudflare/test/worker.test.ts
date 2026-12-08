@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
 type TestWorkerExports = { LudoRoom: { getByName(name: string): DurableRoomStub } };
-type TestRoomInternals = { initialized: Promise<void>; snapshot: RoomSnapshot | null; commit(next: RoomSnapshot): void };
+type TestRoomInternals = {
+  initialized: Promise<void>;
+  snapshot: RoomSnapshot | null;
+  commit(next: RoomSnapshot): void;
+};
 const testExports = exports as unknown as TestWorkerExports;
 
 type RoomEnvelope = {
@@ -78,12 +82,12 @@ function expectNoMessage(socket: WebSocket, type: string, durationMs = 150): Pro
   });
 }
 
-
 async function createStartedRoom(): Promise<{ roomCode: string; host: WebSocket; guest: WebSocket }> {
   const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
-    method: 'POST', headers: bearerHeaders('host-token'),
+    method: 'POST',
+    headers: bearerHeaders('host-token'),
   });
-  const { roomCode } = await created.json() as { roomCode: string };
+  const { roomCode } = (await created.json()) as { roomCode: string };
   const host = await connectPlayer(roomCode, 'host-token');
   const hostAfterGuest = waitForMessage(host, 'lobby_state');
   const guest = await connectPlayer(roomCode, 'guest-token');
@@ -117,11 +121,12 @@ function mockSupabaseUsers(): void {
           ? 'guest'
           : bearer.replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const user = {
-      id: bearer === 'block-host-token'
-        ? '11111111-1111-4111-8111-111111111111'
-        : bearer === 'block-guest-token'
-          ? '22222222-2222-4222-8222-222222222222'
-          : 'test-' + suffix + '-user',
+      id:
+        bearer === 'block-host-token'
+          ? '11111111-1111-4111-8111-111111111111'
+          : bearer === 'block-guest-token'
+            ? '22222222-2222-4222-8222-222222222222'
+            : 'test-' + suffix + '-user',
       username: 'test_' + suffix,
       display_name: 'Test ' + suffix,
     };
@@ -138,12 +143,15 @@ function mockSupabaseUsers(): void {
       return Response.json(blockLists.get(bearer) ?? []);
     }
     if (url.pathname === '/rest/v1/rpc/block_user' || url.pathname === '/rest/v1/rpc/unblock_user') {
-      const body = await request.json() as { p_target_user_id?: string };
+      const body = (await request.json()) as { p_target_user_id?: string };
       if (typeof body.p_target_user_id !== 'string') return new Response('Invalid RPC input', { status: 400 });
       const current = blockLists.get(bearer) ?? [];
-      blockLists.set(bearer, url.pathname.endsWith('/block_user')
-        ? [...new Set([...current, body.p_target_user_id])]
-        : current.filter((id) => id !== body.p_target_user_id));
+      blockLists.set(
+        bearer,
+        url.pathname.endsWith('/block_user')
+          ? [...new Set([...current, body.p_target_user_id])]
+          : current.filter((id) => id !== body.p_target_user_id),
+      );
       return Response.json(null);
     }
     return new Response('Unexpected test request.', { status: 404 });
@@ -556,7 +564,9 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     expect((await denied).payload).toMatchObject({ code: 'PERMISSION_DENIED' });
 
     const spectatorInteractionDenied = waitForMessage(spectator, 'room_error');
-    spectator.send(JSON.stringify({ type: 'send_interaction', interaction: 'wave', targetPlayerId: 'test-guest-user' }));
+    spectator.send(
+      JSON.stringify({ type: 'send_interaction', interaction: 'wave', targetPlayerId: 'test-guest-user' }),
+    );
     expect((await spectatorInteractionDenied).payload).toMatchObject({ code: 'PERMISSION_DENIED' });
 
     host.close(1000, 'Test complete');
@@ -564,7 +574,6 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     third.close(1000, 'Test complete');
     spectator.close(1000, 'Test complete');
   });
-
 
   it('reads and updates only the caller block state through authenticated room privacy routes', async () => {
     mockSupabaseUsers();
@@ -622,14 +631,17 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const unblockedGuestMessage = waitForMessage(guest, 'chat_message');
     const unblockedSecondGuestMessage = waitForMessage(guestSecond, 'chat_message');
     host.send(JSON.stringify({ type: 'send_chat', text: 'Delivery resumes after unblock.' }));
-    expect((await unblockedGuestMessage).payload).toMatchObject({ message: { text: 'Delivery resumes after unblock.' } });
-    expect((await unblockedSecondGuestMessage).payload).toMatchObject({ message: { text: 'Delivery resumes after unblock.' } });
+    expect((await unblockedGuestMessage).payload).toMatchObject({
+      message: { text: 'Delivery resumes after unblock.' },
+    });
+    expect((await unblockedSecondGuestMessage).payload).toMatchObject({
+      message: { text: 'Delivery resumes after unblock.' },
+    });
 
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
     guestSecond.close(1000, 'Test complete');
   });
-
 
   it('fails closed for social delivery when a participant block-list lookup is unavailable', async () => {
     mockSupabaseUsers();
@@ -692,9 +704,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
   it('deletes a lobby room after its last player explicitly leaves', async () => {
     mockSupabaseUsers();
     const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
-      method: 'POST', headers: bearerHeaders('host-token'),
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
     });
-    const { roomCode } = await created.json() as { roomCode: string };
+    const { roomCode } = (await created.json()) as { roomCode: string };
     const host = await connectPlayer(roomCode, 'host-token');
     const closed = new Promise<void>((resolve) => host.addEventListener('close', () => resolve(), { once: true }));
     host.send(JSON.stringify({ type: 'leave_room' }));
@@ -710,9 +723,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
   it('preserves chat history and sender rate-limit state across Durable Object eviction', async () => {
     mockSupabaseUsers();
     const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
-      method: 'POST', headers: bearerHeaders('host-token'),
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
     });
-    const { roomCode } = await created.json() as { roomCode: string };
+    const { roomCode } = (await created.json()) as { roomCode: string };
     const host = await connectPlayer(roomCode, 'host-token');
     const hostAfterGuest = waitForMessage(host, 'lobby_state');
     const guest = await connectPlayer(roomCode, 'guest-token');
@@ -735,8 +749,11 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     host.send(JSON.stringify({ type: 'sync' }));
     expect((await replay).payload).toMatchObject({
       messages: [
-        { text: 'hibernation-0' }, { text: 'hibernation-1' }, { text: 'hibernation-2' },
-        { text: 'hibernation-3' }, { text: 'hibernation-4' },
+        { text: 'hibernation-0' },
+        { text: 'hibernation-1' },
+        { text: 'hibernation-2' },
+        { text: 'hibernation-3' },
+        { text: 'hibernation-4' },
       ],
     });
     const limited = waitForMessage(host, 'room_error');
@@ -749,9 +766,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
   it('rejects malformed Supabase privacy payloads and fails closed for chat delivery', async () => {
     mockSupabaseUsers();
     const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
-      method: 'POST', headers: bearerHeaders('host-token'),
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
     });
-    const { roomCode } = await created.json() as { roomCode: string };
+    const { roomCode } = (await created.json()) as { roomCode: string };
     const host = await connectPlayer(roomCode, 'host-token');
     const hostAfterGuest = waitForMessage(host, 'lobby_state');
     const malformed = await connectPlayer(roomCode, 'privacy-malformed-token');
@@ -778,7 +796,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       if (!state?.gameState) throw new Error('Expected a started match snapshot.');
       const gameState = {
         ...state.gameState,
-        tokens: state.gameState.tokens.map((tokens, index) => index === 0 ? [56, 56, 56, 55] : tokens),
+        tokens: state.gameState.tokens.map((tokens, index) => (index === 0 ? [56, 56, 56, 55] : tokens)),
         phase: 'awaiting_move' as const,
         diceValue: 1,
         legalTokenIndices: [3],
@@ -812,7 +830,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       if (!snapshot?.gameState) throw new Error('Expected a started match snapshot.');
       const gameState = {
         ...snapshot.gameState,
-        tokens: snapshot.gameState.tokens.map((tokens, index) => index === 0 ? [56, 56, 56, 55] : tokens),
+        tokens: snapshot.gameState.tokens.map((tokens, index) => (index === 0 ? [56, 56, 56, 55] : tokens)),
         phase: 'awaiting_move' as const,
         diceValue: 1,
         legalTokenIndices: [3],
@@ -837,9 +855,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
   it('restores a terminal marker after eviction and completes social cleanup', async () => {
     mockSupabaseUsers();
     const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
-      method: 'POST', headers: bearerHeaders('host-token'),
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
     });
-    const { roomCode } = await created.json() as { roomCode: string };
+    const { roomCode } = (await created.json()) as { roomCode: string };
     const host = await connectPlayer(roomCode, 'host-token');
     const stub = testExports.LudoRoom.getByName(roomCode);
     await runInDurableObject(stub, (instance) => {
@@ -860,9 +879,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
   it('restores an abandoned marker after eviction and deletes the room state', async () => {
     mockSupabaseUsers();
     const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
-      method: 'POST', headers: bearerHeaders('host-token'),
+      method: 'POST',
+      headers: bearerHeaders('host-token'),
     });
-    const { roomCode } = await created.json() as { roomCode: string };
+    const { roomCode } = (await created.json()) as { roomCode: string };
     const host = await connectPlayer(roomCode, 'host-token');
     const stub = testExports.LudoRoom.getByName(roomCode);
     await runInDurableObject(stub, (instance) => {
@@ -905,5 +925,4 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       vi.setSystemTime(originalTime);
     }
   });
-
 });

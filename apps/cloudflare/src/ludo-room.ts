@@ -113,7 +113,8 @@ export class LudoRoom extends DurableObject<Env> {
         await this.finishAbandonment();
         return;
       }
-      if (this.snapshot.social?.lifecycle === 'terminal' || this.snapshot.social?.lifecycle === 'cleaned') this.finishTerminalSocialCleanup();
+      if (this.snapshot.social?.lifecycle === 'terminal' || this.snapshot.social?.lifecycle === 'cleaned')
+        this.finishTerminalSocialCleanup();
       await this.scheduleNextAlarm();
     });
   }
@@ -243,9 +244,10 @@ export class LudoRoom extends DurableObject<Env> {
         }
         case 'game_action': {
           const transition = applyPlayerAction(state, attachment.userId, command.action, Date.now(), secureRandom);
-          const next = transition.snapshot.phase === 'finished'
-            ? { ...transition.snapshot, social: markSocialLifecycle(this.socialState(), 'terminal') }
-            : transition.snapshot;
+          const next =
+            transition.snapshot.phase === 'finished'
+              ? { ...transition.snapshot, social: markSocialLifecycle(this.socialState(), 'terminal') }
+              : transition.snapshot;
           this.commit(next);
           this.broadcast({ type: 'game_events', payload: { events: transition.events } });
           this.publishGameStates();
@@ -263,7 +265,10 @@ export class LudoRoom extends DurableObject<Env> {
           this.requireVerifiedPrivacy(attachment.userId);
           const accepted = recordChatMessage(this.socialState(), {
             senderId: attachment.userId,
-            senderName: attachment.displayName ?? state.players.find((player) => player.userId === attachment.userId)?.displayName ?? 'Player',
+            senderName:
+              attachment.displayName ??
+              state.players.find((player) => player.userId === attachment.userId)?.displayName ??
+              'Player',
             text: command.text,
             now: Date.now(),
           });
@@ -274,12 +279,19 @@ export class LudoRoom extends DurableObject<Env> {
         case 'send_reaction': {
           this.requireVerifiedPrivacy(attachment.userId);
           const social = recordReaction(this.socialState(), {
-            senderId: attachment.userId, emoji: command.emoji, now: Date.now(),
+            senderId: attachment.userId,
+            emoji: command.emoji,
+            now: Date.now(),
           });
           this.commit({ ...state, social });
           this.broadcastSocial(attachment.userId, {
             type: 'reaction',
-            payload: { senderId: attachment.userId, senderName: attachment.displayName ?? 'Player', emoji: command.emoji, sentAt: Date.now() },
+            payload: {
+              senderId: attachment.userId,
+              senderName: attachment.displayName ?? 'Player',
+              emoji: command.emoji,
+              sentAt: Date.now(),
+            },
           });
           return;
         }
@@ -288,14 +300,20 @@ export class LudoRoom extends DurableObject<Env> {
             this.sendError(socket, 'PERMISSION_DENIED', 'Only seated players can initiate player interactions.');
             return;
           }
-          if (command.targetPlayerId === attachment.userId ||
-              !state.players.some((player) => player.userId === command.targetPlayerId)) {
+          if (
+            command.targetPlayerId === attachment.userId ||
+            !state.players.some((player) => player.userId === command.targetPlayerId)
+          ) {
             this.sendError(socket, 'INVALID_INTERACTION', 'Choose another seated player in this room.');
             return;
           }
           this.requireVerifiedPrivacy(attachment.userId);
           if (!isSocialDeliveryAllowed(this.socialState(), attachment.userId, command.targetPlayerId)) {
-            this.sendError(socket, 'PRIVACY_BLOCKED', 'This interaction is unavailable because a participant has not verified privacy or has blocked the other.');
+            this.sendError(
+              socket,
+              'PRIVACY_BLOCKED',
+              'This interaction is unavailable because a participant has not verified privacy or has blocked the other.',
+            );
             return;
           }
           const social = recordInteraction(this.socialState(), {
@@ -318,9 +336,11 @@ export class LudoRoom extends DurableObject<Env> {
           return;
         }
         case 'set_mute': {
-          if (command.targetUserId === attachment.userId ||
-              (!state.players.some((player) => player.userId === command.targetUserId) &&
-               ![...this.sessions.values()].some((item) => item.userId === command.targetUserId && !item.left))) {
+          if (
+            command.targetUserId === attachment.userId ||
+            (!state.players.some((player) => player.userId === command.targetUserId) &&
+              ![...this.sessions.values()].some((item) => item.userId === command.targetUserId && !item.left))
+          ) {
             this.sendError(socket, 'INVALID_MUTE_TARGET', 'Choose another participant in this room.');
             return;
           }
@@ -360,10 +380,16 @@ export class LudoRoom extends DurableObject<Env> {
     await this.initialized;
     const attachment = this.sessions.get(socket) ?? (socket.deserializeAttachment() as SessionAttachment | null);
     this.sessions.delete(socket);
-    if (!attachment?.authenticated || !attachment.userId || attachment.left || attachment.replaced || !this.snapshot) return;
+    if (!attachment?.authenticated || !attachment.userId || attachment.left || attachment.replaced || !this.snapshot)
+      return;
 
     const anotherSession = [...this.sessions.entries()].some(
-      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.authenticated && !otherAttachment.left && !otherAttachment.replaced && otherAttachment.userId === attachment.userId,
+      ([otherSocket, otherAttachment]) =>
+        otherSocket !== socket &&
+        otherAttachment.authenticated &&
+        !otherAttachment.left &&
+        !otherAttachment.replaced &&
+        otherAttachment.userId === attachment.userId,
     );
     const next = disconnectPlayer(this.snapshot, attachment.userId, Date.now(), anotherSession, RECONNECT_GRACE_MS);
     if (next === this.snapshot) return;
@@ -384,9 +410,10 @@ export class LudoRoom extends DurableObject<Env> {
     }
 
     if (result.changed) {
-      const next = result.snapshot.phase === 'finished'
-        ? { ...result.snapshot, social: markSocialLifecycle(this.socialState(), 'terminal') }
-        : result.snapshot;
+      const next =
+        result.snapshot.phase === 'finished'
+          ? { ...result.snapshot, social: markSocialLifecycle(this.socialState(), 'terminal') }
+          : result.snapshot;
       this.commit(next);
       this.publishLobby();
       this.publishGameStates();
@@ -424,7 +451,12 @@ export class LudoRoom extends DurableObject<Env> {
     }
 
     const hasActiveSocket = [...this.sessions.entries()].some(
-      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.authenticated && !otherAttachment.left && !otherAttachment.replaced && otherAttachment.userId === identity.userId,
+      ([otherSocket, otherAttachment]) =>
+        otherSocket !== socket &&
+        otherAttachment.authenticated &&
+        !otherAttachment.left &&
+        !otherAttachment.replaced &&
+        otherAttachment.userId === identity.userId,
     );
 
     try {
@@ -446,7 +478,13 @@ export class LudoRoom extends DurableObject<Env> {
         await this.scheduleNextAlarm();
       }
       if (this.snapshot?.social?.lifecycle === 'active') {
-        const social = setSocialPrivacy(this.socialState(), identity.userId, blockList !== null && blockListFetchedAt !== null, blockList ?? [], blockListFetchedAt ?? Date.now());
+        const social = setSocialPrivacy(
+          this.socialState(),
+          identity.userId,
+          blockList !== null && blockListFetchedAt !== null,
+          blockList ?? [],
+          blockListFetchedAt ?? Date.now(),
+        );
         this.commit({ ...this.snapshot, social });
       }
       this.send(socket, { type: 'authenticated', roomCode: next.roomCode, role: spectator ? 'spectator' : 'player' });
@@ -500,15 +538,21 @@ export class LudoRoom extends DurableObject<Env> {
 
   async isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean> {
     await this.initialized;
-    if (!this.snapshot || this.snapshot.social?.lifecycle !== 'active' || input.userId === input.targetUserId) return false;
+    if (!this.snapshot || this.snapshot.social?.lifecycle !== 'active' || input.userId === input.targetUserId)
+      return false;
     return this.hasActiveParticipantSession(input.userId) && this.hasActiveParticipantSession(input.targetUserId);
   }
 
   async preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<number> {
     await this.initialized;
     const state = this.snapshot;
-    if (!state || state.social?.lifecycle !== 'active') throw new Error('Social actions are not available in this room.');
-    if (!this.hasActiveParticipantSession(input.userId) || !this.hasActiveParticipantSession(input.targetUserId) || input.userId === input.targetUserId) {
+    if (!state || state.social?.lifecycle !== 'active')
+      throw new Error('Social actions are not available in this room.');
+    if (
+      !this.hasActiveParticipantSession(input.userId) ||
+      !this.hasActiveParticipantSession(input.targetUserId) ||
+      input.userId === input.targetUserId
+    ) {
       throw new Error('Both accounts must be connected participants in this room.');
     }
     const currentPrivacy = this.socialState().privacyByUser[input.userId];
@@ -520,15 +564,31 @@ export class LudoRoom extends DurableObject<Env> {
     return privacyRevision;
   }
 
-  async applyPrivacyBlockList(input: { userId: string; targetUserId: string; blockedUserIds: string[]; updatedAt: number; privacyRevision: number }): Promise<void> {
+  async applyPrivacyBlockList(input: {
+    userId: string;
+    targetUserId: string;
+    blockedUserIds: string[];
+    updatedAt: number;
+    privacyRevision: number;
+  }): Promise<void> {
     await this.initialized;
     const state = this.snapshot;
-    if (!state || state.social?.lifecycle !== 'active') throw new Error('Social actions are not available in this room.');
-    if (!this.hasActiveParticipantSession(input.userId) || !this.hasActiveParticipantSession(input.targetUserId) || input.userId === input.targetUserId) {
+    if (!state || state.social?.lifecycle !== 'active')
+      throw new Error('Social actions are not available in this room.');
+    if (
+      !this.hasActiveParticipantSession(input.userId) ||
+      !this.hasActiveParticipantSession(input.targetUserId) ||
+      input.userId === input.targetUserId
+    ) {
       throw new Error('The room participants changed before the privacy update was applied.');
     }
-    if (!this.isValidBlockList(input.blockedUserIds) || !Number.isFinite(input.updatedAt) || input.updatedAt <= 0 ||
-        input.updatedAt > Date.now() + 1_000 || !Number.isFinite(input.privacyRevision)) {
+    if (
+      !this.isValidBlockList(input.blockedUserIds) ||
+      !Number.isFinite(input.updatedAt) ||
+      input.updatedAt <= 0 ||
+      input.updatedAt > Date.now() + 1_000 ||
+      !Number.isFinite(input.privacyRevision)
+    ) {
       throw new Error('The refreshed block list is malformed.');
     }
     const currentPrivacy = this.socialState().privacyByUser[input.userId];
@@ -536,7 +596,15 @@ export class LudoRoom extends DurableObject<Env> {
       throw new Error('A newer privacy update is already in progress. Reconnect to refresh privacy.');
     }
     const appliedAt = Math.max(input.updatedAt, input.privacyRevision + 1);
-    const social = setSocialPrivacy(this.socialState(), input.userId, true, input.blockedUserIds, appliedAt, false, true);
+    const social = setSocialPrivacy(
+      this.socialState(),
+      input.userId,
+      true,
+      input.blockedUserIds,
+      appliedAt,
+      false,
+      true,
+    );
     const privacy = social.privacyByUser[input.userId];
     if (!privacy?.verified || privacy.pending || privacy.updatedAt !== appliedAt) {
       throw new Error('A newer privacy update is already in progress. Reconnect to refresh privacy.');
@@ -545,16 +613,26 @@ export class LudoRoom extends DurableObject<Env> {
   }
 
   private hasActiveParticipantSession(userId: string): boolean {
-    return [...this.sessions.values()].some((attachment) => attachment.authenticated && attachment.userId === userId && !attachment.left && !attachment.replaced);
+    return [...this.sessions.values()].some(
+      (attachment) =>
+        attachment.authenticated && attachment.userId === userId && !attachment.left && !attachment.replaced,
+    );
   }
 
   private isUuid(value: unknown): value is string {
-    return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    return (
+      typeof value === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+    );
   }
 
   private isValidBlockList(value: unknown): value is string[] {
-    return Array.isArray(value) && value.length <= 100 &&
-      value.every((entry) => this.isUuid(entry)) && new Set(value).size === value.length;
+    return (
+      Array.isArray(value) &&
+      value.length <= 100 &&
+      value.every((entry) => this.isUuid(entry)) &&
+      new Set(value).size === value.length
+    );
   }
 
   private parseBlockList(value: string | null): string[] | null {
@@ -579,9 +657,13 @@ export class LudoRoom extends DurableObject<Env> {
 
   private requireVerifiedPrivacy(userId: string): void {
     const state = this.socialState();
-    if (state.lifecycle !== 'active') throw new SocialRuleError('SOCIAL_CLOSED', 'Social features are closed for this match.');
+    if (state.lifecycle !== 'active')
+      throw new SocialRuleError('SOCIAL_CLOSED', 'Social features are closed for this match.');
     if (!state.privacyByUser[userId]?.verified) {
-      throw new SocialRuleError('SOCIAL_CLOSED', 'Privacy verification is unavailable. Reconnect when your connection is restored.');
+      throw new SocialRuleError(
+        'SOCIAL_CLOSED',
+        'Privacy verification is unavailable. Reconnect when your connection is restored.',
+      );
     }
   }
 
@@ -597,7 +679,8 @@ export class LudoRoom extends DurableObject<Env> {
   private broadcastSocialToUser(recipientId: string, senderId: string, message: ServerMessage): void {
     const social = this.socialState();
     for (const [socket, attachment] of this.sessions.entries()) {
-      if (!attachment.authenticated || attachment.left || attachment.replaced || attachment.userId !== recipientId) continue;
+      if (!attachment.authenticated || attachment.left || attachment.replaced || attachment.userId !== recipientId)
+        continue;
       if (!isSocialDeliveryAllowed(social, senderId, recipientId, attachment.mutedUserIds ?? [])) continue;
       this.send(socket, message);
     }
@@ -617,7 +700,11 @@ export class LudoRoom extends DurableObject<Env> {
 
   private closeOrphanedSockets(): void {
     for (const socket of this.ctx.getWebSockets()) {
-      try { socket.close(4404, 'Room no longer exists'); } catch { /* already closed */ }
+      try {
+        socket.close(4404, 'Room no longer exists');
+      } catch {
+        /* already closed */
+      }
     }
     this.sessions.clear();
   }
@@ -647,7 +734,11 @@ export class LudoRoom extends DurableObject<Env> {
     if (!state) return;
     this.commit({ ...state, social: cleanSocialState('abandoned') });
     for (const socket of this.ctx.getWebSockets()) {
-      try { socket.close(4404, 'Room abandoned'); } catch { /* already closed */ }
+      try {
+        socket.close(4404, 'Room abandoned');
+      } catch {
+        /* already closed */
+      }
     }
     this.sessions.clear();
     this.ctx.storage.sql.exec('DELETE FROM room_state WHERE id = 1');
@@ -656,10 +747,16 @@ export class LudoRoom extends DurableObject<Env> {
   }
 
   private isAllMatchPlayersExpired(state: RoomSnapshot, now: number): boolean {
-    return state.phase === 'playing' && state.players.length > 0 &&
-      state.players.every((player) => !player.connected &&
-        typeof state.offlineUntil[player.userId] === 'number' &&
-        state.offlineUntil[player.userId]! <= now);
+    return (
+      state.phase === 'playing' &&
+      state.players.length > 0 &&
+      state.players.every(
+        (player) =>
+          !player.connected &&
+          typeof state.offlineUntil[player.userId] === 'number' &&
+          state.offlineUntil[player.userId]! <= now,
+      )
+    );
   }
 
   private sendLobby(socket: WebSocket): void {
@@ -679,7 +776,8 @@ export class LudoRoom extends DurableObject<Env> {
 
   private publishGameStates(): void {
     for (const [socket, attachment] of this.sessions.entries()) {
-      if (attachment.authenticated && !attachment.left && !attachment.replaced && attachment.userId) this.sendGameState(socket, attachment.userId);
+      if (attachment.authenticated && !attachment.left && !attachment.replaced && attachment.userId)
+        this.sendGameState(socket, attachment.userId);
     }
   }
 
@@ -713,7 +811,8 @@ export class LudoRoom extends DurableObject<Env> {
 
   private broadcast(message: ServerMessage): void {
     for (const [socket, attachment] of this.sessions.entries()) {
-      if (attachment.authenticated && !attachment.left && !attachment.replaced && attachment.userId) this.send(socket, message);
+      if (attachment.authenticated && !attachment.left && !attachment.replaced && attachment.userId)
+        this.send(socket, message);
     }
   }
 
@@ -726,7 +825,10 @@ export class LudoRoom extends DurableObject<Env> {
   }
 
   private sendError(socket: WebSocket, code: string, message: string, retryAfterMs?: number): void {
-    this.send(socket, { type: 'room_error', payload: { code, message, ...(retryAfterMs === undefined ? {} : { retryAfterMs }) } });
+    this.send(socket, {
+      type: 'room_error',
+      payload: { code, message, ...(retryAfterMs === undefined ? {} : { retryAfterMs }) },
+    });
   }
 
   private rateLimited(socket: WebSocket, attachment: SessionAttachment): boolean {

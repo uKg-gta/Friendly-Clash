@@ -34,10 +34,30 @@ export type ServerMessage =
   | { readonly type: 'turn_timed_out'; readonly payload: { readonly playerId: string } }
   | { readonly type: 'chat_history'; readonly payload: { readonly messages: readonly RoomSocialChatMessage[] } }
   | { readonly type: 'chat_message'; readonly payload: { readonly message: RoomSocialChatMessage } }
-  | { readonly type: 'reaction'; readonly payload: { readonly senderId: string; readonly senderName: string; readonly emoji: string; readonly sentAt: number } }
-  | { readonly type: 'interaction'; readonly payload: { readonly senderId: string; readonly senderName: string; readonly interaction: RoomSocialInteraction; readonly targetPlayerId: string; readonly sentAt: number } }
+  | {
+      readonly type: 'reaction';
+      readonly payload: {
+        readonly senderId: string;
+        readonly senderName: string;
+        readonly emoji: string;
+        readonly sentAt: number;
+      };
+    }
+  | {
+      readonly type: 'interaction';
+      readonly payload: {
+        readonly senderId: string;
+        readonly senderName: string;
+        readonly interaction: RoomSocialInteraction;
+        readonly targetPlayerId: string;
+        readonly sentAt: number;
+      };
+    }
   | { readonly type: 'social_closed'; readonly payload: { readonly reason: 'match_finished' } }
-  | { readonly type: 'room_error'; readonly payload: { readonly code: string; readonly message: string; readonly retryAfterMs?: number } };
+  | {
+      readonly type: 'room_error';
+      readonly payload: { readonly code: string; readonly message: string; readonly retryAfterMs?: number };
+    };
 
 export type ServerMessageType = ServerMessage['type'];
 export type ServerMessageOf<T extends ServerMessageType> = Extract<ServerMessage, { readonly type: T }>;
@@ -77,9 +97,14 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       return typeof value.emoji === 'string' ? { type: 'send_reaction', emoji: value.emoji } : null;
     case 'send_interaction':
       if (
-        (value.interaction === 'wave' || value.interaction === 'nudge' || value.interaction === 'cheer' || value.interaction === 'taunt') &&
-        typeof value.targetPlayerId === 'string' && value.targetPlayerId.length > 0
-      ) return { type: 'send_interaction', interaction: value.interaction, targetPlayerId: value.targetPlayerId };
+        (value.interaction === 'wave' ||
+          value.interaction === 'nudge' ||
+          value.interaction === 'cheer' ||
+          value.interaction === 'taunt') &&
+        typeof value.targetPlayerId === 'string' &&
+        value.targetPlayerId.length > 0
+      )
+        return { type: 'send_interaction', interaction: value.interaction, targetPlayerId: value.targetPlayerId };
       return null;
     case 'set_mute':
       return typeof value.targetUserId === 'string' && value.targetUserId.length > 0 && typeof value.muted === 'boolean'

@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ALLOWED_REACTIONS, SOCIAL_CHAT_HISTORY_LIMIT, createSocialState, isSocialDeliveryAllowed,
-  recordChatMessage, recordInteraction, recordReaction, setSocialPrivacy,
+  ALLOWED_REACTIONS,
+  SOCIAL_CHAT_HISTORY_LIMIT,
+  createSocialState,
+  isSocialDeliveryAllowed,
+  recordChatMessage,
+  recordInteraction,
+  recordReaction,
+  setSocialPrivacy,
 } from '../dist/index.js';
 
 const uid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -12,28 +18,49 @@ test('chat trims text, validates Unicode and UTF-8 size, and retains only 50', (
   const first = recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: '  hello  ', now: 1 });
   assert.equal(first.message.text, 'hello');
   state = first.state;
-  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'x'.repeat(201), now: 2 }), { code: 'CHAT_TOO_LONG' });
-  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: '💛'.repeat(201), now: 3 }), { code: 'CHAT_TOO_LONG' });
-  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'bad\u0001text', now: 4 }), { code: 'INVALID_CHAT' });
-  for (let i = 0; i < 51; i++) state = recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'x', now: 20_000 + i * 2_000 }).state;
+  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'x'.repeat(201), now: 2 }), {
+    code: 'CHAT_TOO_LONG',
+  });
+  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: '💛'.repeat(201), now: 3 }), {
+    code: 'CHAT_TOO_LONG',
+  });
+  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'bad\u0001text', now: 4 }), {
+    code: 'INVALID_CHAT',
+  });
+  for (let i = 0; i < 51; i++)
+    state = recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'x', now: 20_000 + i * 2_000 }).state;
   assert.equal(state.chatHistory.length, SOCIAL_CHAT_HISTORY_LIMIT);
   assert.equal(state.chatHistory[0].id, 3);
 });
 
 test('chat accepts the exact 200-code-point and 800-byte Unicode boundary', () => {
   const accepted = recordChatMessage(createSocialState(), {
-    senderId: uid(1), senderName: 'A', text: '😀'.repeat(200), now: 1,
+    senderId: uid(1),
+    senderName: 'A',
+    text: '😀'.repeat(200),
+    now: 1,
   });
   assert.equal(Array.from(accepted.message.text).length, 200);
-  assert.throws(() => recordChatMessage(createSocialState(), {
-    senderId: uid(1), senderName: 'A', text: '😀'.repeat(201), now: 1,
-  }), { code: 'CHAT_TOO_LONG' });
+  assert.throws(
+    () =>
+      recordChatMessage(createSocialState(), {
+        senderId: uid(1),
+        senderName: 'A',
+        text: '😀'.repeat(201),
+        now: 1,
+      }),
+    { code: 'CHAT_TOO_LONG' },
+  );
 });
 
 test('chat rate-limits each sender to five messages per rolling ten seconds', () => {
   let state = createSocialState();
-  for (let i = 0; i < 5; i++) state = recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'hello', now: i * 1_000 }).state;
-  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'sixth', now: 5_000 }), { code: 'RATE_LIMITED', retryAfterMs: 5_000 });
+  for (let i = 0; i < 5; i++)
+    state = recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'hello', now: i * 1_000 }).state;
+  assert.throws(() => recordChatMessage(state, { senderId: uid(1), senderName: 'A', text: 'sixth', now: 5_000 }), {
+    code: 'RATE_LIMITED',
+    retryAfterMs: 5_000,
+  });
 });
 
 test('reactions are allowlisted and limited to ten per sender per ten seconds', () => {
@@ -46,10 +73,17 @@ test('reactions are allowlisted and limited to ten per sender per ten seconds', 
 
 test('interaction sender limits and room-wide nudge target cooldown are deterministic', () => {
   let state = createSocialState();
-  for (let i = 0; i < 5; i++) state = recordInteraction(state, { senderId: uid(1), targetPlayerId: uid(2), interaction: 'wave', now: i });
-  assert.throws(() => recordInteraction(state, { senderId: uid(1), targetPlayerId: uid(2), interaction: 'cheer', now: 6 }), { code: 'RATE_LIMITED' });
+  for (let i = 0; i < 5; i++)
+    state = recordInteraction(state, { senderId: uid(1), targetPlayerId: uid(2), interaction: 'wave', now: i });
+  assert.throws(
+    () => recordInteraction(state, { senderId: uid(1), targetPlayerId: uid(2), interaction: 'cheer', now: 6 }),
+    { code: 'RATE_LIMITED' },
+  );
   state = recordInteraction(state, { senderId: uid(2), targetPlayerId: uid(1), interaction: 'nudge', now: 20_000 });
-  assert.throws(() => recordInteraction(state, { senderId: uid(3), targetPlayerId: uid(1), interaction: 'nudge', now: 21_000 }), { code: 'RATE_LIMITED' });
+  assert.throws(
+    () => recordInteraction(state, { senderId: uid(3), targetPlayerId: uid(1), interaction: 'nudge', now: 21_000 }),
+    { code: 'RATE_LIMITED' },
+  );
 });
 
 test('stale join block lists cannot overwrite a newer privacy update or clear pending verification', () => {
@@ -83,9 +117,25 @@ test('blocking is symmetric, per-viewer mute applies only to the viewer, and unv
   assert.equal(isSocialDeliveryAllowed(state, uid(3), uid(3)), false);
 });
 test('chat rejects bidirectional overrides, isolates, and zero-width formatting characters', () => {
-  for (const text of ['safe\u202Etxt', 'safe\u202Atxt', 'safe\u2066txt', 'safe\u200Btxt', 'safe\u200Ctxt', 'safe\u200Dtxt', 'safe\u2060txt', 'safe\uFEFFtxt']) {
-    assert.throws(() => recordChatMessage(createSocialState(), {
-      senderId: uid(1), senderName: 'A', text, now: 1,
-    }), { code: 'INVALID_CHAT' });
+  for (const text of [
+    'safe\u202Etxt',
+    'safe\u202Atxt',
+    'safe\u2066txt',
+    'safe\u200Btxt',
+    'safe\u200Ctxt',
+    'safe\u200Dtxt',
+    'safe\u2060txt',
+    'safe\uFEFFtxt',
+  ]) {
+    assert.throws(
+      () =>
+        recordChatMessage(createSocialState(), {
+          senderId: uid(1),
+          senderName: 'A',
+          text,
+          now: 1,
+        }),
+      { code: 'INVALID_CHAT' },
+    );
   }
 });

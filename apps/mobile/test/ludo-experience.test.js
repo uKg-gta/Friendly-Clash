@@ -87,7 +87,6 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.equal(appConfig.expo.android.versionCode, 12);
 });
 
-
 test('Phase 8 wires in-match chat, unread state, reactions, player actions and privacy controls', () => {
   const rooms = source('RoomsScreen.tsx');
   const screen = source('LudoGameScreen.tsx');

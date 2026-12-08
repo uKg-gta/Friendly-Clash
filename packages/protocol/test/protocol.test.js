@@ -105,7 +105,6 @@ test('accepts a finished Ludo public view generated from terminal game state', (
   }
 });
 
-
 test('rejects malformed social intents at the protocol boundary', () => {
   for (const message of [
     { type: 'send_chat' },
@@ -114,5 +113,6 @@ test('rejects malformed social intents at the protocol boundary', () => {
     { type: 'send_interaction', interaction: 'dance', targetPlayerId: 'player-2' },
     { type: 'send_interaction', interaction: 'wave', targetPlayerId: '' },
     { type: 'set_mute', targetUserId: 'player-2', muted: 'yes' },
-  ]) assert.equal(parseClientMessage(message), null);
+  ])
+    assert.equal(parseClientMessage(message), null);
 });

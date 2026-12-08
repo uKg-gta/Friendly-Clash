@@ -138,7 +138,13 @@ export function RoomsScreen() {
           else if (hasAction) void tapFeedback();
         }
       });
-      joined.onMessage('room_error', (payload: { message: string; retryAfterMs?: number }) => { const detail = payload.retryAfterMs ? `${payload.message} Try again in ${Math.ceil(payload.retryAfterMs / 1000)}s.` : payload.message; setError(detail); setSocialError(detail); });
+      joined.onMessage('room_error', (payload: { message: string; retryAfterMs?: number }) => {
+        const detail = payload.retryAfterMs
+          ? `${payload.message} Try again in ${Math.ceil(payload.retryAfterMs / 1000)}s.`
+          : payload.message;
+        setError(detail);
+        setSocialError(detail);
+      });
       joined.onDrop(() => setNotice('Connection lost. Reconnecting…'));
       joined.onReconnect(() => {
         saveToken();
@@ -448,11 +454,22 @@ export function RoomsScreen() {
           latestInteraction={latestInteraction}
           socialError={socialError}
           onChatRead={() => setUnreadChatCount(0)}
-          onSendChat={(text) => { send({ type: 'send_chat', text }); if (hapticsEnabledRef.current) void tapFeedback(); }}
-          onSendReaction={(emoji) => { send({ type: 'send_reaction', emoji }); if (hapticsEnabledRef.current) void tapFeedback(); }}
-          onSendInteraction={(targetPlayerId, interaction) => { send({ type: 'send_interaction', targetPlayerId, interaction }); if (hapticsEnabledRef.current) void tapFeedback(); }}
+          onSendChat={(text) => {
+            send({ type: 'send_chat', text });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendReaction={(emoji) => {
+            send({ type: 'send_reaction', emoji });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendInteraction={(targetPlayerId, interaction) => {
+            send({ type: 'send_interaction', targetPlayerId, interaction });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
           onMuteUser={(targetUserId, muted) => {
-            setMutedUserIds((current) => muted ? [...new Set([...current, targetUserId])] : current.filter((id) => id !== targetUserId));
+            setMutedUserIds((current) =>
+              muted ? [...new Set([...current, targetUserId])] : current.filter((id) => id !== targetUserId),
+            );
             send({ type: 'set_mute', targetUserId, muted });
             if (hapticsEnabledRef.current) void tapFeedback();
           }}
