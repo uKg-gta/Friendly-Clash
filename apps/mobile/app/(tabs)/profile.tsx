@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -7,9 +7,15 @@ import { Button } from '@/components/Button';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { validateDisplayName, validateUsername } from '@/lib/profile-validation.js';
-import type { MatchHistoryEntry, MatchStats } from '@/lib/database.types';
+import type { Json, MatchHistoryEntry, MatchStats } from '@/lib/database.types';
 import { appendUniqueMatchHistory, getNextMatchHistoryCursor } from '@/lib/match-history';
 import { colors, radii, spacing, typography } from '@/theme';
+
+function describeMatchStats(value: Json): string {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'Stats unavailable';
+  const stats = value as { rolls?: number; sixes?: number; captures?: number };
+  return `${stats.rolls ?? 0} rolls · ${stats.sixes ?? 0} sixes · ${stats.captures ?? 0} captures`;
+}
 
 export default function ProfileScreen() {
   const { session, profile, saveProfile, signOut, deleteAccount } = useAuth();
@@ -34,42 +40,52 @@ export default function ProfileScreen() {
     setUsername(profile?.username ?? '');
   }, [profile?.display_name, profile?.username]);
 
-  useEffect(() => {
-    let active = true;
-    if (!session?.user.id) {
-      setMatchStats(null);
-      setMatchHistory([]);
-      setHistoryCursor(null);
-      setHasMoreHistory(false);
-      return () => { active = false; };
-    }
-
-    const loadMatchData = async () => {
-      setStatsLoading(true);
-      setHistoryError(null);
-      try {
-        const [statsResult, historyResult] = await Promise.all([
-          supabase.rpc('get_my_match_stats'),
-          supabase.rpc('get_my_match_history', { p_limit: 10, p_before_ended_at: null, p_before_match_id: null }),
-        ]);
-        if (statsResult.error) throw statsResult.error;
-        if (historyResult.error) throw historyResult.error;
-        if (!active) return;
-        const page = historyResult.data ?? [];
-        setMatchStats(statsResult.data?.[0] ?? null);
-        setMatchHistory(page);
-        setHistoryCursor(getNextMatchHistoryCursor(page));
-        setHasMoreHistory(page.length === 10);
-      } catch (cause) {
-        if (active) setHistoryError(cause instanceof Error ? cause.message : 'Match stats could not be loaded.');
-      } finally {
-        if (active) setStatsLoading(false);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (!session?.user.id) {
+        setMatchStats(null);
+        setMatchHistory([]);
+        setHistoryCursor(null);
+        setHasMoreHistory(false);
+        return () => {
+          active = false;
+        };
       }
-    };
 
-    void loadMatchData();
-    return () => { active = false; };
-  }, [session?.user.id]);
+      const loadMatchData = async () => {
+        setStatsLoading(true);
+        setHistoryError(null);
+        try {
+          const [statsResult, historyResult] = await Promise.all([
+            supabase.rpc('get_my_match_stats'),
+            supabase.rpc('get_my_match_history', {
+              p_limit: 10,
+              p_before_ended_at: null,
+              p_before_match_id: null,
+            }),
+          ]);
+          if (statsResult.error) throw statsResult.error;
+          if (historyResult.error) throw historyResult.error;
+          if (!active) return;
+          const page = historyResult.data ?? [];
+          setMatchStats(statsResult.data?.[0] ?? null);
+          setMatchHistory(page);
+          setHistoryCursor(getNextMatchHistoryCursor(page));
+          setHasMoreHistory(page.length === 10);
+        } catch (cause) {
+          if (active) setHistoryError(cause instanceof Error ? cause.message : 'Match stats could not be loaded.');
+        } finally {
+          if (active) setStatsLoading(false);
+        }
+      };
+
+      void loadMatchData();
+      return () => {
+        active = false;
+      };
+    }, [session?.user.id]),
+  );
 
   const loadMoreHistory = async () => {
     if (!historyCursor || historyLoadingMore || !hasMoreHistory) return;
@@ -264,6 +280,7 @@ export default function ProfileScreen() {
                 <Text style={styles.helper}>
                   {new Date(entry.ended_at).toLocaleDateString()} · {entry.status === 'abandoned' ? 'Abandoned' : entry.won ? 'Victory' : 'Finished'}
                 </Text>
+                <Text style={styles.helper}>{describeMatchStats(entry.stats)}</Text>
               </View>
               <Text style={styles.historyOutcome}>
                 {entry.status === 'abandoned' ? 'ABANDONED' : entry.won ? 'WON' : `PLACE ${entry.placement ?? 2}`}
