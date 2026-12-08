@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useFriendPresence } from '@/features/friends/useFriendPresence';
 import { normalizeFriendLookup } from '@/lib/friend-validation.js';
 import { supabase } from '@/lib/supabase';
-import type { FriendConnection, FriendSearchResult } from '@/lib/database.types';
+import type { FriendConnection, FriendSearchResult, FriendsLeaderboardEntry } from '@/lib/database.types';
 import { colors, radii, spacing, typography } from '@/theme';
 
 function initials(name: string) {
@@ -27,6 +27,7 @@ function avatarUrl(path: string | null) {
 export function FriendsScreen() {
   const { profile } = useAuth();
   const [connections, setConnections] = useState<FriendConnection[]>([]);
+  const [leaderboard, setLeaderboard] = useState<FriendsLeaderboardEntry[]>([]);
   const [lookup, setLookup] = useState('');
   const [searchResult, setSearchResult] = useState<FriendSearchResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -45,14 +46,17 @@ export function FriendsScreen() {
     setLoading(true);
     setError(null);
     try {
-      const [connectionsResult, codeResult] = await Promise.all([
+      const [connectionsResult, codeResult, leaderboardResult] = await Promise.all([
         supabase.rpc('get_friend_connections'),
         supabase.rpc('get_my_friend_code'),
+        supabase.rpc('get_friends_leaderboard', { p_limit: 20 }),
       ]);
       if (connectionsResult.error) throw connectionsResult.error;
       if (codeResult.error) throw codeResult.error;
+      if (leaderboardResult.error) throw leaderboardResult.error;
       setConnections(connectionsResult.data ?? []);
       setFriendCode(codeResult.data ?? '');
+      setLeaderboard(leaderboardResult.data ?? []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load your friends.');
     } finally {
@@ -172,6 +176,26 @@ export function FriendsScreen() {
         <Button onPress={() => void shareInvite()} disabled={!friendCode}>
           Invite friends
         </Button>
+      </Card>
+
+      <Card style={styles.leaderboardCard}>
+        <Text style={styles.sectionTitle}>Friends leaderboard</Text>
+        {leaderboard.length === 0 ? (
+          <Text style={styles.muted}>Accepted friends with match results will appear here.</Text>
+        ) : (
+          leaderboard.map((player, index) => (
+            <View style={styles.leaderboardRow} key={player.user_id}>
+              <Text style={styles.leaderboardRank}>{index + 1}</Text>
+              <View style={styles.leaderboardCopy}>
+                <Text style={styles.personName}>{player.display_name}</Text>
+                <Text style={styles.muted}>
+                  {player.won} wins · {Number(player.win_rate).toFixed(1)}% · {player.played} played
+                </Text>
+              </View>
+              <Text style={styles.leaderboardStreak}>🔥 {player.current_streak}</Text>
+            </View>
+          ))
+        )}
       </Card>
 
       <Card style={styles.searchCard}>
@@ -441,6 +465,19 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_800ExtraBold',
   },
   inviteCard: { gap: spacing[3] },
+  leaderboardCard: { gap: spacing[3] },
+  leaderboardRow: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingVertical: spacing[2],
+  },
+  leaderboardRank: { width: 24, color: colors.gold, fontSize: typography.size.body, fontFamily: 'Manrope_800ExtraBold' },
+  leaderboardCopy: { flex: 1, gap: spacing[1] },
+  leaderboardStreak: { color: colors.gold, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
   searchCard: { gap: spacing[3] },
   code: { color: colors.gold, fontSize: 24, letterSpacing: 2, fontWeight: '800', fontFamily: 'Manrope_800ExtraBold' },
   muted: { color: colors.textMuted, fontSize: typography.size.sm, lineHeight: 21, fontFamily: 'Manrope_400Regular' },
