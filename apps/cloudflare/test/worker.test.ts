@@ -279,7 +279,6 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
-    third.close(1000, 'Test complete');
     spectator.close(1000, 'Test complete');
   });
 
@@ -561,6 +560,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
+    third.close(1000, 'Test complete');
     spectator.close(1000, 'Test complete');
   });
 
