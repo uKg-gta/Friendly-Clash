@@ -236,7 +236,7 @@ function LudoGameScreenContent({
     }).catch((error) => Alert.alert('Privacy status unavailable', error instanceof Error ? error.message : 'Try again.'));
   };
 
-  const updateChatDraft = (value: string) => setChatDraft(Array.from(value).slice(0, 200).join(''));
+  const updateChatDraft = (value: string) => setChatDraft(Array.from(value.replaceAll('\n', ' ').replaceAll('\r', ' ').replaceAll('\t', ' ')).slice(0, 200).join(''));
 
   const sendChatDraft = () => {
     const text = chatDraft.trim();
