@@ -24,6 +24,7 @@ Run this checklist on at least two physical Android devices after the Phase 8 AP
 - [ ] Spectator cannot initiate player-targeted interactions.
 - [ ] Long-press another seated player's avatar and send wave, nudge, cheer and taunt.
 - [ ] Confirm a targeted interaction is delivered only to its intended target, not every room participant.
+- [ ] Confirm the intended target sees a short interaction toast above the board with sender and interaction.
 - [ ] Verify interaction and nudge cooldown errors are shown clearly.
 
 ## Mute and block privacy
