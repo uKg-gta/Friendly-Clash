@@ -420,11 +420,21 @@ export function RoomsScreen() {
           onSendChat={(text) => { send({ type: 'send_chat', text }); if (hapticsEnabledRef.current) void tapFeedback(); }}
           onSendReaction={(emoji) => { send({ type: 'send_reaction', emoji }); if (hapticsEnabledRef.current) void tapFeedback(); }}
           onSendInteraction={(targetPlayerId, interaction) => { send({ type: 'send_interaction', targetPlayerId, interaction }); if (hapticsEnabledRef.current) void tapFeedback(); }}
-          onMuteUser={(targetUserId, muted) => send({ type: 'set_mute', targetUserId, muted })}
+          onMuteUser={(targetUserId, muted) => {
+            send({ type: 'set_mute', targetUserId, muted });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
           onBlockUser={(targetUserId, blocked) => {
             const activeRoom = roomRef.current;
+            if (!activeRoom) return Promise.reject(new Error('The room connection is no longer active.'));
+            return activeRoom.setBlockedUser(targetUserId, blocked).then(() => {
+              if (hapticsEnabledRef.current) void tapFeedback();
+            });
+          }}
+          onCheckBlockedUser={(targetUserId) => {
+            const activeRoom = roomRef.current;
             return activeRoom
-              ? activeRoom.setBlockedUser(targetUserId, blocked)
+              ? activeRoom.isBlockedUser(targetUserId)
               : Promise.reject(new Error('The room connection is no longer active.'));
           }}
           soundEnabled={soundEnabled}
