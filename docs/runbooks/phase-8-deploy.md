@@ -28,10 +28,10 @@ After the migration and privilege check pass, obtain the owner's explicit approv
 
 ## 4. Confirm the Worker deployment and health version
 
-Wait for the main-branch Cloudflare Worker deployment workflow to complete successfully. Then request:
+Wait for the main-branch Cloudflare Worker deployment workflow to complete successfully. Set `FRIENDLY_CLASH_WORKER_URL` to the deployed Worker production URL (the same base URL configured for the mobile app), then request:
 
 ```sh
-curl --fail --silent --show-error https://friendly-clash-room-server.umangghiria90.workers.dev/health
+curl --fail --silent --show-error "${FRIENDLY_CLASH_WORKER_URL%/}/health"
 ```
 
 Confirm `status` is `ok`, `provider` is `cloudflare-durable-objects`, and `version` / `gitCommitSha` identifies the merge commit deployed from `main`.
