@@ -646,7 +646,6 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     });
     const { roomCode } = await created.json() as { roomCode: string };
     const host = await connectPlayer(roomCode, 'host-token');
-    await waitForMessage(host, 'chat_history');
     const closed = new Promise<void>((resolve) => host.addEventListener('close', () => resolve(), { once: true }));
     host.send(JSON.stringify({ type: 'leave_room' }));
     await closed;
@@ -664,11 +663,15 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     });
     const { roomCode } = await created.json() as { roomCode: string };
     const host = await connectPlayer(roomCode, 'host-token');
-    const hostHistory = waitForMessage(host, 'chat_history');
     const hostAfterGuest = waitForMessage(host, 'lobby_state');
     const guest = await connectPlayer(roomCode, 'guest-token');
-    await Promise.all([hostHistory, hostAfterGuest]);
-    await waitForMessage(guest, 'chat_history');
+    await hostAfterGuest;
+    const hostHistory = waitForMessage(host, 'chat_history');
+    host.send(JSON.stringify({ type: 'sync' }));
+    await hostHistory;
+    const guestHistory = waitForMessage(guest, 'chat_history');
+    guest.send(JSON.stringify({ type: 'sync' }));
+    await guestHistory;
 
     for (let index = 0; index < 5; index += 1) {
       const delivered = waitForMessage(host, 'chat_message');
