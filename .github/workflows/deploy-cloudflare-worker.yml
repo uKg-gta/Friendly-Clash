@@ -46,13 +46,31 @@ jobs:
           npm run test --workspace @friendly-clash/cloudflare
 
       - name: Prepare Worker secrets
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        # These two Supabase values are intentionally public client config,
+        # already shipped in the mobile app. Read the canonical source rather
+        # than requiring duplicate GitHub Actions secrets.
         run: |
-          test -n "$SUPABASE_URL"
-          test -n "$SUPABASE_PUBLISHABLE_KEY"
-          printf 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > apps/cloudflare/.dev.vars
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+
+          const app = JSON.parse(readFileSync('apps/mobile/app.json', 'utf8'));
+          const extra = app?.expo?.extra ?? {};
+          const supabaseUrl = extra.supabaseUrl;
+          const publishableKey = extra.supabasePublishableKey;
+
+          if (typeof supabaseUrl !== 'string' || !/^https:\/\//.test(supabaseUrl)) {
+            throw new Error('apps/mobile/app.json must contain a valid expo.extra.supabaseUrl');
+          }
+          if (typeof publishableKey !== 'string' || !publishableKey.startsWith('sb_publishable_')) {
+            throw new Error('apps/mobile/app.json must contain expo.extra.supabasePublishableKey');
+          }
+
+          writeFileSync(
+            'apps/cloudflare/.dev.vars',
+            `SUPABASE_URL=${supabaseUrl}\nSUPABASE_PUBLISHABLE_KEY=${publishableKey}\n`,
+            { mode: 0o600 },
+          );
+          NODE
 
       - name: Validate deployment bundle
         env:
