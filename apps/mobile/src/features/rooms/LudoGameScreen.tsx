@@ -1,9 +1,9 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { LudoPublicView } from '@friendly-clash/game-core';
-import type { LobbyView, ServerPayload } from '@friendly-clash/protocol';
+import type { LobbyView, RoomSocialChatMessage, ServerPayload } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
@@ -21,6 +21,11 @@ type Props = {
   diceRollSequence: number;
   currentUserId: string;
   spectator: boolean;
+  chatMessages: readonly RoomSocialChatMessage[];
+  unreadChatCount: number;
+  onChatRead: () => void;
+  onSendChat: (text: string) => void;
+  onSendReaction: (emoji: string) => void;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   onToggleSound: () => void;
@@ -39,6 +44,11 @@ function LudoGameScreenContent({
   diceRollSequence,
   currentUserId,
   spectator,
+  chatMessages,
+  unreadChatCount,
+  onChatRead,
+  onSendChat,
+  onSendReaction,
   soundEnabled,
   hapticsEnabled,
   onToggleSound,
@@ -51,6 +61,10 @@ function LudoGameScreenContent({
   const [autoMoveSingle, setAutoMoveSingle] = useState(false);
   const autoMoveHandled = useRef<string | null>(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [chatVisible, setChatVisible] = useState(false);
+  const [chatDraft, setChatDraft] = useState('');
+  const [quickReactionsVisible, setQuickReactionsVisible] = useState(false);
+  const [fullReactionTrayVisible, setFullReactionTrayVisible] = useState(false);
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
   const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
   const [board3dEnabled, setBoard3dEnabled] = useState(false);
@@ -177,6 +191,20 @@ function LudoGameScreenContent({
     ]);
   };
 
+  useEffect(() => {
+    if (chatVisible) onChatRead();
+  }, [chatVisible, onChatRead]);
+
+  const sendChatDraft = () => {
+    const text = chatDraft.trim();
+    if (!text) return;
+    onSendChat(text);
+    setChatDraft('');
+  };
+
+  const quickReactions = ['👍', '❤️', '😂', '🔥', '👏'];
+  const allReactions = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉', '🤔', '😎', '😡', '🙏', '💯', '👀', '🙌', '😴', '🥳', '😭', '🤝', '💪', '⭐', '😜', '🤦', '💀'];
+
   const showComingSoon = (feature: string) => {
     Alert.alert(
       feature,
@@ -292,12 +320,28 @@ function LudoGameScreenContent({
             ) : null}
           </View>
 
+          {quickReactionsVisible ? (
+            <View style={styles.quickReactionBar}>
+              {(fullReactionTrayVisible ? allReactions : quickReactions).map((emoji) => (
+                <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`Send reaction ${emoji}`}
+                  onPress={() => { onSendReaction(emoji); setQuickReactionsVisible(false); setFullReactionTrayVisible(false); }}
+                  style={styles.reactionChoice}>
+                  <Text style={styles.reactionEmoji}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           <View style={styles.socialBar}>
-            <Pressable style={styles.socialButton} onPress={() => showComingSoon('Chat')}>
-              <Text style={styles.socialGlyph}>🗨</Text>
+            <Pressable accessibilityRole="button" style={styles.socialButton} onPress={() => setChatVisible(true)}>
+              <View>
+                <Text style={styles.socialGlyph}>🗨</Text>
+                {unreadChatCount > 0 ? <View style={styles.unreadBadge}><Text style={styles.unreadBadgeText}>{unreadChatCount > 9 ? '9+' : unreadChatCount}</Text></View> : null}
+              </View>
               <Text style={styles.socialLabel}>CHAT</Text>
             </Pressable>
-            <Pressable style={styles.socialButton} onPress={() => showComingSoon('Reactions')}>
+            <Pressable accessibilityRole="button" style={styles.socialButton}
+              onPress={() => { setQuickReactionsVisible((value) => !value); setFullReactionTrayVisible(false); }}
+              onLongPress={() => { setQuickReactionsVisible(true); setFullReactionTrayVisible(true); }}>
               <Text style={styles.socialGlyph}>☺</Text>
               <Text style={styles.socialLabel}>REACT</Text>
             </Pressable>
@@ -311,6 +355,39 @@ function LudoGameScreenContent({
             </Pressable>
           </View>
         </View>
+
+        <Modal visible={chatVisible} animationType="slide" transparent onRequestClose={() => setChatVisible(false)}>
+          <View style={styles.chatBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setChatVisible(false)} />
+            <View style={styles.chatPanel}>
+              <View style={styles.settingsHandle} />
+              <View style={styles.settingsHeader}>
+                <Text style={styles.settingsTitle}>Room chat</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close chat" onPress={() => setChatVisible(false)} style={styles.chatClose}>
+                  <Text style={styles.settingsClose}>✕</Text>
+                </Pressable>
+              </View>
+              <ScrollView style={styles.chatHistory} contentContainerStyle={styles.chatHistoryContent}>
+                {chatMessages.length === 0 ? <Text style={styles.chatEmpty}>Say hello to your friends.</Text> : null}
+                {chatMessages.map((message) => (
+                  <View key={message.id} style={styles.chatMessage}>
+                    <Text style={styles.chatSender}>{message.senderId === currentUserId ? 'You' : message.senderName}</Text>
+                    <Text style={styles.chatText}>{message.text}</Text>
+                  </View>
+                ))}
+              </ScrollView>
+              {!spectator && game.phase !== 'finished' ? (
+                <View style={styles.chatComposer}>
+                  <TextInput value={chatDraft} onChangeText={setChatDraft} placeholder="Message your room…" placeholderTextColor="#8490a6"
+                    maxLength={200} multiline style={styles.chatInput} accessibilityLabel="Chat message" />
+                  <Pressable accessibilityRole="button" onPress={sendChatDraft} disabled={!chatDraft.trim()} style={styles.chatSend}>
+                    <Text style={styles.chatSendText}>SEND</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </Modal>
 
         {game.phase === 'finished' ? (
           <View style={styles.resultOverlay}>
@@ -679,6 +756,24 @@ const styles = StyleSheet.create({
   socialButton: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 48 },
   socialGlyph: { color: '#E6BC5C', fontSize: 19, fontWeight: '700', lineHeight: 24 },
   socialLabel: { color: '#7f8aa1', fontSize: 11, letterSpacing: 1, fontWeight: '800' },
+  quickReactionBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingVertical: 7, backgroundColor: '#101725', borderTopWidth: 1, borderColor: '#29354a' },
+  reactionChoice: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#1b2638' },
+  reactionEmoji: { fontSize: 23 },
+  unreadBadge: { position: 'absolute', right: -9, top: -5, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: '#E6BC5C', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  unreadBadgeText: { color: '#18140b', fontSize: 10, fontWeight: '900' },
+  chatBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  chatPanel: { height: '72%', backgroundColor: '#101725', borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderColor: '#29354a', padding: 18, paddingBottom: 24, gap: 12 },
+  chatClose: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  chatHistory: { flex: 1 },
+  chatHistoryContent: { gap: 10, paddingVertical: 8 },
+  chatEmpty: { color: '#9BA7BC', fontSize: 14, textAlign: 'center', marginTop: 24 },
+  chatMessage: { backgroundColor: '#172235', borderRadius: 12, padding: 11, gap: 3, alignSelf: 'flex-start', maxWidth: '92%' },
+  chatSender: { color: '#E6BC5C', fontSize: 11, fontWeight: '800' },
+  chatText: { color: '#F4F6FF', fontSize: 14, lineHeight: 20 },
+  chatComposer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  chatInput: { flex: 1, minHeight: 48, maxHeight: 100, borderRadius: 12, borderWidth: 1, borderColor: '#354158', backgroundColor: '#0b111d', color: '#F4F6FF', paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  chatSend: { minWidth: 64, minHeight: 48, borderRadius: 12, backgroundColor: '#E6BC5C', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  chatSendText: { color: '#18140b', fontSize: 11, fontWeight: '900' },
   resultOverlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(3,5,10,0.88)',
