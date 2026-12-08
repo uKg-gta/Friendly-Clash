@@ -130,7 +130,7 @@ export function RoomsScreen() {
           else if (hasAction) void tapFeedback();
         }
       });
-      joined.onMessage('room_error', (payload: { message: string }) => { setError(payload.message); setSocialError(payload.message); });
+      joined.onMessage('room_error', (payload: { message: string; retryAfterMs?: number }) => { const detail = payload.retryAfterMs ? `${payload.message} Try again in ${Math.ceil(payload.retryAfterMs / 1000)}s.` : payload.message; setError(detail); setSocialError(detail); });
       joined.onDrop(() => setNotice('Connection lost. Reconnecting…'));
       joined.onReconnect(() => {
         saveToken();
