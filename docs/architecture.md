@@ -72,7 +72,7 @@ The Worker has no Supabase service-role/secret API key and never calls privilege
 
 The Durable Object has a separate SQLite `result_outbox` table, independent of the room snapshot row. It stores the final result before terminal cleanup deletes the room snapshot. Failed Edge Function calls remain in the outbox and retry with backoff using a fresh HMAC timestamp/signature. Successful delivery removes the outbox row. The room alarm scheduler considers both gameplay deadlines and pending result retry deadlines, so delivery continues even after the game-room snapshot has been deleted. The outbox contains only final match-result payloads; it is not a second copy of the live room state.
 
-Old pre-Phase-9 lobby snapshots are assigned a new match UUID when restored, before a future start. A match already in progress before Phase 9 has no trustworthy recorded start timestamp or match UUID; it is not backfilled or counted.
+Old pre-Phase-9 lobby snapshots are assigned a new match UUID when restored, before a future start. A room that was already in progress before Phase 9 is also preserved: on restore it receives a match UUID, keeps its start timestamp unknown (`startedAt: null`) rather than fabricating one, and is recorded if it later finishes or is abandoned. Because persisted results include seated participants, these legacy matches count as played; empty lobbies remain excluded.
 
 ### Database access model
 
