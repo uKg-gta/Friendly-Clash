@@ -10,6 +10,7 @@ as $$
   where b.blocker_id = (select auth.uid())
 $$;
 
+revoke all on function private.fc_get_my_block_list() from public, anon;
 grant execute on function private.fc_get_my_block_list() to authenticated;
 
 create or replace function public.get_my_block_list()
