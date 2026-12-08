@@ -23,6 +23,7 @@ type Props = {
   spectator: boolean;
   chatMessages: readonly RoomSocialChatMessage[];
   unreadChatCount: number;
+  latestReaction: ServerPayload<'reaction'> | null;
   onChatRead: () => void;
   onSendChat: (text: string) => void;
   onSendReaction: (emoji: string) => void;
@@ -49,6 +50,7 @@ function LudoGameScreenContent({
   spectator,
   chatMessages,
   unreadChatCount,
+  latestReaction,
   onChatRead,
   onSendChat,
   onSendReaction,
@@ -301,6 +303,11 @@ function LudoGameScreenContent({
                 onDiagnostics={handleSceneDiagnostics}
               />
             )}
+            {latestReaction ? (
+              <View pointerEvents="none" style={styles.reactionToast}>
+                <Text style={styles.reactionToastText}>{latestReaction.senderName}  {latestReaction.emoji}</Text>
+              </View>
+            ) : null}
             <LudoHud
               game={game}
               players={players}
@@ -811,6 +818,8 @@ const styles = StyleSheet.create({
   socialButton: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 48 },
   socialGlyph: { color: '#E6BC5C', fontSize: 19, fontWeight: '700', lineHeight: 24 },
   socialLabel: { color: '#7f8aa1', fontSize: 11, letterSpacing: 1, fontWeight: '800' },
+  reactionToast: { position: 'absolute', top: 58, alignSelf: 'center', zIndex: 8, backgroundColor: 'rgba(16,23,37,0.96)', borderWidth: 1, borderColor: '#9c783a', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 9 },
+  reactionToastText: { color: '#F8E5B0', fontSize: 14, fontWeight: '800' },
   quickReactionBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingVertical: 7, backgroundColor: '#101725', borderTopWidth: 1, borderColor: '#29354a' },
   reactionChoice: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#1b2638' },
   reactionEmoji: { fontSize: 23 },
