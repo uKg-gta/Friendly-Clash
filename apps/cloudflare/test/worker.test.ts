@@ -279,6 +279,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
+    third.close(1000, 'Test complete');
     spectator.close(1000, 'Test complete');
   });
 
@@ -508,6 +509,9 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const hostAfterGuest = waitForMessage(host, 'lobby_state');
     const guest = await connectPlayer(result.roomCode, 'guest-token');
     await hostAfterGuest;
+    const hostAfterThird = waitForMessage(host, 'lobby_state');
+    const third = await connectPlayer(result.roomCode, 'player-three-token');
+    await hostAfterThird;
 
     const spectatorResponse = await exports.default.fetch(
       `https://friendly-clash.test/api/rooms/${result.roomCode}/connect?spectator=1`,
@@ -524,9 +528,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     const hostChat = waitForMessage(host, 'chat_message');
     const guestChat = waitForMessage(guest, 'chat_message');
+    const thirdChat = waitForMessage(third, 'chat_message');
     const spectatorChat = waitForMessage(spectator, 'chat_message');
     host.send(JSON.stringify({ type: 'send_chat', text: 'Hello room' }));
-    for (const envelope of await Promise.all([hostChat, guestChat, spectatorChat])) {
+    for (const envelope of await Promise.all([hostChat, guestChat, thirdChat, spectatorChat])) {
       expect((envelope.payload as { message: { text: string } }).message.text).toBe('Hello room');
     }
 
@@ -540,10 +545,11 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     const guestInteraction = waitForMessage(guest, 'interaction');
     const noSenderInteraction = expectNoMessage(host, 'interaction');
+    const noThirdInteraction = expectNoMessage(third, 'interaction');
     const noSpectatorInteraction = expectNoMessage(spectator, 'interaction');
     host.send(JSON.stringify({ type: 'send_interaction', interaction: 'wave', targetPlayerId: 'test-guest-user' }));
     expect((await guestInteraction).payload).toMatchObject({ targetPlayerId: 'test-guest-user', interaction: 'wave' });
-    await Promise.all([noSenderInteraction, noSpectatorInteraction]);
+    await Promise.all([noSenderInteraction, noThirdInteraction, noSpectatorInteraction]);
 
     const denied = waitForMessage(spectator, 'room_error');
     spectator.send(JSON.stringify({ type: 'send_chat', text: 'I should not be able to chat' }));
