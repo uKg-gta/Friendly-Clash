@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { LudoPublicView } from '@friendly-clash/game-core';
-import type { LobbyView, RoomSocialChatMessage, ServerPayload } from '@friendly-clash/protocol';
+import type { LobbyView, RoomSocialChatMessage, RoomSocialInteraction, ServerPayload } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
@@ -26,6 +26,9 @@ type Props = {
   onChatRead: () => void;
   onSendChat: (text: string) => void;
   onSendReaction: (emoji: string) => void;
+  onSendInteraction: (targetPlayerId: string, interaction: RoomSocialInteraction) => void;
+  onMuteUser: (targetUserId: string, muted: boolean) => void;
+  onBlockUser: (targetUserId: string, blocked: boolean) => Promise<void>;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   onToggleSound: () => void;
@@ -49,6 +52,9 @@ function LudoGameScreenContent({
   onChatRead,
   onSendChat,
   onSendReaction,
+  onSendInteraction,
+  onMuteUser,
+  onBlockUser,
   soundEnabled,
   hapticsEnabled,
   onToggleSound,
@@ -65,6 +71,9 @@ function LudoGameScreenContent({
   const [chatDraft, setChatDraft] = useState('');
   const [quickReactionsVisible, setQuickReactionsVisible] = useState(false);
   const [fullReactionTrayVisible, setFullReactionTrayVisible] = useState(false);
+  const [actionTargetId, setActionTargetId] = useState<string | null>(null);
+  const [mutedUserIds, setMutedUserIds] = useState<string[]>([]);
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
   const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
   const [board3dEnabled, setBoard3dEnabled] = useState(false);
@@ -302,6 +311,7 @@ function LudoGameScreenContent({
               camera={camera}
               onCameraChange={setCamera}
               onRoll={onRoll}
+              onPlayerLongPress={setActionTargetId}
             />
             {game.phase === 'awaiting_move' && isMyTurn ? (
               <View style={styles.legalMoveDock} pointerEvents="box-none">
@@ -355,6 +365,47 @@ function LudoGameScreenContent({
             </Pressable>
           </View>
         </View>
+
+        <Modal visible={actionTargetId !== null} animationType="fade" transparent onRequestClose={() => setActionTargetId(null)}>
+          <View style={styles.chatBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setActionTargetId(null)} />
+            <View style={styles.playerActionPanel}>
+              <View style={styles.settingsHandle} />
+              <Text style={styles.settingsTitle}>{players.find((player) => player.id === actionTargetId)?.name ?? 'Player'}</Text>
+              <Text style={styles.settingsLabel}>SEND INTERACTION</Text>
+              <View style={styles.playerActionGrid}>
+                {(['wave', 'nudge', 'cheer', 'taunt'] as const).map((interaction) => (
+                  <Pressable key={interaction} accessibilityRole="button" onPress={() => {
+                    if (actionTargetId) onSendInteraction(actionTargetId, interaction);
+                    setActionTargetId(null);
+                  }} style={styles.playerActionButton}>
+                    <Text style={styles.playerActionText}>{interaction.toUpperCase()}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable accessibilityRole="button" style={styles.playerActionButton} onPress={() => {
+                if (!actionTargetId) return;
+                const muted = !mutedUserIds.includes(actionTargetId);
+                setMutedUserIds((current) => muted ? [...current, actionTargetId] : current.filter((id) => id !== actionTargetId));
+                onMuteUser(actionTargetId, muted);
+              }}>
+                <Text style={styles.playerActionText}>{mutedUserIds.includes(actionTargetId ?? '') ? 'UNMUTE' : 'MUTE'}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.playerActionButton} onPress={() => {
+                if (!actionTargetId) return;
+                const blocked = !blockedUserIds.includes(actionTargetId);
+                void onBlockUser(actionTargetId, blocked).then(() => {
+                  setBlockedUserIds((current) => blocked ? [...current, actionTargetId] : current.filter((id) => id !== actionTargetId));
+                }).catch((error) => Alert.alert('Privacy setting not changed', error instanceof Error ? error.message : 'Try again.'));
+              }}>
+                <Text style={styles.playerActionText}>{blockedUserIds.includes(actionTargetId ?? '') ? 'UNBLOCK' : 'BLOCK'}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setActionTargetId(null)} style={styles.playerActionButton}>
+                <Text style={styles.playerActionText}>CLOSE</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
 
         <Modal visible={chatVisible} animationType="slide" transparent onRequestClose={() => setChatVisible(false)}>
           <View style={styles.chatBackdrop}>
@@ -761,6 +812,10 @@ const styles = StyleSheet.create({
   reactionEmoji: { fontSize: 23 },
   unreadBadge: { position: 'absolute', right: -9, top: -5, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: '#E6BC5C', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   unreadBadgeText: { color: '#18140b', fontSize: 10, fontWeight: '900' },
+  playerActionPanel: { backgroundColor: '#101725', borderRadius: 24, borderWidth: 1, borderColor: '#29354a', margin: 24, padding: 20, gap: 12 },
+  playerActionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  playerActionButton: { minWidth: 48, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: '#354158', backgroundColor: '#172235', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  playerActionText: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
   chatBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   chatPanel: { height: '72%', backgroundColor: '#101725', borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderColor: '#29354a', padding: 18, paddingBottom: 24, gap: 12 },
   chatClose: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
