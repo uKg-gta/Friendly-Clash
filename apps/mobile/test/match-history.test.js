@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendUniqueMatchHistory, getNextMatchHistoryCursor } from '../src/lib/match-history.js';
+import { appendUniqueMatchHistory, getNextMatchHistoryCursor } from '../src/lib/match-history.ts';
 
 const entry = (match_id, ended_at) => ({ match_id, ended_at });
 
