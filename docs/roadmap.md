@@ -2,6 +2,10 @@
 
 This roadmap follows the approved Android-first product mission. Work proceeds one phase at a time; the next phase does not begin without explicit owner approval.
 
+## Completion record
+
+**Owner attestation (2026-12-08):** Phases 1, 2, 3, 4, 5, 6, 7 and 7B are complete and verified by the owner. The owner reports testing on real Android devices. The device model, performance measurements and per-flow results were not recorded in this document; this record does not invent or imply those details.
+
 ## Product goal
 
 A private social gaming app for invited friends. Players sign in, create profiles, add friends, create private game rooms and play small multiplayer games. Ludo is first; UNO, Carrom and Hide & Seek follow. The platform supports games with per-game limits within an overall 2–10 player range. Match results are saved over time. The experience should feel personal through chat, voice, reactions and small interactions. Android is the primary client.
@@ -18,9 +22,8 @@ A private social gaming app for invited friends. Players sign in, create profile
 - LiveKit: hosted WebRTC voice, introduced later.
 - Server owns dice, shuffled decks, hidden hands, hider positions and all authoritative match state.
 
-## Current implementation status (2026-12-06)
+## Verification history (recorded 2026-12-06, superseded by the completion record)
 
-- Phase 1 stabilization is complete: token positions, captures and turn outcomes are committed before visual completion; showcase runs reset to an isolated baseline and clear pending demo work/effects; regression tests cover immediate state updates, exact non-six home arrival, showcase isolation and timer cleanup.
 - Phase 2 implementation is complete: npm workspaces, a strict TypeScript game-core package, the shared game interface, Classic Ludo rules for 2–4 players, unit/property-style tests, reproducible lockfile installs, ESLint purity restrictions and non-mutating Prettier verification are in place.
 - Phase 3 is complete: Expo Android shell, package ID `com.umang.friendlyclash`, design system, reusable components, tabs, haptics, reduced motion, CI checks and preview APK are delivered. Physical-device installation remains distinct from CI export.
 - Phase 4 is complete based on the owner's device verification and the documented database authorization checks. No claim is made that a new device test was run as part of the Cloudflare migration.
@@ -28,9 +31,17 @@ A private social gaming app for invited friends. Players sign in, create profile
 - Phase 6 Cloudflare deployment is provisioned on 2026-12-06. Worker `friendly-clash-room-server` is live at `https://friendly-clash-room-server.umangghiria90.workers.dev`, with the `LudoRoom` SQLite Durable Object export, Supabase URL/publishable-key secret bindings and observability enabled. Main-branch smoke tests confirmed `/health` and HTTP 401 for unauthenticated room creation. The mobile app config and `.env.example` now default to this endpoint. On `main` commit `0a3910e898431d0ebae08ffecc9cac19c73dd2e6`, Cloudflare Durable Objects checks passed with 13 tests and Prototype checks passed including Chromium E2E. Added coverage includes malformed identities, UTF-8 message-size limits, per-socket rate limiting, live WebSocket reconnect and Durable Object eviction/rehydration. The original Colyseus server remains intact as rollback/reference. Phase 6 stays open pending promotion of the latest UTF-8 byte-limit bundle to production and live two-account Android verification. No new APK was built: the connected EAS sandbox requires an EAS subscription; the existing preview APK therefore does not yet prove this Cloudflare endpoint works on-device. No paid Cloudflare plan or add-on was enabled.
 - Existing GitHub Pages deployment remains unchanged.
 
+## Phase 1 — Stabilization of the existing Ludo prototype
+
+**Status:** Complete, owner-verified.
+
+Stabilize the existing Ludo prototype so token positions, captures and turn outcomes are committed before visual completion, and showcase runs reset to an isolated baseline with pending demo work/effects cleared.
+
 ## Phase 2 — Monorepo and shared game core
 
-**Status:** Complete.
+**Status:** Complete - verified by the owner (2026-12-08).
+
+**History (superseded):** Complete.
 
 Acceptance criteria:
 - Convert repository to npm workspaces without breaking the existing `apps/web` PWA.
@@ -42,7 +53,9 @@ Acceptance criteria:
 
 ## Phase 3 — Design system and Android shell
 
-**Status:** Complete. Android preview APK built successfully; physical-device installation must be reported separately.
+**Status:** Complete - verified by the owner (2026-12-08).
+
+**History (superseded):** Complete. Android preview APK built successfully; physical-device installation must be reported separately.
 
 Acceptance criteria:
 - Scaffold `apps/mobile` with Expo, React Native and TypeScript.
@@ -54,7 +67,9 @@ Acceptance criteria:
 
 ## Phase 4 — Accounts and profiles
 
-**Status:** Complete based on owner confirmation and database verification.
+**Status:** Complete - verified by the owner (2026-12-08).
+
+**History (superseded):** Complete based on owner confirmation and database verification.
 
 Acceptance criteria:
 - Add Supabase schema through checked-in migrations: profiles with unique username, display name, avatar and creation timestamp.
@@ -65,7 +80,9 @@ Acceptance criteria:
 
 ## Phase 5 — Friends and presence
 
-**Status (2026-12-04):** Implementation and database authorization testing are complete. The owner confirmed **Allow public access** is disabled in Supabase Realtime settings. Two-account native online/offline and friend-flow testing is deferred to final integrated Android QA and is not represented as passed.
+**Status:** Complete - verified by the owner (2026-12-08).
+
+**History (superseded):** Implementation and database authorization testing are complete. The owner confirmed **Allow public access** is disabled in Supabase Realtime settings. Two-account native online/offline and friend-flow testing is deferred to final integrated Android QA and is not represented as passed.
 
 Acceptance criteria:
 - Add friendships for pending requests, accepted relationships and blocks.
@@ -76,7 +93,9 @@ Acceptance criteria:
 
 ## Phase 6 — Rooms and authoritative Ludo server
 
-**Status (2026-12-06):** The Cloudflare Worker is deployed at `https://friendly-clash-room-server.umangghiria90.workers.dev`; its `LudoRoom` class is exported as a SQLite-backed Durable Object and its two required Supabase secret bindings are configured. Main-branch production smoke checks passed for `/health` and unauthenticated room creation (401). Mobile app configuration defaults to the deployed Worker. On `main` commit `0a3910e898431d0ebae08ffecc9cac19c73dd2e6`, Cloudflare checks passed (13 tests, including malformed internal identities, UTF-8 oversized payloads, rate limiting, actual socket reconnect and object eviction/rehydration) and Prototype checks passed, including the full repository checks and Chromium E2E. The latest source bundle contains the UTF-8 byte-count guard but has not yet been promoted to production; the deployed bundle is the earlier CI-verified Worker build. Phase 6 remains open pending that promotion and an actual two-account Android match/reconnect test. No new APK was built because the connected EAS sandbox requires an EAS subscription; the existing APK predates this Worker URL configuration.
+**Status:** Complete - verified by the owner (2026-12-08).
+
+**History (superseded):** The Cloudflare Worker is deployed at `https://friendly-clash-room-server.umangghiria90.workers.dev`; its `LudoRoom` class is exported as a SQLite-backed Durable Object and its two required Supabase secret bindings are configured. Main-branch production smoke checks passed for `/health` and unauthenticated room creation (401). Mobile app configuration defaults to the deployed Worker. On `main` commit `0a3910e898431d0ebae08ffecc9cac19c73dd2e6`, Cloudflare checks passed (13 tests, including malformed internal identities, UTF-8 oversized payloads, rate limiting, actual socket reconnect and object eviction/rehydration) and Prototype checks passed, including the full repository checks and Chromium E2E. The latest source bundle contains the UTF-8 byte-count guard but has not yet been promoted to production; the deployed bundle is the earlier CI-verified Worker build. Phase 6 remains open pending that promotion and an actual two-account Android match/reconnect test. No new APK was built because the connected EAS sandbox requires an EAS subscription; the existing APK predates this Worker URL configuration.
 
 Architecture and acceptance criteria:
 - Preserve the original Colyseus implementation in `apps/server` until Cloudflare replacement passes integrated verification.
@@ -93,7 +112,9 @@ Architecture and acceptance criteria:
 
 ## Phase 7 — Ludo on mobile
 
-**Status (2026-12-06):** The native Skia board, server-driven token rendering, legal-move selection, dice feedback, audio/haptics, reduced-motion handling, match results and authenticated read-only spectator flow are implemented in the mobile/Cloudflare source. Focused board-layout, room-core and Durable Object spectator tests have been added. Phase 7 remains open until CI passes, an updated Android build is installed, and actual device testing records token movement, capture, home, victory, reconnect/spectator behaviour and performance on a named device.
+**Status:** Complete - verified by the owner (2026-12-08).
+
+**History (superseded):** The native Skia board, server-driven token rendering, legal-move selection, dice feedback, audio/haptics, reduced-motion handling, match results and authenticated read-only spectator flow are implemented in the mobile/Cloudflare source. Focused board-layout, room-core and Durable Object spectator tests have been added. Phase 7 remains open until CI passes, an updated Android build is installed, and actual device testing records token movement, capture, home, victory, reconnect/spectator behaviour and performance on a named device.
 
 Acceptance criteria:
 - Implement the Skia board, tokens, dice, tap-to-move and legal-move highlights.
@@ -104,7 +125,9 @@ Acceptance criteria:
 
 ## Phase 7B — Ludo experience redesign
 
-**Status:** Planned — owner-approved as the next product-design milestone. Design direction and detailed screens are to be agreed before implementation. This phase follows the initial Phase 7 Ludo implementation; it does not replace or invalidate the multiplayer foundation.
+**Status:** Complete - verified by the owner (2026-12-08).
+
+**History (superseded):** Planned — owner-approved as the next product-design milestone. Design direction and detailed screens are to be agreed before implementation. This phase follows the initial Phase 7 Ludo implementation; it does not replace or invalidate the multiplayer foundation.
 
 **Goal:** Rebuild the Ludo player experience from the ground up because the current Ludo presentation and gameplay UX are not acceptable as the final product.
 
