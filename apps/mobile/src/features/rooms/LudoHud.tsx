@@ -117,6 +117,7 @@ export function LudoHud({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`More actions for ${player.name}`}
+                accessibilityHint="Long press for interactions, mute and block."
                 disabled={player.id === currentUserId}
                 onLongPress={() => onPlayerLongPress(player.id)}
                 style={[styles.avatarRing, { borderColor: active ? COLORS[player.color] : '#39445D' }]}
@@ -205,9 +206,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   avatarRing: {
-    width: 34,
-    height: 34,
-    borderRadius: 18,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
