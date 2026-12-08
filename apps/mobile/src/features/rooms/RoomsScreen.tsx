@@ -33,7 +33,8 @@ export function RoomsScreen() {
   const [chatMessages, setChatMessages] = useState<import('@friendly-clash/protocol').RoomSocialChatMessage[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [mutedUserIds, setMutedUserIds] = useState<string[]>([]);
-  const [latestReaction, setLatestReaction] = useState<ServerPayload<'reaction'> | null>(null);
+  const [reactionQueue, setReactionQueue] = useState<ServerPayload<'reaction'>[]>([]);
+  const latestReaction = reactionQueue[0] ?? null;
   const [latestInteraction, setLatestInteraction] = useState<ServerPayload<'interaction'> | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
   const [gameScreenVisible, setGameScreenVisible] = useState(true);
@@ -75,7 +76,7 @@ export function RoomsScreen() {
       setChatMessages([]);
       setUnreadChatCount(0);
       setMutedUserIds([]);
-      setLatestReaction(null);
+      setReactionQueue([]);
       setLatestInteraction(null);
       setSocialError(null);
       setSpectator(joined.role === 'spectator');
@@ -114,7 +115,7 @@ export function RoomsScreen() {
         setChatMessages((current) => [...current.filter((item) => item.id !== message.id), message].slice(-50));
         if (message.senderId !== session?.user.id) setUnreadChatCount((count) => count + 1);
       });
-      joined.onMessage('reaction', (payload) => { setLatestReaction(payload); if (hapticsEnabledRef.current) void tapFeedback(); });
+      joined.onMessage('reaction', (payload) => { setReactionQueue((current) => [...current, payload].slice(-8)); if (hapticsEnabledRef.current) void tapFeedback(); });
       joined.onMessage('interaction', (payload) => {
         setLatestInteraction(payload);
         if (hapticsEnabledRef.current) void tapFeedback();
@@ -247,9 +248,9 @@ export function RoomsScreen() {
 
   useEffect(() => {
     if (!latestReaction) return;
-    const timeout = setTimeout(() => setLatestReaction(null), 2_200);
+    const timeout = setTimeout(() => setReactionQueue((current) => current.slice(1)), 2_200);
     return () => clearTimeout(timeout);
-  }, [latestReaction]);
+  }, [latestReaction?.sentAt, latestReaction?.senderId, latestReaction?.emoji]);
 
   useEffect(() => {
     if (!socialError) return;
