@@ -51,6 +51,7 @@ test('native graphics dependencies are declared by the mobile workspace', () => 
 test('the 3D polish pass keeps presentation client-only and preserves accessible movement', () => {
   const scene = source('LudoScene3D.tsx');
   const screen = source('LudoGameScreen.tsx');
+  const hud = source('LudoHud.tsx');
   const fallback = source('LudoBoard.tsx');
   const rooms = source('RoomsScreen.tsx');
   const appConfig = JSON.parse(readFileSync(resolve(here, '../app.json'), 'utf8'));
@@ -74,7 +75,7 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.match(scene, /THREE\.ColorManagement\.enabled = false/);
   assert.doesNotMatch(scene, /requestAnimationFrame\(animate\)/);
   assert.match(screen, /turnSecondsRemaining/);
-  assert.match(screen, /!player\.connected/);
+  assert.match(hud, /!player\.connected/);
   assert.match(screen, /setSceneErrorDismissed\(true\)/);
   assert.match(screen, /minHeight: 48/);
   assert.match(fallback, /PLAYER_SYMBOLS/);
