@@ -1,7 +1,7 @@
 import { exports } from 'cloudflare:workers';
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { RoomSnapshot } from '@friendly-clash/room-core';
-import { verifyResultRequest } from '../../../supabase/functions/record-match-result/signature.js';
+import { verifyResultRequest } from '../../../supabase/functions/record-match-result/signature.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
