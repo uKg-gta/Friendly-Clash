@@ -71,6 +71,15 @@ function consumeWindow(
   return { ...windows, [key]: [...retained, now] };
 }
 
+function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (const character of value) {
+    const codePoint = character.codePointAt(0)!;
+    bytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
+  }
+  return bytes;
+}
+
 export function recordChatMessage(
   state: RoomSocialState,
   input: { readonly senderId: string; readonly senderName: string; readonly text: string; readonly now: number },
@@ -80,7 +89,7 @@ export function recordChatMessage(
   const text = input.text.trim();
   if (!text) throw new SocialRuleError('INVALID_CHAT', 'Chat messages cannot be empty.');
   if (/[\u0000-\u001F\u007F-\u009F]/u.test(text)) throw new SocialRuleError('INVALID_CHAT', 'Chat messages cannot contain control characters.');
-  if (Array.from(text).length > 200 || new TextEncoder().encode(text).byteLength > 800) {
+  if (Array.from(text).length > 200 || utf8ByteLength(text) > 800) {
     throw new SocialRuleError('CHAT_TOO_LONG', 'Chat messages must be at most 200 characters and 800 bytes.');
   }
   const message: RoomSocialChatMessage = {
