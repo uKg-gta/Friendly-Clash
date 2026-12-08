@@ -158,6 +158,7 @@ export class LudoRoom extends DurableObject<Env> {
     if (!this.snapshot) return new Response('Room not found.', { status: 404 });
 
     const blockList = this.parseBlockList(request.headers.get('X-FC-Block-List'));
+    const blockListFetchedAt = this.parseBlockListFetchedAt(request.headers.get('X-FC-Block-List-Fetched-At'));
 
     const pair = new WebSocketPair();
     const client = pair[0];
@@ -172,7 +173,7 @@ export class LudoRoom extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(attachment);
     this.sessions.set(server, attachment);
-    await this.authenticateSocket(server, attachment, identity, requestedSpectator, blockList);
+    await this.authenticateSocket(server, attachment, identity, requestedSpectator, blockList, blockListFetchedAt);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -414,6 +415,7 @@ export class LudoRoom extends DurableObject<Env> {
     identity: PlayerIdentity,
     requestedSpectator: boolean,
     blockList: string[] | null,
+    blockListFetchedAt: number | null,
   ): Promise<void> {
     const state = this.snapshot;
     if (!state) {
@@ -443,7 +445,7 @@ export class LudoRoom extends DurableObject<Env> {
         await this.scheduleNextAlarm();
       }
       if (this.snapshot?.social?.lifecycle === 'active') {
-        const social = setSocialPrivacy(this.socialState(), identity.userId, blockList !== null, blockList ?? []);
+        const social = setSocialPrivacy(this.socialState(), identity.userId, blockList !== null && blockListFetchedAt !== null, blockList ?? [], blockListFetchedAt ?? Date.now());
         this.commit({ ...this.snapshot, social });
       }
       this.send(socket, { type: 'authenticated', roomCode: next.roomCode, role: spectator ? 'spectator' : 'player' });
@@ -510,7 +512,7 @@ export class LudoRoom extends DurableObject<Env> {
     }
     this.commit({
       ...state,
-      social: setSocialPrivacy(this.socialState(), input.userId, false, []),
+      social: setSocialPrivacy(this.socialState(), input.userId, false, [], Date.now(), true),
     });
   }
 
@@ -524,7 +526,7 @@ export class LudoRoom extends DurableObject<Env> {
     if (!this.isValidBlockList(input.blockedUserIds)) throw new Error('The refreshed block list is malformed.');
     this.commit({
       ...state,
-      social: setSocialPrivacy(this.socialState(), input.userId, true, input.blockedUserIds),
+      social: setSocialPrivacy(this.socialState(), input.userId, true, input.blockedUserIds, Date.now(), false, true),
     });
   }
 
@@ -549,6 +551,12 @@ export class LudoRoom extends DurableObject<Env> {
     } catch {
       return null;
     }
+  }
+
+  private parseBlockListFetchedAt(value: string | null): number | null {
+    if (value === null) return null;
+    const timestamp = Number(value);
+    return Number.isFinite(timestamp) && timestamp > 0 && timestamp <= Date.now() + 1_000 ? timestamp : null;
   }
 
   private socialState(): RoomSocialState {
