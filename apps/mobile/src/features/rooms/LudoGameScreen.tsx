@@ -2,7 +2,7 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState } from 're
 import * as SecureStore from 'expo-secure-store';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
-import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
+import type { LudoPublicView } from '@friendly-clash/game-core';
 import type { LobbyView, ServerPayload } from '@friendly-clash/protocol';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LudoBoard } from './LudoBoard';
@@ -30,24 +30,6 @@ type Props = {
   onExit: () => void;
   onBackToRoom: () => void;
 };
-
-const PLAYER_COLOR: Record<LudoPlayerColor, string> = {
-  red: '#E54858',
-  green: '#22B573',
-  yellow: '#EAB839',
-  blue: '#4B7CF0',
-};
-
-function initials(name: string): string {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part.charAt(0).toUpperCase())
-      .join('') || '?'
-  );
-}
 
 function LudoGameScreenContent({
   visible,
@@ -125,7 +107,6 @@ function LudoGameScreenContent({
       }),
     [currentUserId, game.players, lobby],
   );
-  const localPlayer = players.find((player) => player.id === currentUserId);
   useEffect(() => {
     let active = true;
     void SecureStore.getItemAsync('ludo.auto-move-single')
@@ -167,7 +148,6 @@ function LudoGameScreenContent({
     onMove(tokenIndex);
   }, [autoMoveSingle, spectator, isMyTurn, game.gameId, game.currentPlayerId, game.phase, game.legalTokenIndices, game.diceValue, onMove]);
 
-  const canRoll = isMyTurn && game.phase === 'awaiting_roll';
   const winners = game.phase === 'finished' ? players.filter((player) => player.id === game.winnerId) : [];
 
   const confirmExit = () => {
