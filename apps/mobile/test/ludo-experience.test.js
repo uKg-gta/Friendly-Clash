@@ -112,5 +112,7 @@ test('Phase 8 wires in-match chat, unread state, reactions, player actions and p
   assert.match(screen, /onBlockUser/);
   assert.match(screen, /allReactions = \[/);
   assert.match(hud, /onPlayerLongPress: \(playerId: string\) => void/);
+  assert.match(hud, /avatarRing:\s*\{\s*width: 48/);
+  assert.match(rooms, /hapticsEnabledRef\.current/);
   assert.match(client, /setBlockedUser\(targetUserId: string, blocked: boolean\)/);
 });
