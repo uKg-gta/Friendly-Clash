@@ -49,9 +49,9 @@ select throws_ok($$
     "matchId":"60000000-0000-4000-8000-000000000001",
     "game":"ludo","roomCode":"room000001",
     "startedAt":"2026-12-01T10:00:00Z","endedAt":"2026-12-01T10:05:00Z",
-    "status":"finished","resultSummary":{"winnerId":"50000000-0000-4000-8000-000000000002","reason":"forged"},
+    "status":"finished","resultSummary":{"winnerId":"50000000-0000-4000-8000-000000000001","reason":"game_won"},
     "players":[
-      {"userId":"50000000-0000-4000-8000-000000000001","seat":1,"colour":"red","placement":1,"won":true,"stats":{"rolls":12,"sixes":2,"captures":1}},
+      {"userId":"50000000-0000-4000-8000-000000000001","seat":1,"colour":"red","placement":1,"won":true,"stats":{"rolls":13,"sixes":2,"captures":1}},
       {"userId":"50000000-0000-4000-8000-000000000002","seat":2,"colour":"green","placement":2,"won":false,"stats":{"rolls":10,"sixes":1,"captures":0}}
     ]
   }'::jsonb)
