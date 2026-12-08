@@ -1,9 +1,11 @@
 import { exports } from 'cloudflare:workers';
-import { evictDurableObject } from 'cloudflare:test';
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import type { RoomSnapshot } from '@friendly-clash/room-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
 type TestWorkerExports = { LudoRoom: { getByName(name: string): DurableRoomStub } };
+type TestRoomInternals = { initialized: Promise<void>; snapshot: RoomSnapshot | null; commit(next: RoomSnapshot): void };
 const testExports = exports as unknown as TestWorkerExports;
 
 type RoomEnvelope = {
@@ -73,6 +75,31 @@ function expectNoMessage(socket: WebSocket, type: string, durationMs = 150): Pro
     }, durationMs);
     socket.addEventListener('message', listener);
   });
+}
+
+
+async function createStartedRoom(): Promise<{ roomCode: string; host: WebSocket; guest: WebSocket }> {
+  const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+    method: 'POST', headers: bearerHeaders('host-token'),
+  });
+  const { roomCode } = await created.json() as { roomCode: string };
+  const host = await connectPlayer(roomCode, 'host-token');
+  const hostAfterGuest = waitForMessage(host, 'lobby_state');
+  const guest = await connectPlayer(roomCode, 'guest-token');
+  await hostAfterGuest;
+  const hostReady = waitForMessage(host, 'lobby_state');
+  const guestReady = waitForMessage(guest, 'lobby_state');
+  host.send(JSON.stringify({ type: 'ready', ready: true }));
+  await Promise.all([hostReady, guestReady]);
+  const hostReadyAgain = waitForMessage(host, 'lobby_state');
+  const guestReadyAgain = waitForMessage(guest, 'lobby_state');
+  guest.send(JSON.stringify({ type: 'ready', ready: true }));
+  await Promise.all([hostReadyAgain, guestReadyAgain]);
+  const started = waitForMessage(host, 'game_started');
+  const initialGame = waitForMessage(host, 'game_state');
+  host.send(JSON.stringify({ type: 'start' }));
+  await Promise.all([started, initialGame]);
+  return { roomCode, host, guest };
 }
 
 function mockSupabaseUsers(): void {
@@ -712,6 +739,147 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     await noDelivery;
     host.close(1000, 'Test complete');
     malformed.close(1000, 'Test complete');
+  });
+
+  it('cleans chat and closes social features after a normal terminal game action', async () => {
+    mockSupabaseUsers();
+    const { roomCode, host, guest } = await createStartedRoom();
+    const delivered = waitForMessage(host, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'before the winning move' }));
+    await delivered;
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    await runInDurableObject(stub, (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      const state = room.snapshot;
+      if (!state?.gameState) throw new Error('Expected a started match snapshot.');
+      const gameState = {
+        ...state.gameState,
+        tokens: state.gameState.tokens.map((tokens, index) => index === 0 ? [56, 56, 56, 55] : tokens),
+        phase: 'awaiting_move' as const,
+        diceValue: 1,
+        legalTokenIndices: [3],
+      };
+      room.commit({ ...state, gameState });
+    });
+    const hostClosed = waitForMessage(host, 'social_closed');
+    const guestClosed = waitForMessage(guest, 'social_closed');
+    host.send(JSON.stringify({ type: 'game_action', action: { type: 'move_token', tokenIndex: 3 } }));
+    await Promise.all([hostClosed, guestClosed]);
+    const persisted = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      return room.snapshot?.social;
+    });
+    expect(persisted).toMatchObject({ lifecycle: 'cleaned', chatHistory: [] });
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('cleans social state when a turn-timeout alarm completes the match', async () => {
+    mockSupabaseUsers();
+    const { roomCode, host, guest } = await createStartedRoom();
+    const delivered = waitForMessage(host, 'chat_message');
+    host.send(JSON.stringify({ type: 'send_chat', text: 'before timeout wins' }));
+    await delivered;
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    await runInDurableObject(stub, async (instance, state) => {
+      const room = instance as unknown as TestRoomInternals;
+      const snapshot = room.snapshot;
+      if (!snapshot?.gameState) throw new Error('Expected a started match snapshot.');
+      const gameState = {
+        ...snapshot.gameState,
+        tokens: snapshot.gameState.tokens.map((tokens, index) => index === 0 ? [56, 56, 56, 55] : tokens),
+        phase: 'awaiting_move' as const,
+        diceValue: 1,
+        legalTokenIndices: [3],
+      };
+      room.commit({ ...snapshot, gameState, turnDeadlineAt: Date.now() - 1 });
+      await state.storage.setAlarm(Date.now() - 1);
+    });
+    const hostClosed = waitForMessage(host, 'social_closed');
+    const guestClosed = waitForMessage(guest, 'social_closed');
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    await Promise.all([hostClosed, guestClosed]);
+    const persisted = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      return room.snapshot?.social;
+    });
+    expect(persisted).toMatchObject({ lifecycle: 'cleaned', chatHistory: [] });
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('restores a terminal marker after eviction and completes social cleanup', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    await runInDurableObject(stub, (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      if (!room.snapshot) throw new Error('Expected a room snapshot.');
+      room.commit({ ...room.snapshot, social: { ...room.snapshot.social, lifecycle: 'terminal' } });
+    });
+    await evictDurableObject(stub);
+    const restored = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      return room.snapshot?.social;
+    });
+    expect(restored).toMatchObject({ lifecycle: 'cleaned', chatHistory: [] });
+    host.close(1000, 'Test complete');
+  });
+
+  it('restores an abandoned marker after eviction and deletes the room state', async () => {
+    mockSupabaseUsers();
+    const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST', headers: bearerHeaders('host-token'),
+    });
+    const { roomCode } = await created.json() as { roomCode: string };
+    const host = await connectPlayer(roomCode, 'host-token');
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    await runInDurableObject(stub, (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      if (!room.snapshot) throw new Error('Expected a room snapshot.');
+      room.commit({ ...room.snapshot, social: { ...room.snapshot.social, lifecycle: 'abandoned' } });
+    });
+    await evictDurableObject(stub);
+    const restored = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      return room.snapshot;
+    });
+    expect(restored).toBeNull();
+    const response = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+      headers: { Upgrade: 'websocket', ...bearerHeaders('host-token') },
+    });
+    expect(response.status).toBe(404);
+    host.close(1000, 'Test complete');
+  });
+
+  it('abandons a match when every player reconnect deadline expires', async () => {
+    mockSupabaseUsers();
+    const { roomCode, host, guest } = await createStartedRoom();
+    const originalTime = Date.now();
+    host.close(1000, 'Disconnected');
+    guest.close(1000, 'Disconnected');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    try {
+      vi.setSystemTime(originalTime + 120_001);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      const snapshot = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        return room.snapshot;
+      });
+      expect(snapshot).toBeNull();
+    } finally {
+      vi.setSystemTime(originalTime);
+    }
   });
 
 });
