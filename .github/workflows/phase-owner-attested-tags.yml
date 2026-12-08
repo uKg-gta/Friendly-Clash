@@ -1,0 +1,38 @@
+name: Create owner-attested phase tags
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  create-tags:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.ref == 'housekeeping/docs-ci-and-phase-records'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the merged commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+      - name: Create annotated owner-attested tags without moving existing tags
+        env:
+          MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          test -n "$MERGE_COMMIT_SHA"
+          for tag in phase-5-done phase-6-done phase-7-done phase-7b-done phase-8-done; do
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+              echo "Keeping existing tag $tag unchanged."
+              continue
+            fi
+            git tag --annotate "$tag" "$MERGE_COMMIT_SHA" --message "owner-attested complete"
+            git push origin "refs/tags/$tag"
+          done
