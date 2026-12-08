@@ -18,6 +18,17 @@ import {
   startMatch,
   type PlayerIdentity,
   type RoomSnapshot,
+  type RoomSocialState,
+  type RoomSocialInteraction,
+  SocialRuleError,
+  createSocialState,
+  cleanSocialState,
+  markSocialLifecycle,
+  setSocialPrivacy,
+  isSocialDeliveryAllowed,
+  recordChatMessage,
+  recordReaction,
+  recordInteraction,
 } from '@friendly-clash/room-core';
 import { parseClientMessage, type ServerMessage } from '@friendly-clash/protocol';
 
@@ -32,6 +43,8 @@ type SessionAttachment = {
   windowStartedAt: number;
   messageCount: number;
   spectator?: boolean;
+  displayName?: string;
+  mutedUserIds?: string[];
 };
 
 function secureRandom(): number {
@@ -47,6 +60,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function errorCode(error: unknown): string {
   if (isRoomRuleError(error)) return error.code;
   if (getLudoRuleError(error)) return error.code;
+  if (error instanceof SocialRuleError) return error.code;
   return 'ROOM_ACTION_FAILED';
 }
 
@@ -83,6 +97,17 @@ export class LudoRoom extends DurableObject<Env> {
         const attachment = socket.deserializeAttachment() as SessionAttachment | null;
         if (attachment) this.sessions.set(socket, attachment);
       }
+      if (!this.snapshot) {
+        this.closeOrphanedSockets();
+        await this.ctx.storage.deleteAlarm();
+        return;
+      }
+      if (!this.snapshot.social) this.commit({ ...this.snapshot, social: createSocialState() });
+      if (this.snapshot.social?.lifecycle === 'abandoned') {
+        await this.finishAbandonment();
+        return;
+      }
+      if (this.snapshot.social?.lifecycle === 'terminal') this.finishTerminalSocialCleanup();
       await this.scheduleNextAlarm();
     });
   }
@@ -126,6 +151,12 @@ export class LudoRoom extends DurableObject<Env> {
 
     if (!this.snapshot) return new Response('Room not found.', { status: 404 });
 
+    const blockList = this.parseBlockList(request.headers.get('X-FC-Block-List'));
+    if (this.snapshot.social?.lifecycle === 'active') {
+      const social = setSocialPrivacy(this.socialState(), identity.userId, blockList !== null, blockList ?? []);
+      this.commit({ ...this.snapshot, social });
+    }
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -133,6 +164,8 @@ export class LudoRoom extends DurableObject<Env> {
       userId: identity.userId,
       windowStartedAt: Date.now(),
       messageCount: 0,
+      displayName: identity.displayName,
+      mutedUserIds: [],
     };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(attachment);
@@ -185,6 +218,7 @@ export class LudoRoom extends DurableObject<Env> {
         case 'sync':
           this.sendLobby(socket);
           this.sendGameState(socket, attachment.userId);
+          this.sendChatHistory(socket, attachment);
           return;
         case 'ready':
           this.commit(setPlayerReady(state, attachment.userId, command.ready));
@@ -206,11 +240,92 @@ export class LudoRoom extends DurableObject<Env> {
         }
         case 'game_action': {
           const transition = applyPlayerAction(state, attachment.userId, command.action, Date.now(), secureRandom);
-          this.commit(transition.snapshot);
+          const next = transition.snapshot.phase === 'finished'
+            ? { ...transition.snapshot, social: markSocialLifecycle(this.socialState(), 'terminal') }
+            : transition.snapshot;
+          this.commit(next);
           this.broadcast({ type: 'game_events', payload: { events: transition.events } });
           this.publishGameStates();
-          this.publishTurnTimer(transition.snapshot);
+          if (transition.snapshot.phase === 'finished') this.broadcastTurnTimerDisabled();
+          else this.publishTurnTimer(transition.snapshot);
+          if (transition.snapshot.phase === 'finished') this.finishTerminalSocialCleanup();
           await this.scheduleNextAlarm();
+          return;
+        }
+        case 'send_chat': {
+          if (attachment.spectator || !state.players.some((player) => player.userId === attachment.userId)) {
+            this.sendError(socket, 'PERMISSION_DENIED', 'Only seated players can send chat messages.');
+            return;
+          }
+          this.requireVerifiedPrivacy(attachment.userId);
+          const accepted = recordChatMessage(this.socialState(), {
+            senderId: attachment.userId,
+            senderName: attachment.displayName ?? state.players.find((player) => player.userId === attachment.userId)?.displayName ?? 'Player',
+            text: command.text,
+            now: Date.now(),
+          });
+          this.commit({ ...state, social: accepted.state });
+          this.broadcastSocial(attachment.userId, { type: 'chat_message', payload: { message: accepted.message } });
+          return;
+        }
+        case 'send_reaction': {
+          this.requireVerifiedPrivacy(attachment.userId);
+          const social = recordReaction(this.socialState(), {
+            senderId: attachment.userId, emoji: command.emoji, now: Date.now(),
+          });
+          this.commit({ ...state, social });
+          this.broadcastSocial(attachment.userId, {
+            type: 'reaction',
+            payload: { senderId: attachment.userId, senderName: attachment.displayName ?? 'Player', emoji: command.emoji, sentAt: Date.now() },
+          });
+          return;
+        }
+        case 'send_interaction': {
+          if (attachment.spectator || !state.players.some((player) => player.userId === attachment.userId)) {
+            this.sendError(socket, 'PERMISSION_DENIED', 'Only seated players can initiate player interactions.');
+            return;
+          }
+          if (command.targetPlayerId === attachment.userId ||
+              !state.players.some((player) => player.userId === command.targetPlayerId)) {
+            this.sendError(socket, 'INVALID_INTERACTION', 'Choose another seated player in this room.');
+            return;
+          }
+          this.requireVerifiedPrivacy(attachment.userId);
+          if (!isSocialDeliveryAllowed(this.socialState(), attachment.userId, command.targetPlayerId)) {
+            this.sendError(socket, 'PRIVACY_BLOCKED', 'This interaction is unavailable because a participant has not verified privacy or has blocked the other.');
+            return;
+          }
+          const social = recordInteraction(this.socialState(), {
+            senderId: attachment.userId,
+            targetPlayerId: command.targetPlayerId,
+            interaction: command.interaction,
+            now: Date.now(),
+          });
+          this.commit({ ...state, social });
+          this.broadcastSocial(attachment.userId, {
+            type: 'interaction',
+            payload: {
+              senderId: attachment.userId,
+              senderName: attachment.displayName ?? 'Player',
+              interaction: command.interaction,
+              targetPlayerId: command.targetPlayerId,
+              sentAt: Date.now(),
+            },
+          });
+          return;
+        }
+        case 'set_mute': {
+          if (command.targetUserId === attachment.userId ||
+              (!state.players.some((player) => player.userId === command.targetUserId) &&
+               ![...this.sessions.values()].some((item) => item.userId === command.targetUserId && !item.left))) {
+            this.sendError(socket, 'INVALID_MUTE_TARGET', 'Choose another participant in this room.');
+            return;
+          }
+          const muted = new Set(attachment.mutedUserIds ?? []);
+          if (command.muted) muted.add(command.targetUserId);
+          else muted.delete(command.targetUserId);
+          attachment.mutedUserIds = [...muted];
+          socket.serializeAttachment(attachment);
           return;
         }
         case 'leave_room':
@@ -222,6 +337,7 @@ export class LudoRoom extends DurableObject<Env> {
         socket,
         errorCode(error),
         error instanceof Error ? error.message : 'The room action could not be completed.',
+        error instanceof SocialRuleError ? error.retryAfterMs : undefined,
       );
     }
   }
@@ -257,18 +373,35 @@ export class LudoRoom extends DurableObject<Env> {
     await this.initialized;
     if (!this.snapshot) return;
 
-    const result = applyRoomAlarm(this.snapshot, Date.now(), secureRandom);
+    const now = Date.now();
+    const result = applyRoomAlarm(this.snapshot, now, secureRandom);
     if (result.timedOutPlayerId && result.events.length > 0) {
       this.broadcast({ type: 'turn_timed_out', payload: { playerId: result.timedOutPlayerId } });
       this.broadcast({ type: 'game_events', payload: { events: result.events } });
     }
 
     if (result.changed) {
-      this.commit(result.snapshot);
+      const next = result.snapshot.phase === 'finished'
+        ? { ...result.snapshot, social: markSocialLifecycle(this.socialState(), 'terminal') }
+        : result.snapshot;
+      this.commit(next);
       this.publishLobby();
       this.publishGameStates();
       if (result.snapshot.phase === 'finished') this.broadcastTurnTimerDisabled();
       else this.publishTurnTimer(result.snapshot);
+    }
+    if (this.snapshot?.phase === 'finished' && this.socialState().lifecycle === 'terminal') {
+      this.finishTerminalSocialCleanup();
+      await this.scheduleNextAlarm();
+      return;
+    }
+    if (this.snapshot?.phase === 'lobby' && this.snapshot.players.length === 0) {
+      await this.abandonRoom(this.snapshot);
+      return;
+    }
+    if (this.snapshot && this.isAllMatchPlayersExpired(this.snapshot, now)) {
+      await this.abandonRoom(this.snapshot);
+      return;
     }
     await this.scheduleNextAlarm();
   }
@@ -295,6 +428,8 @@ export class LudoRoom extends DurableObject<Env> {
       const next = spectator ? state : connectPlayer(state, identity, Date.now(), hasActiveSocket);
       attachment.left = false;
       attachment.replaced = false;
+      attachment.displayName = identity.displayName;
+      attachment.mutedUserIds ??= [];
       attachment.spectator = spectator;
       socket.serializeAttachment(attachment);
       this.sessions.set(socket, attachment);
@@ -307,6 +442,7 @@ export class LudoRoom extends DurableObject<Env> {
       if (spectator) this.sendLobby(socket);
       this.sendGameState(socket, identity.userId);
       this.sendTurnTimer(socket, next);
+      this.sendChatHistory(socket, attachment);
     } catch (error) {
       this.rejectSocket(
         socket,
@@ -330,10 +466,14 @@ export class LudoRoom extends DurableObject<Env> {
     socket.serializeAttachment(attachment);
     this.sessions.delete(socket);
     const next = leavePlayer(this.snapshot, attachment.userId, Date.now(), RECONNECT_GRACE_MS);
+    socket.close(1000, 'Left room');
+    if (next.phase === 'lobby' && next.players.length === 0) {
+      await this.abandonRoom(next);
+      return;
+    }
     this.commit(next);
     this.publishLobby();
     await this.scheduleNextAlarm();
-    socket.close(1000, 'Left room');
   }
 
   private async scheduleNextAlarm(): Promise<void> {
@@ -344,6 +484,131 @@ export class LudoRoom extends DurableObject<Env> {
       return;
     }
     await this.ctx.storage.setAlarm(nextAlarmAt);
+  }
+
+  async preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<void> {
+    await this.initialized;
+    const state = this.snapshot;
+    if (!state || state.social?.lifecycle !== 'active') throw new Error('Social actions are not available in this room.');
+    if (!this.hasActiveParticipantSession(input.userId) || !this.hasActiveParticipantSession(input.targetUserId) || input.userId === input.targetUserId) {
+      throw new Error('Both accounts must be connected participants in this room.');
+    }
+    this.commit({
+      ...state,
+      social: setSocialPrivacy(this.socialState(), input.userId, false, []),
+    });
+  }
+
+  async applyPrivacyBlockList(input: { userId: string; targetUserId: string; blockedUserIds: string[] }): Promise<void> {
+    await this.initialized;
+    const state = this.snapshot;
+    if (!state || state.social?.lifecycle !== 'active') throw new Error('Social actions are not available in this room.');
+    if (!this.hasActiveParticipantSession(input.userId) || !this.hasActiveParticipantSession(input.targetUserId) || input.userId === input.targetUserId) {
+      throw new Error('The room participants changed before the privacy update was applied.');
+    }
+    if (!this.isValidBlockList(input.blockedUserIds)) throw new Error('The refreshed block list is malformed.');
+    this.commit({
+      ...state,
+      social: setSocialPrivacy(this.socialState(), input.userId, true, input.blockedUserIds),
+    });
+  }
+
+  private hasActiveParticipantSession(userId: string): boolean {
+    return [...this.sessions.values()].some((attachment) => attachment.userId === userId && !attachment.left);
+  }
+
+  private isUuid(value: unknown): value is string {
+    return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  }
+
+  private isValidBlockList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.length <= 100 &&
+      value.every((entry) => this.isUuid(entry)) && new Set(value).size === value.length;
+  }
+
+  private parseBlockList(value: string | null): string[] | null {
+    if (value === null) return null;
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return this.isValidBlockList(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private socialState(): RoomSocialState {
+    return this.snapshot?.social ?? createSocialState();
+  }
+
+  private requireVerifiedPrivacy(userId: string): void {
+    const state = this.socialState();
+    if (state.lifecycle !== 'active') throw new SocialRuleError('SOCIAL_CLOSED', 'Social features are closed for this match.');
+    if (!state.privacyByUser[userId]?.verified) {
+      throw new SocialRuleError('SOCIAL_CLOSED', 'Privacy verification is unavailable. Reconnect when your connection is restored.');
+    }
+  }
+
+  private broadcastSocial(senderId: string, message: ServerMessage): void {
+    const social = this.socialState();
+    for (const [socket, attachment] of this.sessions.entries()) {
+      if (!attachment.userId) continue;
+      if (!isSocialDeliveryAllowed(social, senderId, attachment.userId, attachment.mutedUserIds ?? [])) continue;
+      this.send(socket, message);
+    }
+  }
+
+  private sendChatHistory(socket: WebSocket, attachment: SessionAttachment): void {
+    const social = this.socialState();
+    if (!social.privacyByUser[attachment.userId]?.verified || social.lifecycle !== 'active') {
+      this.send(socket, { type: 'chat_history', payload: { messages: [] } });
+      return;
+    }
+    const messages = social.chatHistory.filter((message) =>
+      isSocialDeliveryAllowed(social, message.senderId, attachment.userId, attachment.mutedUserIds ?? []),
+    );
+    this.send(socket, { type: 'chat_history', payload: { messages } });
+  }
+
+  private closeOrphanedSockets(): void {
+    for (const socket of this.ctx.getWebSockets()) {
+      try { socket.close(4404, 'Room no longer exists'); } catch { /* already closed */ }
+    }
+    this.sessions.clear();
+  }
+
+  private finishTerminalSocialCleanup(): void {
+    const state = this.snapshot;
+    if (!state) return;
+    const social = this.socialState();
+    if (social.lifecycle === 'cleaned') return;
+    this.commit({ ...state, social: cleanSocialState('cleaned') });
+    this.broadcast({ type: 'social_closed', payload: { reason: 'match_finished' } });
+  }
+
+  private async abandonRoom(state: RoomSnapshot): Promise<void> {
+    const social = markSocialLifecycle(state.social ?? createSocialState(), 'abandoned');
+    this.commit({ ...state, social });
+    await this.finishAbandonment();
+  }
+
+  private async finishAbandonment(): Promise<void> {
+    const state = this.snapshot;
+    if (!state) return;
+    this.commit({ ...state, social: cleanSocialState('abandoned') });
+    for (const socket of this.ctx.getWebSockets()) {
+      try { socket.close(4404, 'Room abandoned'); } catch { /* already closed */ }
+    }
+    this.sessions.clear();
+    this.ctx.storage.sql.exec('DELETE FROM room_state WHERE id = 1');
+    this.snapshot = null;
+    await this.ctx.storage.deleteAlarm();
+  }
+
+  private isAllMatchPlayersExpired(state: RoomSnapshot, now: number): boolean {
+    return state.phase === 'playing' && state.players.length > 0 &&
+      state.players.every((player) => !player.connected &&
+        typeof state.offlineUntil[player.userId] === 'number' &&
+        state.offlineUntil[player.userId]! <= now);
   }
 
   private sendLobby(socket: WebSocket): void {
@@ -409,8 +674,8 @@ export class LudoRoom extends DurableObject<Env> {
     }
   }
 
-  private sendError(socket: WebSocket, code: string, message: string): void {
-    this.send(socket, { type: 'room_error', payload: { code, message } });
+  private sendError(socket: WebSocket, code: string, message: string, retryAfterMs?: number): void {
+    this.send(socket, { type: 'room_error', payload: { code, message, ...(retryAfterMs === undefined ? {} : { retryAfterMs }) } });
   }
 
   private rateLimited(socket: WebSocket, attachment: SessionAttachment): boolean {
