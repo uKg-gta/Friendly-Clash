@@ -429,7 +429,8 @@ export class LudoRoom extends DurableObject<Env> {
 
     try {
       const alreadySeated = state.players.some((player) => player.userId === identity.userId);
-      const spectator = !alreadySeated && (requestedSpectator || state.phase !== 'lobby');
+      // An account may open additional explicitly read-only sessions without claiming another seat.
+      const spectator = requestedSpectator || (!alreadySeated && state.phase !== 'lobby');
       const next = spectator ? state : connectPlayer(state, identity, Date.now(), hasActiveSocket);
       attachment.left = false;
       attachment.replaced = false;
