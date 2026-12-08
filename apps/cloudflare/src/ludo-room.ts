@@ -44,6 +44,7 @@ type SessionAttachment = {
   spectator?: boolean;
   displayName?: string;
   mutedUserIds?: string[];
+  authenticated?: boolean;
 };
 
 function secureRandom(): number {
@@ -151,10 +152,6 @@ export class LudoRoom extends DurableObject<Env> {
     if (!this.snapshot) return new Response('Room not found.', { status: 404 });
 
     const blockList = this.parseBlockList(request.headers.get('X-FC-Block-List'));
-    if (this.snapshot.social?.lifecycle === 'active') {
-      const social = setSocialPrivacy(this.socialState(), identity.userId, blockList !== null, blockList ?? []);
-      this.commit({ ...this.snapshot, social });
-    }
 
     const pair = new WebSocketPair();
     const client = pair[0];
@@ -169,14 +166,14 @@ export class LudoRoom extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(attachment);
     this.sessions.set(server, attachment);
-    await this.authenticateSocket(server, attachment, identity, requestedSpectator);
+    await this.authenticateSocket(server, attachment, identity, requestedSpectator, blockList);
     return new Response(null, { status: 101, webSocket: client });
   }
 
   override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
     await this.initialized;
     const attachment = this.sessions.get(socket) ?? (socket.deserializeAttachment() as SessionAttachment | null);
-    if (!attachment || !this.snapshot) {
+    if (!attachment?.authenticated || !this.snapshot) {
       this.sendError(socket, 'ROOM_NOT_FOUND', 'This room is no longer available.');
       socket.close(4404, 'Room not found');
       return;
@@ -356,7 +353,7 @@ export class LudoRoom extends DurableObject<Env> {
     await this.initialized;
     const attachment = this.sessions.get(socket) ?? (socket.deserializeAttachment() as SessionAttachment | null);
     this.sessions.delete(socket);
-    if (!attachment?.userId || attachment.left || attachment.replaced || !this.snapshot) return;
+    if (!attachment?.authenticated || !attachment.userId || attachment.left || attachment.replaced || !this.snapshot) return;
 
     const anotherSession = [...this.sessions.entries()].some(
       ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.userId === attachment.userId,
@@ -410,6 +407,7 @@ export class LudoRoom extends DurableObject<Env> {
     attachment: SessionAttachment,
     identity: PlayerIdentity,
     requestedSpectator: boolean,
+    blockList: string[] | null,
   ): Promise<void> {
     const state = this.snapshot;
     if (!state) {
@@ -418,7 +416,7 @@ export class LudoRoom extends DurableObject<Env> {
     }
 
     const hasActiveSocket = [...this.sessions.entries()].some(
-      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.userId === identity.userId,
+      ([otherSocket, otherAttachment]) => otherSocket !== socket && otherAttachment.authenticated && otherAttachment.userId === identity.userId,
     );
 
     try {
@@ -430,12 +428,17 @@ export class LudoRoom extends DurableObject<Env> {
       attachment.displayName = identity.displayName;
       attachment.mutedUserIds ??= [];
       attachment.spectator = spectator;
+      attachment.authenticated = true;
       socket.serializeAttachment(attachment);
       this.sessions.set(socket, attachment);
       if (!spectator) {
         this.commit(next);
         this.publishLobby();
         await this.scheduleNextAlarm();
+      }
+      if (this.snapshot?.social?.lifecycle === 'active') {
+        const social = setSocialPrivacy(this.socialState(), identity.userId, blockList !== null, blockList ?? []);
+        this.commit({ ...this.snapshot, social });
       }
       this.send(socket, { type: 'authenticated', roomCode: next.roomCode, role: spectator ? 'spectator' : 'player' });
       if (spectator) this.sendLobby(socket);
@@ -519,7 +522,7 @@ export class LudoRoom extends DurableObject<Env> {
   }
 
   private hasActiveParticipantSession(userId: string): boolean {
-    return [...this.sessions.values()].some((attachment) => attachment.userId === userId && !attachment.left);
+    return [...this.sessions.values()].some((attachment) => attachment.authenticated && attachment.userId === userId && !attachment.left);
   }
 
   private isUuid(value: unknown): value is string {
