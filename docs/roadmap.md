@@ -132,6 +132,8 @@ Acceptance criteria:
 
 ## Phase 9 — Results, stats and history
 
+**Status (2026-12-09):** Implementation is in PR #33. The approved HMAC-signed Supabase Edge Function result-writer, Durable Object retry outbox, result tables/RLS, player stats and history, friends leaderboard and Phase 9 pgTAP/Worker/mobile tests are in the branch. Phase 9 remains open pending green CI, merge, the required signing-secret configuration and owner-run Android QA from `docs/qa/phase-9.md`. No production migration/function or Worker deployment, APK build, or physical-device verification is claimed by this status.
+
 Acceptance criteria:
 - Add `matches` and `match_players` via migrations.
 - Only the server can write authoritative results.
