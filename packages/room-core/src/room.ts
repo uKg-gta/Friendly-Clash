@@ -27,7 +27,7 @@ export const DEFAULT_TURN_TIMER_SECONDS: TurnTimerSeconds = 60;
 const PLAYER_LIMITS = [2, 3, 4] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
 
-export function createRoomSnapshot(input: { readonly roomCode: string; readonly host: PlayerIdentity }): RoomSnapshot {
+export function createRoomSnapshot(input: { readonly roomCode: string; readonly host: PlayerIdentity; readonly matchId?: string }): RoomSnapshot {
   const host: LobbyPlayer = {
     ...input.host,
     color: LUDO_PLAYER_COLORS[0],
@@ -36,6 +36,9 @@ export function createRoomSnapshot(input: { readonly roomCode: string; readonly 
   };
 
   return {
+    matchId: input.matchId ?? '00000000-0000-4000-8000-000000000000',
+    startedAt: null,
+    endedAt: null,
     roomCode: input.roomCode,
     hostUserId: input.host.userId,
     phase: 'lobby',
@@ -229,7 +232,7 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number):
   const gameState = ludoGame.createInitialState({
     players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
   });
-  return withTurnDeadline({ ...snapshot, phase: 'playing', gameState }, now);
+  return withTurnDeadline({ ...snapshot, phase: 'playing', gameState, startedAt: now, endedAt: null }, now);
 }
 
 export function applyPlayerAction(
@@ -259,6 +262,7 @@ export function applyPlayerAction(
     ...snapshot,
     gameState: transition.state,
     phase: finished ? 'finished' : 'playing',
+    endedAt: finished ? now : snapshot.endedAt,
   };
 
   const shouldResetTimer =
@@ -320,6 +324,7 @@ export function applyRoomAlarm(snapshot: RoomSnapshot, now: number, rng: RandomS
     timedOutPlayerId = getCurrentPlayerId(next.gameState);
     const timeout = autoPlayCurrentTurn(next, rng);
     next = withTurnDeadline(timeout.snapshot, now);
+    if (next.phase === 'finished') next = { ...next, endedAt: now };
     events = timeout.events;
     changed = true;
   }
