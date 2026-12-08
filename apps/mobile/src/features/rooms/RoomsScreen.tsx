@@ -30,6 +30,8 @@ export function RoomsScreen() {
   const [game, setGame] = useState<LudoPublicView | null>(null);
   const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
   const [diceRollSequence, setDiceRollSequence] = useState(0);
+  const [chatMessages, setChatMessages] = useState<import('@friendly-clash/protocol').RoomSocialChatMessage[]>([]);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [gameScreenVisible, setGameScreenVisible] = useState(true);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -66,6 +68,8 @@ export function RoomsScreen() {
       setGame(null);
       setTurnTimer(null);
       setDiceRollSequence(0);
+      setChatMessages([]);
+      setUnreadChatCount(0);
       setSpectator(joined.role === 'spectator');
       setError(null);
       setCode(joined.roomId);
@@ -93,6 +97,14 @@ export function RoomsScreen() {
           return;
         }
         setGame(parsed.value);
+      });
+      joined.onMessage('chat_history', ({ messages }) => {
+        setChatMessages([...messages].slice(-50));
+        setUnreadChatCount(0);
+      });
+      joined.onMessage('chat_message', ({ message }) => {
+        setChatMessages((current) => [...current.filter((item) => item.id !== message.id), message].slice(-50));
+        if (message.senderId !== session?.user.id) setUnreadChatCount((count) => count + 1);
       });
       joined.onMessage('turn_timer', (payload) => setTurnTimer(payload));
       joined.onMessage('turn_timed_out', () => setTurnTimer(null));
@@ -128,7 +140,7 @@ export function RoomsScreen() {
       // Request a fresh per-player snapshot after all listeners are attached.
       joined.send({ type: 'sync' });
     },
-    [playSound],
+    [playSound, session?.user.id],
   );
 
   useEffect(() => {
@@ -391,6 +403,11 @@ export function RoomsScreen() {
           diceRollSequence={diceRollSequence}
           currentUserId={session?.user.id ?? ''}
           spectator={spectator}
+          chatMessages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          onChatRead={() => setUnreadChatCount(0)}
+          onSendChat={(text) => send({ type: 'send_chat', text })}
+          onSendReaction={(emoji) => send({ type: 'send_reaction', emoji })}
           soundEnabled={soundEnabled}
           hapticsEnabled={hapticsEnabled}
           onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
