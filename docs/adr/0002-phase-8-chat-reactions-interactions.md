@@ -5,6 +5,10 @@
 - **Scope:** Phase 8 only; one private Ludo room, ephemeral social events and the match screen
 - **Decision basis:** Repository state inspected on 2026-12-08; see source observations below
 
+## Implementation record
+
+The accepted design is being implemented in PR #30. The branch contains the shared social protocol and room-core rules, the caller-scoped block-list RPC migration, Worker/DO chat and privacy handling, mobile chat/reaction/player-action controls, and the owner Android QA checklist at `docs/qa/phase-8.md`. This record describes implementation scope, not a completion claim: green CI, database migration verification, owner-run physical-device QA and the separate merge gate remain required.
+
 ## Context and verified current behavior
 
 The current transport is one SQLite-backed Durable Object per room. `apps/cloudflare/src/ludo-room.ts` accepts hibernatable WebSockets, restores serialized socket attachments, parses typed `ClientMessage` values and broadcasts typed server messages. The transport caps payloads at 8 KiB and currently applies a 12-message/second per-socket guard. The current `RoomSnapshot` is stored as one JSON row in the DO SQLite table `room_state`.
@@ -201,7 +205,7 @@ Assumptions: **30 chat messages total** and **60 reactions total** in one four-p
 - **360 outbound social frames:** 90 events × 4 recipients (120 chat + 240 reaction deliveries).
 - **450 total WebSocket frames:** 90 inbound + 360 outbound. This excludes gameplay/sync traffic, errors, reconnect history replay and interaction events.
 - **4.5 Durable Object request-equivalents** for incoming social frames: 90 ÷ 20. Outgoing frames are not charged in the DO request dimension.
-- Four connection creations add approximately four DO requests, for approximately **8.5 DO request-equivalents** total in this illustrative social-plus-initial-connections scenario. This excludes room creation, reconnects, alarms and gameplay requests; it is not a whole-match request estimate. It also excludes in-match block/unblock Worker-to-DO RPC calls: Cloudflare counts each separate Durable Object stub RPC method call as one additional DO request, so those privacy actions add request usage beyond 8.5.
+- Four connection creations add approximately four DO requests, for approximately **8.5 DO request-equivalents** total in this illustrative social-plus-initial-connections scenario. This excludes room creation, reconnects, alarms and gameplay requests; it is not a whole-match request estimate. It also excludes in-match block/unblock Worker-to-DO RPC calls: Cloudflare counts each separate Durable Object stub RPC method call as one additional DO request, so those privacy actions add request usage beyond 8.5. The mobile player-action sheet also performs a participant-scoped block-status lookup before showing the current Block/Unblock state; each lookup adds one Worker request, one DO stub RPC request and one caller-JWT `get_my_block_list()` RPC. This optional lookup is not included in the illustrative 8.5 request-equivalents.
 
 **91 additional SQLite row writes — assumptions and exclusions:**
 
@@ -210,7 +214,7 @@ Assumptions: **30 chat messages total** and **60 reactions total** in one four-p
 - One terminal social-state cleanup commit.
 - Total: 30 + 60 + 1 = **91 additional writes per match** over the Phase 6 baseline.
 - This estimate assumes each of the 30 chat messages and 60 reactions is accepted and the stated rate-state persistence strategy is used. It does not add another write for a chat rate bucket separately from its chat append.
-- The 91-write estimate **excludes all interaction traffic** (wave, nudge, cheer, taunt), mute changes, block/unblock updates, block-list refreshes, reconnect replay, error messages, and any extra writes needed by a final implementation. Each additional accepted interaction that commits rate state is an additional snapshot write. It also excludes the existing baseline game's alarm and state writes, which remain in the Phase 6 estimate.
+- The 91-write estimate **excludes all interaction traffic** (wave, nudge, cheer, taunt), mute changes, block/unblock updates, block-list refreshes, reconnect replay, error messages, and any extra writes needed by a final implementation. Each additional accepted interaction that commits rate state is an additional snapshot write. It also excludes the existing baseline game's alarm and state writes, which remain in the Phase 6 estimate. Block-status lookups do not write DO SQLite rows; they do add Worker/DO RPC and Supabase read usage as noted above.
 
 Using the Phase 6 high-side baseline of approximately 320 writes for a long match, the combined modeled total is **approximately 411 row writes per long four-player match** (320 + 91). At 100,000 SQLite rows written/day, 190 × 411 = **78,090 modeled writes/day**, approximately 21.9% below the published quota before any other account usage. Therefore **190 long four-player matches/day is only a provisional planning guardrail**, not verified capacity, an admission limit, concurrency promise or service-level objective. It must not be used as an operational admission threshold until actual account-level DO writes, requests, duration, storage and non-game workload have been measured. Shared account usage and excluded social actions can reduce the available headroom substantially.
 
