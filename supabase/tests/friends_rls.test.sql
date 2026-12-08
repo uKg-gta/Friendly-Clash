@@ -17,8 +17,8 @@ select set_config('test.friend_code_b',(select friend_code from public.profiles 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',true);
 select is(length(public.get_my_friend_code())::integer,16,'signed-in user can retrieve their own share code');
-select throws_ok($update public.profiles set friend_code = repeat('f',16) where id = auth.uid()$,'42501',null,'users cannot change their generated friend code');
-select throws_ok($insert into public.profiles (id,username,display_name,friend_code) values (auth.uid(),'phase5_forged','Forged Friend Code','ffffffffffffffff')$,'42501',null,'users cannot choose a friend code during profile insert');
+select throws_ok($$update public.profiles set friend_code = repeat('f',16) where id = auth.uid()$$,'42501',null,'users cannot change their generated friend code');
+select throws_ok($$insert into public.profiles (id,username,display_name,friend_code) values (auth.uid(),'phase5_forged','Forged Friend Code','ffffffffffffffff')$$,'42501',null,'users cannot choose a friend code during profile insert');
 select is((select count(*)::integer from public.search_friend_profiles('phase5_user_b')),1,'search finds a player by exact username');
 select is((select count(*)::integer from public.search_friend_profiles(current_setting('test.friend_code_b'))),1,'search finds a player by share code');
 select lives_ok($$select public.send_friend_request('30000000-0000-4000-8000-000000000002')$$,'user A can send a friend request');
