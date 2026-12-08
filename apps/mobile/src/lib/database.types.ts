@@ -29,6 +29,41 @@ export type FriendSearchResult = {
   request_direction: string | null;
 };
 
+export type MatchStats = {
+  played: number;
+  won: number;
+  win_rate: number;
+  current_streak: number;
+  best_streak: number;
+};
+
+export type MatchHistoryEntry = {
+  match_id: string;
+  game: string;
+  room_code: string;
+  started_at: string;
+  ended_at: string;
+  status: 'finished' | 'abandoned';
+  result_summary: Json;
+  seat: number;
+  colour: 'red' | 'green' | 'yellow' | 'blue';
+  placement: number | null;
+  won: boolean;
+  stats: Json;
+};
+
+export type FriendsLeaderboardEntry = {
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar_path: string | null;
+  played: number;
+  won: number;
+  win_rate: number;
+  current_streak: number;
+  best_streak: number;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -85,6 +120,36 @@ export type Database = {
         Update: { blocker_id?: string; blocked_id?: string; created_at?: string };
         Relationships: [];
       };
+      matches: {
+        Row: {
+          id: string;
+          game: string;
+          room_code: string;
+          started_at: string;
+          ended_at: string;
+          status: 'finished' | 'abandoned';
+          result_summary: Json;
+          idempotency_hash: string;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      match_players: {
+        Row: {
+          match_id: string;
+          user_id: string;
+          seat: number;
+          colour: 'red' | 'green' | 'yellow' | 'blue';
+          placement: number | null;
+          won: boolean;
+          stats: Json;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -96,6 +161,12 @@ export type Database = {
       remove_friend: { Args: { p_other_user_id: string }; Returns: undefined };
       block_user: { Args: { p_target_user_id: string }; Returns: undefined };
       unblock_user: { Args: { p_target_user_id: string }; Returns: undefined };
+      get_my_match_stats: { Args: Record<PropertyKey, never>; Returns: MatchStats[] };
+      get_my_match_history: {
+        Args: { p_limit?: number; p_before_ended_at?: string | null; p_before_match_id?: string | null };
+        Returns: MatchHistoryEntry[];
+      };
+      get_friends_leaderboard: { Args: { p_limit?: number }; Returns: FriendsLeaderboardEntry[] };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
