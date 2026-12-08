@@ -36,7 +36,8 @@ function createRoomCode(): string {
   return [...bytes].map((byte) => ROOM_CODE_ALPHABET[byte % ROOM_CODE_ALPHABET.length]).join('');
 }
 
-async function fetchMyBlockList(env: Env, accessToken: string): Promise<string[] | null> {
+async function fetchMyBlockList(env: Env, accessToken: string): Promise<{ blockedUserIds: string[]; requestedAt: number } | null> {
+  const requestedAt = Date.now();
   const baseUrl = env.SUPABASE_URL.replace(/\/$/, '');
   try {
     const response = await fetch(`${baseUrl}/rest/v1/rpc/get_my_block_list`, {
@@ -53,7 +54,7 @@ async function fetchMyBlockList(env: Env, accessToken: string): Promise<string[]
     if (!Array.isArray(value) || value.length > MAX_BLOCK_LIST_SIZE ||
         !value.every((item) => typeof item === 'string' && UUID_PATTERN.test(item)) ||
         new Set(value).size !== value.length) return null;
-    return value;
+    return { blockedUserIds: value, requestedAt };
   } catch {
     return null;
   }
@@ -126,8 +127,12 @@ export default {
       headers.delete('Authorization');
       headers.delete('X-FC-Identity');
       headers.delete('X-FC-Block-List');
+      headers.delete('X-FC-Block-List-Fetched-At');
       headers.set('X-FC-Identity', JSON.stringify(identity));
-      if (blockList !== null) headers.set('X-FC-Block-List', JSON.stringify(blockList));
+      if (blockList !== null) {
+        headers.set('X-FC-Block-List', JSON.stringify(blockList.blockedUserIds));
+        headers.set('X-FC-Block-List-Fetched-At', String(blockList.requestedAt));
+      }
       return room.fetch(new Request(request, { headers }));
     }
 
@@ -146,7 +151,7 @@ export default {
       }
       const blockList = await fetchMyBlockList(env, accessToken);
       if (blockList === null) return json({ error: 'Your privacy settings could not be verified.' }, 503);
-      return json({ blocked: blockList.includes(targetUserId) });
+      return json({ blocked: blockList.blockedUserIds.includes(targetUserId) });
     }
 
     if (blockMatch && request.method === 'POST') {
@@ -171,7 +176,7 @@ export default {
       if (!mutated) {
         const restoredList = await fetchMyBlockList(env, accessToken);
         if (restoredList !== null) {
-          try { await room.applyPrivacyBlockList({ userId: identity.userId, targetUserId: input.targetUserId, blockedUserIds: restoredList }); } catch { /* remain fail-closed */ }
+          try { await room.applyPrivacyBlockList({ userId: identity.userId, targetUserId: input.targetUserId, blockedUserIds: restoredList.blockedUserIds }); } catch { /* remain fail-closed */ }
         }
         return json({ error: 'The privacy change could not be saved. Social delivery stays disabled until privacy is verified.' }, 502);
       }
@@ -180,7 +185,7 @@ export default {
         return json({ error: 'Block change saved, but privacy could not be refreshed. Social delivery remains disabled until verification succeeds.' }, 503);
       }
       try {
-        await room.applyPrivacyBlockList({ userId: identity.userId, targetUserId: input.targetUserId, blockedUserIds: refreshedList });
+        await room.applyPrivacyBlockList({ userId: identity.userId, targetUserId: input.targetUserId, blockedUserIds: refreshedList.blockedUserIds });
       } catch (error) {
         return json({ error: error instanceof Error ? error.message : 'Block change saved but the room participant state changed. Rejoin to refresh privacy.' }, 409);
       }
