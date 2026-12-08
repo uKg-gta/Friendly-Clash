@@ -1,6 +1,6 @@
 # ADR 0002: Phase 8 chat, reactions and in-room interactions
 
-- **Status:** Proposed — owner approval required before implementation
+- **Status:** Accepted — owner approved the six decisions in chat on 2026-12-08
 - **Date:** 2026-12-08
 - **Scope:** Phase 8 only; one private Ludo room, ephemeral social events and the match screen
 - **Decision basis:** Repository state inspected on 2026-12-08; see source observations below
@@ -254,4 +254,4 @@ Please approve or amend these decisions before implementation:
 5. Terminal normal/timeout finish immediately clears social state while preserving the finished game snapshot. Empty lobby and all-player reconnect-expired abandonment delete the room snapshot. Connected-but-idle lobby expiry is not included.
 6. The 91-write social estimate excludes interactions and other omitted operations. The 190 long-four-player-matches/day guardrail remains provisional and is not a verified admission limit.
 
-**This ADR is an architecture proposal only. No Phase 8 implementation, source code, schema/RPC migration, tests, workflow change, QA checklist, deployment, merge or completion tag is authorized by this document alone.**
+**Owner approval:** The owner explicitly approved all six decisions above in chat on 2026-12-08. Phase 8 implementation is authorized within this ADR's scope and delivery guardrails. Approval does not waive tests, green CI, free-plan limits, the owner-run Android QA gate, or the separate merge/completion requirements.
