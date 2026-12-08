@@ -485,6 +485,12 @@ export class LudoRoom extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(nextAlarmAt);
   }
 
+  async isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean> {
+    await this.initialized;
+    if (!this.snapshot || this.snapshot.social?.lifecycle !== 'active' || input.userId === input.targetUserId) return false;
+    return this.hasActiveParticipantSession(input.userId) && this.hasActiveParticipantSession(input.targetUserId);
+  }
+
   async preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<void> {
     await this.initialized;
     const state = this.snapshot;
