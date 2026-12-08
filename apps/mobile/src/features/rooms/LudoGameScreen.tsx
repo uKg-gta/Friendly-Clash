@@ -357,6 +357,7 @@ function LudoGameScreenContent({
               onCameraChange={setCamera}
               onRoll={onRoll}
               onPlayerLongPress={openPlayerActions}
+              socialEnabled={game.phase !== 'finished'}
             />
             {game.phase === 'awaiting_move' && isMyTurn ? (
               <View style={styles.legalMoveDock} pointerEvents="box-none">
@@ -375,6 +376,8 @@ function LudoGameScreenContent({
             ) : null}
           </View>
 
+          {game.phase !== 'finished' ? (
+            <>
           {quickReactionsVisible ? (
             <View style={styles.quickReactionBar}>
               {(fullReactionTrayVisible ? allReactions : quickReactions).map((emoji) => (
@@ -409,9 +412,11 @@ function LudoGameScreenContent({
               <Text style={styles.socialLabel}>MORE</Text>
             </Pressable>
           </View>
+            </>
+          ) : null}
         </View>
 
-        <Modal visible={actionTargetId !== null} animationType="fade" transparent onRequestClose={() => setActionTargetId(null)}>
+        <Modal visible={actionTargetId !== null && game.phase !== 'finished'} animationType="fade" transparent onRequestClose={() => setActionTargetId(null)}>
           <View style={styles.chatBackdrop}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setActionTargetId(null)} />
             <View style={styles.playerActionPanel}>
