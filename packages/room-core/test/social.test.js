@@ -52,6 +52,23 @@ test('interaction sender limits and room-wide nudge target cooldown are determin
   assert.throws(() => recordInteraction(state, { senderId: uid(3), targetPlayerId: uid(1), interaction: 'nudge', now: 21_000 }), { code: 'RATE_LIMITED' });
 });
 
+test('stale join block lists cannot overwrite a newer privacy update or clear pending verification', () => {
+  let state = createSocialState();
+  state = setSocialPrivacy(state, uid(1), true, [uid(2)], 200);
+  state = setSocialPrivacy(state, uid(1), true, [], 100);
+  assert.deepEqual(state.privacyByUser[uid(1)].blockedUserIds, [uid(2)]);
+
+  state = setSocialPrivacy(state, uid(1), false, [], 300, true);
+  state = setSocialPrivacy(state, uid(1), true, [], 350);
+  assert.equal(state.privacyByUser[uid(1)].verified, false);
+  assert.equal(state.privacyByUser[uid(1)].pending, true);
+
+  state = setSocialPrivacy(state, uid(1), true, [uid(2)], 400, false, true);
+  assert.equal(state.privacyByUser[uid(1)].verified, true);
+  assert.equal(state.privacyByUser[uid(1)].pending, false);
+  assert.deepEqual(state.privacyByUser[uid(1)].blockedUserIds, [uid(2)]);
+});
+
 test('blocking is symmetric, per-viewer mute applies only to the viewer, and unverified privacy fails closed', () => {
   let state = createSocialState();
   state = setSocialPrivacy(state, uid(1), true, [uid(2)]);
