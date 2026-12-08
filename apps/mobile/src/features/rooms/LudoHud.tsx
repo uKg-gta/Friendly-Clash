@@ -117,7 +117,7 @@ export function LudoHud({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`More actions for ${player.name}`}
-                disabled={player.id === currentUserId || spectator}
+                disabled={player.id === currentUserId}
                 onLongPress={() => onPlayerLongPress(player.id)}
                 style={[styles.avatarRing, { borderColor: active ? COLORS[player.color] : '#39445D' }]}
               >
