@@ -88,6 +88,7 @@ export function recordChatMessage(
   if (typeof input.text !== 'string') throw new SocialRuleError('INVALID_CHAT', 'Enter a chat message.');
   const text = input.text.trim();
   if (!text) throw new SocialRuleError('INVALID_CHAT', 'Chat messages cannot be empty.');
+  // eslint-disable-next-line no-control-regex -- reject C0/C1 control characters in untrusted chat input
   if (/[\u0000-\u001F\u007F-\u009F]/u.test(text)) throw new SocialRuleError('INVALID_CHAT', 'Chat messages cannot contain control characters.');
   if (Array.from(text).length > 200 || utf8ByteLength(text) > 800) {
     throw new SocialRuleError('CHAT_TOO_LONG', 'Chat messages must be at most 200 characters and 800 bytes.');
