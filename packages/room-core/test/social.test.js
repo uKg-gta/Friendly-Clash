@@ -71,14 +71,14 @@ test('stale join block lists cannot overwrite a newer privacy update or clear pe
 
 test('blocking is symmetric, per-viewer mute applies only to the viewer, and unverified privacy fails closed', () => {
   let state = createSocialState();
-  state = setSocialPrivacy(state, uid(1), true, [uid(2)]);
-  state = setSocialPrivacy(state, uid(2), true, []);
-  state = setSocialPrivacy(state, uid(3), true, []);
+  state = setSocialPrivacy(state, uid(1), true, [uid(2)], 100);
+  state = setSocialPrivacy(state, uid(2), true, [], 101);
+  state = setSocialPrivacy(state, uid(3), true, [], 102);
   assert.equal(isSocialDeliveryAllowed(state, uid(1), uid(2)), false);
   assert.equal(isSocialDeliveryAllowed(state, uid(2), uid(1)), false);
   assert.equal(isSocialDeliveryAllowed(state, uid(1), uid(3)), true);
   assert.equal(isSocialDeliveryAllowed(state, uid(1), uid(3), [uid(1)]), false);
-  state = setSocialPrivacy(state, uid(3), false, []);
+  state = setSocialPrivacy(state, uid(3), false, [], 103);
   assert.equal(isSocialDeliveryAllowed(state, uid(1), uid(3)), false);
   assert.equal(isSocialDeliveryAllowed(state, uid(3), uid(3)), false);
 });
