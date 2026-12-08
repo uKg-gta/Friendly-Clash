@@ -60,6 +60,22 @@ export class CloudflareRoom {
     this.socket.send(JSON.stringify(message));
   }
 
+  async setBlockedUser(targetUserId: string, blocked: boolean): Promise<void> {
+    const response = await fetch(
+      `${this.serverUrl.replace(/\/$/, '')}/api/rooms/${encodeURIComponent(this.roomId)}/block`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.accessToken()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetUserId, blocked }),
+      },
+    );
+    const result = (await response.json()) as { error?: string };
+    if (!response.ok) throw new Error(result.error ?? 'Could not update this block setting.');
+  }
+
   async leave(): Promise<void> {
     this.intentionalLeave = true;
     this.reconnecting = false;
