@@ -82,3 +82,10 @@ test('blocking is symmetric, per-viewer mute applies only to the viewer, and unv
   assert.equal(isSocialDeliveryAllowed(state, uid(1), uid(3)), false);
   assert.equal(isSocialDeliveryAllowed(state, uid(3), uid(3)), false);
 });
+test('chat rejects bidirectional overrides, isolates, and zero-width formatting characters', () => {
+  for (const text of ['safe\u202Etxt', 'safe\u202Atxt', 'safe\u2066txt', 'safe\u200Btxt', 'safe\u200Ctxt', 'safe\u200Dtxt', 'safe\u2060txt', 'safe\uFEFFtxt']) {
+    assert.throws(() => recordChatMessage(createSocialState(), {
+      senderId: uid(1), senderName: 'A', text, now: 1,
+    }), { code: 'INVALID_CHAT' });
+  }
+});
