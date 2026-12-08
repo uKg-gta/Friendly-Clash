@@ -76,6 +76,7 @@ function expectNoMessage(socket: WebSocket, type: string, durationMs = 150): Pro
 }
 
 function mockSupabaseUsers(): void {
+  const blockLists = new Map<string, string[]>();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
@@ -88,7 +89,11 @@ function mockSupabaseUsers(): void {
           ? 'guest'
           : bearer.replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const user = {
-      id: 'test-' + suffix + '-user',
+      id: bearer === 'block-host-token'
+        ? '11111111-1111-4111-8111-111111111111'
+        : bearer === 'block-guest-token'
+          ? '22222222-2222-4222-8222-222222222222'
+          : 'test-' + suffix + '-user',
       username: 'test_' + suffix,
       display_name: 'Test ' + suffix,
     };
@@ -99,8 +104,14 @@ function mockSupabaseUsers(): void {
     if (url.pathname === '/rest/v1/profiles') {
       return Response.json([{ username: user.username, display_name: user.display_name }]);
     }
-    if (url.pathname === '/rest/v1/rpc/get_my_block_list') return Response.json([]);
+    if (url.pathname === '/rest/v1/rpc/get_my_block_list') return Response.json(blockLists.get(bearer) ?? []);
     if (url.pathname === '/rest/v1/rpc/block_user' || url.pathname === '/rest/v1/rpc/unblock_user') {
+      const body = await request.json() as { p_target_user_id?: string };
+      if (typeof body.p_target_user_id !== 'string') return new Response('Invalid RPC input', { status: 400 });
+      const current = blockLists.get(bearer) ?? [];
+      blockLists.set(bearer, url.pathname.endsWith('/block_user')
+        ? [...new Set([...current, body.p_target_user_id])]
+        : current.filter((id) => id !== body.p_target_user_id));
       return Response.json(null);
     }
     return new Response('Unexpected test request.', { status: 404 });
@@ -510,6 +521,45 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
     spectator.close(1000, 'Test complete');
+  });
+
+
+  it('reads and updates only the caller block state through authenticated room privacy routes', async () => {
+    mockSupabaseUsers();
+    const createResponse = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: bearerHeaders('block-host-token'),
+    });
+    const result = (await createResponse.json()) as { roomCode: string };
+    const host = await connectPlayer(result.roomCode, 'block-host-token');
+    const hostAfterGuest = waitForMessage(host, 'lobby_state');
+    const guest = await connectPlayer(result.roomCode, 'block-guest-token');
+    await hostAfterGuest;
+
+    const endpoint = `https://friendly-clash.test/api/rooms/${result.roomCode}/block?targetUserId=22222222-2222-4222-8222-222222222222`;
+    const initial = await exports.default.fetch(endpoint, { headers: bearerHeaders('block-host-token') });
+    await expect(initial.json()).resolves.toEqual({ blocked: false });
+
+    const blocked = await exports.default.fetch(endpoint, {
+      method: 'POST',
+      headers: { ...bearerHeaders('block-host-token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetUserId: '22222222-2222-4222-8222-222222222222', blocked: true }),
+    });
+    expect(blocked.status).toBe(200);
+    const afterBlock = await exports.default.fetch(endpoint, { headers: bearerHeaders('block-host-token') });
+    await expect(afterBlock.json()).resolves.toEqual({ blocked: true });
+
+    const unblocked = await exports.default.fetch(endpoint, {
+      method: 'POST',
+      headers: { ...bearerHeaders('block-host-token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetUserId: '22222222-2222-4222-8222-222222222222', blocked: false }),
+    });
+    expect(unblocked.status).toBe(200);
+    const afterUnblock = await exports.default.fetch(endpoint, { headers: bearerHeaders('block-host-token') });
+    await expect(afterUnblock.json()).resolves.toEqual({ blocked: false });
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
   });
 
 });
