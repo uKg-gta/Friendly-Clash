@@ -12,6 +12,8 @@ test('Profile exposes match stats and paginated private match history', () => {
   assert.match(profile, /Load more matches/);
   assert.match(profile, /Match stats/);
   assert.match(profile, /Match history/);
+  assert.match(profile, /useFocusEffect/);
+  assert.match(profile, /describeMatchStats\(entry\.stats\)/);
 });
 
 test('Friends exposes the accepted-friends leaderboard RPC', () => {
