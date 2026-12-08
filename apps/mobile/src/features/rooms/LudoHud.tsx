@@ -53,7 +53,7 @@ export function LudoHud({ game, players, currentUserId, spectator, turnSecondsRe
   </View>;
 }
 const styles = StyleSheet.create({
-  layer: { ...StyleSheet.absoluteFillObject, zIndex: 4 },
+  layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 4 },
   cameraRow: { position: 'absolute', top: 8, left: 0, right: 0, alignItems: 'center' },
   cameraPill: { flexDirection: 'row', padding: 3, borderRadius: 24, backgroundColor: 'rgba(12,18,34,0.94)', borderWidth: 1, borderColor: '#35405A', gap: 2 },
   cameraChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 18, minHeight: 34, justifyContent: 'center' },
