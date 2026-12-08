@@ -16,7 +16,7 @@ export async function readBoundedBody(
   }
 
   if (contentLength !== null) {
-    if (!/^\\d+$/.test(contentLength)) return { ok: false, reason: 'invalid' };
+    if (!/^\d+$/.test(contentLength)) return { ok: false, reason: 'invalid' };
     const advertisedBytes = Number(contentLength);
     if (!Number.isSafeInteger(advertisedBytes)) return { ok: false, reason: 'invalid' };
     if (advertisedBytes > maximumBytes) return { ok: false, reason: 'too_large' };
