@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFonts, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
+import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
 type DisplayPlayer = LudoPublicView['players'][number] & { name: string; connected: boolean };
@@ -8,7 +9,7 @@ const COLORS: Record<LudoPlayerColor, string> = { red: '#E54858', green: '#22B57
 const POSITIONS: Record<LudoPlayerColor, 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'> = { red: 'topLeft', green: 'topRight', blue: 'bottomLeft', yellow: 'bottomRight' };
 const CAMERA_OPTIONS: { key: CameraPreset; label: string }[] = [{ key: 'isometric', label: '3D Iso' }, { key: 'cinematic', label: 'Cinematic' }, { key: 'top', label: 'Top-Down' }];
 export function LudoHud({ game, players, currentUserId, spectator, turnSecondsRemaining, showTurnCountdown, camera, onCameraChange, onRoll }: Props) {
-  const [fontsLoaded] = useFonts({ Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
+  const [fontsLoaded] = useFonts({ Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold });
   const current = players.find((player) => player.id === game.currentPlayerId);
   const localCanRoll = !spectator && game.currentPlayerId === currentUserId && game.phase === 'awaiting_roll';
   const status = game.phase === 'awaiting_move' && current
@@ -20,7 +21,7 @@ export function LudoHud({ game, players, currentUserId, spectator, turnSecondsRe
     <View style={styles.cameraRow} pointerEvents="box-none"><View style={styles.cameraPill}>
       {CAMERA_OPTIONS.map((option) => <Pressable key={option.key} accessibilityRole="button" accessibilityState={{ selected: camera === option.key }}
         onPress={() => onCameraChange(option.key)} style={[styles.cameraChip, camera === option.key && styles.cameraChipActive]}>
-        <Text style={[styles.cameraText, fontsLoaded && { fontFamily: 'Manrope_700Bold' }, camera === option.key && styles.cameraTextActive]}>{option.label}</Text>
+        <Text style={[styles.cameraText, fontsLoaded && { fontFamily: 'SpaceGrotesk_600SemiBold' }, camera === option.key && styles.cameraTextActive]}>{option.label}</Text>
       </Pressable>)}
     </View></View>
     {players.map((player) => {
@@ -49,7 +50,7 @@ export function LudoHud({ game, players, currentUserId, spectator, turnSecondsRe
         </View>
       </View>;
     })}
-    <View pointerEvents="none" style={styles.callout}><Text numberOfLines={2} style={[styles.calloutText, fontsLoaded && { fontFamily: 'Manrope_700Bold' }]}>{status}</Text></View>
+    <View pointerEvents="none" style={styles.callout}><Text numberOfLines={2} style={[styles.calloutText, fontsLoaded && { fontFamily: 'SpaceGrotesk_700Bold' }]}>{status}</Text></View>
   </View>;
 }
 const styles = StyleSheet.create({
