@@ -172,7 +172,7 @@ Acceptance criteria:
 
 ## Phase 9B — Redesigned UI integration and truthful feature availability
 
-**Status:** Planning recorded from the owner's 2026-12-09 instructions. Checkpoint 1 (owner decision) is awaiting explicit approval. No Phase 9B implementation, branch, PR, database change or test run is claimed by the earlier checkpoint review.
+**Status:** Implementation complete on the dedicated branch; repository CI passed on 2026-12-09 (formatting, lint, typecheck, build, unit/integration tests, Android export and Chromium E2E). Android device installation/visual QA is still pending and is required before this phase can be marked fully complete. Checkpoint 1 was approved on 2026-12-09. `main` has not been changed. No backend, database or production data behaviour changes are in scope.
 
 **Prototype references:** `docs/reference/prototypes/app-pages/Friendly_Clash___Redesigned_Mobile_Prototype.html` and the six accompanying screenshots. Preserve the prototype's Midnight & Gold design and buttons while connecting only functionality that already exists. Do not invent backend behaviour or display fake data.
 
@@ -197,8 +197,8 @@ Acceptance criteria:
 **Delivery and checkpoint guardrails:**
 - Work on a dedicated branch and PR; require green checks.
 - Android `versionCode` target: 14.
-- Report after each checkpoint and stop for explicit owner approval before proceeding.
-- Checkpoint 1 must include a table of every proposed stub and its state, plus new dependency proposals (icon library, clipboard, fonts) for owner approval.
+- Checkpoint 1 was approved by the owner on 2026-12-09. The stub inventory and dependency decisions are recorded in `docs/redesign-stubs.md`; no icon-library or clipboard dependency was added. Space Grotesk was already declared in the mobile workspace and is used with the existing font setup.
+- Report after each checkpoint and stop for explicit owner approval before proceeding to another phase.
 - Do not start Phase 9B2 work during Phase 9B.
 
 ## Phase 9B2 — Backend for redesign features

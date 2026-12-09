@@ -296,13 +296,6 @@ function LudoGameScreenContent({
     '💀',
   ];
 
-  const showComingSoon = (feature: string) => {
-    Alert.alert(
-      feature,
-      'This social feature is planned for a later Friendly Clash update. Your Ludo match remains active.',
-    );
-  };
-
   return (
     <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" onRequestClose={confirmExit}>
       <StatusBar hidden />
@@ -486,9 +479,16 @@ function LudoGameScreenContent({
                   <Text style={styles.socialGlyph}>☺</Text>
                   <Text style={styles.socialLabel}>REACT</Text>
                 </Pressable>
-                <Pressable style={styles.socialButton} onPress={() => showComingSoon('Voice')}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Voice chat, coming soon"
+                  accessibilityState={{ disabled: true }}
+                  disabled
+                  style={styles.socialButton}
+                >
                   <Text style={styles.socialGlyph}>🎙</Text>
                   <Text style={styles.socialLabel}>VOICE</Text>
+                  <Text style={styles.voiceSoon}>SOON</Text>
                 </Pressable>
                 <Pressable style={styles.socialButton} onPress={() => setSettingsVisible(true)}>
                   <Text style={styles.socialGlyph}>⋯</Text>
@@ -1256,6 +1256,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   leaveButtonText: { color: '#F18C95', fontSize: 12, fontWeight: '800' },
+  voiceSoon: { color: '#E6BC5C', fontSize: 8, letterSpacing: 0.8, fontWeight: '900', marginTop: 2 },
 });
 
 type LudoGameErrorBoundaryProps = {

@@ -1,158 +1,262 @@
-import { useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
-import { Avatar, Button, Card, Chip, Screen } from '@/components';
-import { motionDuration, useReducedMotion } from '@/lib/motion';
-import { colors, motion, spacing, typography } from '@/theme';
+import { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Avatar, Button, Card, ComingSoonControl, EmptyCollection, Screen } from '@/components';
+import { useAuth } from '@/context/AuthContext';
+import { useFriendPresence } from '@/features/friends/useFriendPresence';
+import { featureAvailability } from '@/features/featureAvailability';
+import { supabase } from '@/lib/supabase';
+import type { FriendConnection } from '@/lib/database.types';
+import { colors, radii, spacing, typography } from '@/theme';
+
+function initials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'P'
+  );
+}
 
 export default function HomeScreen() {
   const router = useRouter();
-  const reducedMotion = useReducedMotion();
+  const { profile } = useAuth();
+  const [friends, setFriends] = useState<FriendConnection[]>([]);
+  const [loadingFriends, setLoadingFriends] = useState(true);
+  const [friendsLoadError, setFriendsLoadError] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const load = async () => {
+        try {
+          const { data, error } = await supabase.rpc('get_friend_connections');
+          if (error) throw error;
+          if (active) {
+            setFriends((data ?? []).filter((item) => item.status === 'accepted'));
+            setFriendsLoadError(false);
+          }
+        } catch {
+          if (active) {
+            setFriends([]);
+            setFriendsLoadError(true);
+          }
+        } finally {
+          if (active) setLoadingFriends(false);
+        }
+      };
+      void load();
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  const friendIds = useMemo(() => friends.map((friend) => friend.user_id), [friends]);
+  const onlineIds = useFriendPresence(friendIds);
+  const firstName = profile?.display_name.trim().split(/\s+/)[0] || 'Player';
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   return (
     <Screen>
       <View style={styles.top}>
-        <View>
+        <View style={styles.topCopy}>
           <Text style={styles.eyebrow}>FRIENDLY CLASH</Text>
-          <Text style={styles.heading}>Good evening, Umang</Text>
+          <Text style={styles.heading}>
+            {greeting}, {firstName}
+          </Text>
           <Text style={styles.sub}>Your people. Your games. Your moment.</Text>
         </View>
-        <Avatar initials="U" size={52} />
+        <Avatar initials={initials(profile?.display_name ?? 'Player')} size={54} />
       </View>
 
-      <Animated.View
-        entering={reducedMotion ? undefined : FadeIn.duration(motionDuration(reducedMotion, motion.enter))}
-      >
-        <Card style={styles.hero}>
-          <View style={styles.heroTop}>
-            <Chip label="YOUR NEXT MOVE" selected />
-            <Text style={styles.live}>● READY</Text>
-          </View>
-          <Text style={styles.heroTitle}>Game night{'\n'}starts here.</Text>
-          <Text style={styles.heroBody}>Bring your friends together for a quick clash.</Text>
-          <Button onPress={() => router.push('/(tabs)/games')}>Create a room</Button>
-          <View style={styles.orbit} />
-        </Card>
-      </Animated.View>
+      <Card style={styles.hero}>
+        <View style={styles.heroTop}>
+          <Text style={styles.kicker}>✦ GAME NIGHT</Text>
+          <Text style={styles.onlineCount}>
+            {loadingFriends
+              ? 'Checking presence…'
+              : friendsLoadError
+                ? 'Presence unavailable'
+                : onlineIds.size + ' online now'}
+          </Text>
+        </View>
+        <Text style={styles.heroTitle}>Game night{'\n'}starts here.</Text>
+        <Text style={styles.heroBody}>Create a private room for your circle or join a table with a code.</Text>
+        <View style={styles.heroActions}>
+          <Button style={styles.createButton} onPress={() => router.push('/(tabs)/games')}>
+            Create a room
+          </Button>
+          <Button
+            variant="secondary"
+            style={styles.joinButton}
+            onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'join' } })}
+          >
+            Join code
+          </Button>
+        </View>
+        <View pointerEvents="none" style={styles.boardMotif}>
+          <View style={styles.boardInner} />
+        </View>
+      </Card>
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Pick your game</Text>
-        <Text style={styles.muted}>Coming up</Text>
+        <Text style={styles.sectionLink}>3D Ludo is live</Text>
       </View>
       <View style={styles.gameRow}>
         <Card style={styles.gameCard}>
-          <Text style={styles.emoji}>🎲</Text>
-          <Text style={styles.gameTitle}>Ludo</Text>
-          <Text style={styles.muted}>Classic • 2–4 players</Text>
-          <Text style={styles.ready}>READY TO PLAY</Text>
+          <View style={styles.gameIcon}>
+            <Text style={styles.gameIconText}>⚄</Text>
+          </View>
+          <Text style={styles.gameTitle}>3D Ludo</Text>
+          <Text style={styles.muted}>3D board · 2–4 players</Text>
+          <Text style={styles.ready}>● READY TO PLAY</Text>
+          <Button variant="secondary" onPress={() => router.push('/(tabs)/games')}>
+            Open game rooms
+          </Button>
         </Card>
-        <Card style={styles.gameCard}>
-          <Text style={styles.emoji}>🃏</Text>
-          <Text style={styles.gameTitle}>UNO</Text>
-          <Text style={styles.muted}>Coming soon</Text>
-          <Text style={styles.coming}>IN THE WORKS</Text>
-        </Card>
+        <View style={styles.gameCard}>
+          <ComingSoonControl
+            label="UNO"
+            description="Card game"
+            available={featureAvailability.uno}
+            appearance="chip"
+            style={styles.unoTile}
+          />
+          <Text style={styles.muted}>A future game for your circle.</Text>
+          <ComingSoonControl
+            label="Notify me"
+            description="Availability notifications are coming later."
+            available={featureAvailability.unoNotifications}
+            appearance="chip"
+            style={styles.notifyTile}
+          />
+        </View>
       </View>
 
-      <Card style={styles.friends}>
-        <View>
-          <Text style={styles.sectionTitle}>Your circle</Text>
-          <Text style={styles.muted}>Friends and invites live here.</Text>
-        </View>
-        <View style={styles.avatars}>
-          <Avatar initials="A" size={36} online />
-          <Avatar initials="R" size={36} />
-          <Avatar initials="S" size={36} />
-        </View>
-      </Card>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Your circle</Text>
+        <Text style={[styles.onlineCount, friendsLoadError && styles.presenceUnavailable]}>
+          {loadingFriends ? 'Loading…' : friendsLoadError ? 'Presence unavailable' : onlineIds.size + ' online now'}
+        </Text>
+      </View>
+      {loadingFriends ? (
+        <Card style={styles.loadingCard}>
+          <ActivityIndicator color={colors.gold} />
+        </Card>
+      ) : friendsLoadError ? (
+        <EmptyCollection
+          title="Your circle is unavailable"
+          description="Your friends could not be loaded. Open the Friends tab and refresh to try again."
+        />
+      ) : friends.length === 0 ? (
+        <EmptyCollection
+          title="Your circle starts here"
+          description="Add friends to see their real online status here."
+        />
+      ) : (
+        <Card style={styles.circleCard}>
+          {friends.slice(0, 3).map((friend) => {
+            const online = onlineIds.has(friend.user_id);
+            return (
+              <View key={friend.user_id} style={styles.friendRow}>
+                <Avatar initials={initials(friend.display_name)} size={40} online={online} />
+                <View style={styles.friendCopy}>
+                  <Text style={styles.friendName}>{friend.display_name}</Text>
+                  <Text style={[styles.friendStatus, online ? styles.online : styles.offline]}>
+                    {online ? 'Online' : 'Offline'}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+          <Button variant="secondary" onPress={() => router.push('/(tabs)/friends')}>
+            View friends
+          </Button>
+        </Card>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  eyebrow: {
-    color: colors.gold,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 2,
-    fontFamily: 'Manrope_800ExtraBold',
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[3] },
+  topCopy: { flex: 1, gap: 3 },
+  eyebrow: { color: colors.gold, fontSize: 11, letterSpacing: 2, fontFamily: 'Manrope_800ExtraBold' },
+  heading: { color: colors.text, fontSize: typography.size.heading, fontFamily: 'Manrope_800ExtraBold', marginTop: 5 },
+  sub: { color: colors.textMuted, fontSize: typography.size.sm, fontFamily: 'Manrope_400Regular' },
+  hero: {
+    position: 'relative',
+    overflow: 'hidden',
+    gap: spacing[3],
+    padding: spacing[5],
+    borderColor: 'rgba(242,193,78,0.30)',
+    backgroundColor: '#111B34',
   },
-  heading: {
-    color: colors.text,
-    fontSize: typography.size.heading,
-    fontWeight: '800',
-    marginTop: 8,
-    fontFamily: 'Manrope_800ExtraBold',
-  },
-  sub: { color: colors.textMuted, fontSize: typography.size.sm, marginTop: 6, fontFamily: 'Manrope_400Regular' },
-  hero: { backgroundColor: colors.surfaceRaised, overflow: 'hidden', gap: spacing[3] },
-  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  live: {
-    color: colors.success,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-    fontFamily: 'Manrope_800ExtraBold',
-  },
-  heroTitle: {
-    color: colors.text,
-    fontSize: 34,
-    lineHeight: 39,
-    fontWeight: '800',
-    marginTop: 8,
-    fontFamily: 'Manrope_800ExtraBold',
-  },
-  heroBody: {
-    color: colors.textMuted,
-    fontSize: typography.size.body,
-    maxWidth: 250,
-    marginBottom: 8,
-    fontFamily: 'Manrope_400Regular',
-  },
-  orbit: {
+  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
+  kicker: { color: colors.gold, fontSize: 10, letterSpacing: 1.3, fontFamily: 'Manrope_800ExtraBold' },
+  onlineCount: { color: colors.success, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
+  presenceUnavailable: { color: colors.textMuted },
+  heroTitle: { color: colors.text, fontSize: 33, lineHeight: 38, fontFamily: 'Manrope_800ExtraBold', maxWidth: 240 },
+  heroBody: { color: colors.textMuted, fontSize: typography.size.sm, lineHeight: 21, maxWidth: 260 },
+  heroActions: { flexDirection: 'row', gap: spacing[2], marginTop: spacing[1] },
+  createButton: { flex: 1, zIndex: 1 },
+  joinButton: { minWidth: 112, zIndex: 1 },
+  boardMotif: {
     position: 'absolute',
-    width: 160,
-    height: 160,
-    borderRadius: 80,
+    width: 138,
+    height: 138,
+    borderRadius: 30,
     borderWidth: 1,
-    borderColor: 'rgba(242,193,78,0.22)',
-    right: -72,
-    top: 54,
+    borderColor: 'rgba(242,193,78,0.18)',
+    right: -32,
+    top: 28,
+    transform: [{ rotate: '45deg' }],
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sectionTitle: {
-    color: colors.text,
-    fontSize: typography.size.title,
-    fontWeight: '800',
-    fontFamily: 'Manrope_800ExtraBold',
+  boardInner: { width: 66, height: 66, borderRadius: 40, borderWidth: 1, borderColor: 'rgba(242,193,78,0.24)' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
+  sectionTitle: { color: colors.text, fontSize: typography.size.title, fontFamily: 'Manrope_800ExtraBold' },
+  sectionLink: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
+  gameRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing[3] },
+  gameCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 180,
+    gap: spacing[2],
+    padding: spacing[3],
+    borderRadius: radii.card,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  muted: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_400Regular' },
-  gameRow: { flexDirection: 'row', gap: spacing[3] },
-  gameCard: { flex: 1, minHeight: 160, gap: 8 },
-  emoji: { fontSize: 28 },
-  gameTitle: {
-    color: colors.text,
-    fontSize: typography.size.title,
-    fontWeight: '800',
-    fontFamily: 'Manrope_800ExtraBold',
+  gameIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 15,
+    backgroundColor: 'rgba(242,193,78,0.13)',
+    borderWidth: 1,
+    borderColor: 'rgba(242,193,78,0.28)',
   },
-  ready: {
-    color: colors.success,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginTop: 4,
-    fontFamily: 'Manrope_800ExtraBold',
-  },
-  coming: {
-    color: colors.gold,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginTop: 4,
-    fontFamily: 'Manrope_800ExtraBold',
-  },
-  friends: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  avatars: { flexDirection: 'row', gap: 6 },
+  gameIconText: { color: colors.gold, fontSize: 25 },
+  gameTitle: { color: colors.text, fontSize: typography.size.title, fontFamily: 'Manrope_800ExtraBold' },
+  muted: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_400Regular', lineHeight: 17 },
+  ready: { color: colors.success, fontSize: 10, letterSpacing: 0.7, fontFamily: 'Manrope_800ExtraBold' },
+  unoTile: { minHeight: 60, paddingHorizontal: spacing[2] },
+  notifyTile: { minHeight: 42, paddingHorizontal: spacing[2] },
+  circleCard: { gap: spacing[3] },
+  loadingCard: { minHeight: 96, justifyContent: 'center', alignItems: 'center' },
+  friendRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  friendCopy: { flex: 1, gap: 3 },
+  friendName: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
+  friendStatus: { fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
+  online: { color: colors.success },
+  offline: { color: colors.textMuted },
 });

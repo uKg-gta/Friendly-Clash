@@ -84,7 +84,7 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.match(fallback, /tokenHitTarget/);
   assert.match(rooms, /joined\.onMessage\('turn_timer'/);
   assert.match(rooms, /event\.type === 'dice_rolled'/);
-  assert.equal(appConfig.expo.android.versionCode, 13);
+  assert.equal(appConfig.expo.android.versionCode, 14);
 });
 
 test('Phase 8 wires in-match chat, unread state, reactions, player actions and privacy controls', () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Share, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Avatar, Button, Card, Screen } from '@/components';
+import { Avatar, Button, Card, ComingSoonControl, Screen } from '@/components';
+import { featureAvailability } from '@/features/featureAvailability';
 import { useAuth } from '@/context/AuthContext';
 import { useFriendPresence } from '@/features/friends/useFriendPresence';
 import { normalizeFriendLookup } from '@/lib/friend-validation.js';
@@ -152,7 +153,16 @@ export function FriendsScreen() {
           <Text style={styles.personName}>{person.display_name}</Text>
           <Text style={styles.personHandle}>@{person.username}</Text>
         </View>
-        {status ? <Text style={styles.status}>{status}</Text> : null}
+        {status ? (
+          <Text
+            style={[
+              styles.status,
+              status === 'Offline' ? styles.offline : status === 'Online' ? styles.online : styles.neutralStatus,
+            ]}
+          >
+            {status}
+          </Text>
+        ) : null}
       </View>
     );
   };
@@ -366,7 +376,7 @@ export function FriendsScreen() {
             ) : null}
             {friends.map((item) => (
               <Card key={item.user_id} style={styles.personCard}>
-                {personRow(item, onlineIds.has(item.user_id) ? '● Online' : '○ Offline')}
+                {personRow(item, onlineIds.has(item.user_id) ? 'Online' : 'Offline')}
                 <View style={styles.actions}>
                   <Button
                     style={styles.actionButton}
@@ -405,6 +415,12 @@ export function FriendsScreen() {
                     Block
                   </Button>
                 </View>
+                <ComingSoonControl
+                  label="Invite to room"
+                  available={featureAvailability.inviteToRoom}
+                  appearance="chip"
+                  style={styles.inviteStub}
+                />
               </Card>
             ))}
           </View>
@@ -513,4 +529,8 @@ const styles = StyleSheet.create({
   personCard: { gap: spacing[3], padding: spacing[3] },
   actions: { flexDirection: 'row', gap: spacing[2] },
   actionButton: { flex: 1 },
+  online: { color: colors.success },
+  offline: { color: colors.textMuted },
+  neutralStatus: { color: colors.textMuted },
+  inviteStub: { alignSelf: 'stretch' },
 });
