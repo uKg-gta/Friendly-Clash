@@ -172,7 +172,7 @@ Acceptance criteria:
 
 ## Phase 9B — Redesigned UI integration and truthful feature availability
 
-**Status:** Implementation in progress on `phase-9b/mobile-redesign-truthful-stubs`. Checkpoint 1 was approved on 2026-12-09. Mobile UI integration, reusable truthful stubs and documentation have been committed on the branch; the changed mobile files have now been formatted with the repository's configured Prettier version. Repository CI and Android device verification are still required before this phase can be marked complete. `main` has not been changed. No backend, database or production data behaviour changes are in scope.
+**Status:** Implementation complete on the dedicated branch; repository CI passed on 2026-12-09 (formatting, lint, typecheck, build, unit/integration tests, Android export and Chromium E2E). Android device installation/visual QA is still pending and is required before this phase can be marked fully complete. Checkpoint 1 was approved on 2026-12-09. `main` has not been changed. No backend, database or production data behaviour changes are in scope.
 
 **Prototype references:** `docs/reference/prototypes/app-pages/Friendly_Clash___Redesigned_Mobile_Prototype.html` and the six accompanying screenshots. Preserve the prototype's Midnight & Gold design and buttons while connecting only functionality that already exists. Do not invent backend behaviour or display fake data.
 
