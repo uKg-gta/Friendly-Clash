@@ -71,11 +71,12 @@ export default function ProfileScreen() {
           ]);
           if (statsResult.error) throw statsResult.error;
           if (historyResult.error) throw historyResult.error;
-          if (friendsResult.error) throw friendsResult.error;
           if (!active) return;
           const page = historyResult.data ?? [];
           setMatchStats(statsResult.data?.[0] ?? null);
-          setFriendsCount((friendsResult.data ?? []).filter((item) => item.status === 'accepted').length);
+          setFriendsCount(
+            friendsResult.error ? null : (friendsResult.data ?? []).filter((item) => item.status === 'accepted').length,
+          );
           setMatchHistory(page);
           setHistoryCursor(getNextMatchHistoryCursor(page));
           setHasMoreHistory(page.length === 10);
