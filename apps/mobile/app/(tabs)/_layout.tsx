@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { colors, radii, typography } from '@/theme';
+import { colors, radii } from '@/theme';
 
 const tabBarStyle = {
   backgroundColor: '#0C1326',
