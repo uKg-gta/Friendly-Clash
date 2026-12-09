@@ -80,6 +80,13 @@ export default function HomeScreen() {
         <View style={styles.gameCard}>
           <ComingSoonControl label="UNO" description="Card game" available={featureAvailability.uno} appearance="chip" style={styles.unoTile} />
           <Text style={styles.muted}>A future game for your circle.</Text>
+          <ComingSoonControl
+            label="Notify me"
+            description="Availability notifications are coming later."
+            available={featureAvailability.unoNotifications}
+            appearance="chip"
+            style={styles.notifyTile}
+          />
         </View>
       </View>
 
@@ -138,6 +145,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_400Regular', lineHeight: 17 },
   ready: { color: colors.success, fontSize: 10, letterSpacing: 0.7, fontFamily: 'Manrope_800ExtraBold' },
   unoTile: { minHeight: 60, paddingHorizontal: spacing[2] },
+  notifyTile: { minHeight: 42, paddingHorizontal: spacing[2] },
   circleCard: { gap: spacing[3] },
   loadingCard: { minHeight: 96, justifyContent: 'center', alignItems: 'center' },
   friendRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
