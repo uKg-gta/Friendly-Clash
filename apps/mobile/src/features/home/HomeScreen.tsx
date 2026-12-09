@@ -25,14 +25,27 @@ export default function HomeScreen() {
   const { profile } = useAuth();
   const [friends, setFriends] = useState<FriendConnection[]>([]);
   const [loadingFriends, setLoadingFriends] = useState(true);
+  const [friendsLoadError, setFriendsLoadError] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       const load = async () => {
-        const { data, error } = await supabase.rpc('get_friend_connections');
-        if (active && !error) setFriends((data ?? []).filter((item) => item.status === 'accepted'));
-        if (active) setLoadingFriends(false);
+        try {
+          const { data, error } = await supabase.rpc('get_friend_connections');
+          if (error) throw error;
+          if (active) {
+            setFriends((data ?? []).filter((item) => item.status === 'accepted'));
+            setFriendsLoadError(false);
+          }
+        } catch {
+          if (active) {
+            setFriends([]);
+            setFriendsLoadError(true);
+          }
+        } finally {
+          if (active) setLoadingFriends(false);
+        }
       };
       void load();
       return () => {
@@ -64,7 +77,7 @@ export default function HomeScreen() {
         <View style={styles.heroTop}>
           <Text style={styles.kicker}>✦ GAME NIGHT</Text>
           <Text style={styles.onlineCount}>
-            {loadingFriends ? 'Checking presence…' : onlineIds.size + ' online now'}
+            {loadingFriends ? 'Checking presence…' : friendsLoadError ? 'Presence unavailable' : onlineIds.size + ' online now'}
           </Text>
         </View>
         <Text style={styles.heroTitle}>Game night{'\n'}starts here.</Text>
@@ -123,12 +136,19 @@ export default function HomeScreen() {
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Your circle</Text>
-        <Text style={styles.onlineCount}>{loadingFriends ? 'Loading…' : onlineIds.size + ' online now'}</Text>
+        <Text style={[styles.onlineCount, friendsLoadError && styles.presenceUnavailable]}>
+          {loadingFriends ? 'Loading…' : friendsLoadError ? 'Presence unavailable' : onlineIds.size + ' online now'}
+        </Text>
       </View>
       {loadingFriends ? (
         <Card style={styles.loadingCard}>
           <ActivityIndicator color={colors.gold} />
         </Card>
+      ) : friendsLoadError ? (
+        <EmptyCollection
+          title="Your circle is unavailable"
+          description="Your friends could not be loaded. Open the Friends tab and refresh to try again."
+        />
       ) : friends.length === 0 ? (
         <EmptyCollection
           title="Your circle starts here"
@@ -176,6 +196,7 @@ const styles = StyleSheet.create({
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
   kicker: { color: colors.gold, fontSize: 10, letterSpacing: 1.3, fontFamily: 'Manrope_800ExtraBold' },
   onlineCount: { color: colors.success, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
+  presenceUnavailable: { color: colors.textMuted },
   heroTitle: { color: colors.text, fontSize: 33, lineHeight: 38, fontFamily: 'Manrope_800ExtraBold', maxWidth: 240 },
   heroBody: { color: colors.textMuted, fontSize: typography.size.sm, lineHeight: 21, maxWidth: 260 },
   heroActions: { flexDirection: 'row', gap: spacing[2], marginTop: spacing[1] },
