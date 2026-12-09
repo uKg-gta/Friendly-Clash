@@ -77,7 +77,11 @@ export default function HomeScreen() {
         <View style={styles.heroTop}>
           <Text style={styles.kicker}>✦ GAME NIGHT</Text>
           <Text style={styles.onlineCount}>
-            {loadingFriends ? 'Checking presence…' : friendsLoadError ? 'Presence unavailable' : onlineIds.size + ' online now'}
+            {loadingFriends
+              ? 'Checking presence…'
+              : friendsLoadError
+                ? 'Presence unavailable'
+                : onlineIds.size + ' online now'}
           </Text>
         </View>
         <Text style={styles.heroTitle}>Game night{'\n'}starts here.</Text>
