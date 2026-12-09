@@ -98,3 +98,15 @@ test('Existing sound and haptics controls remain connected in the real match set
   assert.match(match, /onPress=\{onToggleSound\}/);
   assert.match(match, /onPress=\{onToggleHaptics\}/);
 });
+
+test('Home reports presence failures instead of displaying a false zero count', () => {
+  assert.match(home, /friendsLoadError/);
+  assert.match(home, /Presence unavailable/);
+  assert.match(home, /Your circle is unavailable/);
+});
+
+test('Profile uses an unavailable marker rather than invented zero stats when stats are missing', () => {
+  assert.match(profile, /matchStats \? String\(matchStats\.played\) : '—'/);
+  assert.match(profile, /matchStats \? String\(matchStats\.won\) : '—'/);
+  assert.match(profile, /matchStats \? String\(matchStats\.current_streak\) : '—'/);
+});
