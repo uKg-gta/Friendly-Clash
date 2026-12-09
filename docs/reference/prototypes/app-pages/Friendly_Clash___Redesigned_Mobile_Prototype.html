@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Friendly Clash — Redesigned Mobile Prototype</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #060913;
+      --bg-app: #0A0F1E;
+      --surface-1: #11192E;
+      --surface-2: #17223B;
+      --surface-3: #1E2C4D;
+      --border-subtle: rgba(148, 163, 184, 0.12);
+      --border-gold: rgba(245, 196, 81, 0.30);
+      --gold-400: #F5C451;
+      --gold-500: #E5AF37;
+      --gold-glow: rgba(245, 196, 81, 0.18);
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+      --emerald: #34D399;
+      --amber: #FBBF24;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #131E3A 0%, #070B16 55%, #04070F 100%);
+      color: var(--text-primary);
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    /* Custom subtle scrollbar inside phone screen */
+    .phone-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .phone-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .phone-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.18);
+      border-radius: 9999px;
+    }
+
+    /* Elevated Midnight & Gold Cards */
+    .hero-card {
+      background: linear-gradient(145deg, #162240 0%, #101930 60%, #0D1428 100%);
+      border: 1px solid rgba(245, 196, 81, 0.22);
+      box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .glass-card {
+      background: linear-gradient(180deg, rgba(22, 33, 60, 0.86) 0%, rgba(15, 23, 44, 0.92) 100%);
+      border: 1px solid rgba(148, 163, 184, 0.13);
+      box-shadow: 0 10px 28px -16px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .btn-gold {
+      background: linear-gradient(180deg, #F8CE65 0%, #EAB338 100%);
+      color: #0B1020;
+      box-shadow: 0 8px 20px -6px rgba(245, 196, 81, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+    }
+    .btn-gold:hover {
+      filter: brightness(1.05);
+      box-shadow: 0 10px 24px -6px rgba(245, 196, 81, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+    .btn-gold:active {
+      transform: scale(0.985);
+    }
+    .btn-gold:disabled {
+      background: #232F4D;
+      color: #64748B;
+      box-shadow: none;
+      cursor: not-allowed;
+      filter: none;
+    }
+
+    .btn-secondary {
+      background: rgba(30, 44, 77, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      color: #E2E8F0;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+    }
+    .btn-secondary:hover {
+      background: rgba(39, 57, 98, 0.88);
+      border-color: rgba(245, 196, 81, 0.32);
+    }
+    .btn-secondary:active {
+      transform: scale(0.985);
+    }
+
+    .nav-glass {
+      background: rgba(10, 15, 30, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    /* Tab transition */
+    .tab-pane {
+      animation: fadeSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Sheet animation */
+    .sheet-enter {
+      animation: sheetUp 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes sheetUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .reaction-float {
+      animation: floatUpFade 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes floatUpFade {
+      0% { opacity: 0; transform: translateY(12px) scale(0.75); }
+      20% { opacity: 1; transform: translateY(-6px) scale(1.15); }
+      100% { opacity: 0; transform: translateY(-76px) scale(0.95); }
+    }
+    .dice-pop {
+      animation: dicePop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes dicePop {
+      0% { transform: scale(1) rotate(0deg); }
+      45% { transform: scale(1.14) rotate(-10deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+
+    .spin-once {
+      animation: spin360 0.55s ease;
+    }
+    @keyframes spin360 {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* Phone bezel on wider screens */
+    @media (min-width: 640px) {
+      .phone-shell {
+        width: 394px;
+        height: min(812px, calc(100vh - 72px));
+        min-height: 600px;
+        border-radius: 44px;
+        border: 8px solid #161F35;
+        box-shadow:
+          0 0 0 1px rgba(245, 196, 81, 0.18),
+          0 35px 80px -20px rgba(0, 0, 0, 0.85),
+          0 0 120px -40px rgba(245, 196, 81, 0.16);
+      }
+    }
+    @media (max-width: 639px) {
+      .phone-shell {
+        width: 100%;
+        height: 100dvh;
+        border-radius: 0;
+        border: none;
+      }
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center sm:py-5 sm:px-4">
+
+  <!-- Desktop Companion Bar (hidden on narrow mobile) -->
+  <div class="hidden sm:flex items-center justify-between w-full max-w-[394px] mb-3 px-1 gap-2">
+    <div class="inline-flex items-center bg-[#10182D] border border-slate-700/70 rounded-full p-0.5">
+      <button id="modeAppTabsBtn" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-semibold transition">App Tabs</button>
+      <button id="modeMatchBtn" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-semibold transition">3D Ludo Match</button>
+    </div>
+    <button id="openDesignNotesBtn" type="button" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#F5C451] hover:text-[#FDE08D] bg-[#141E36] hover:bg-[#1B2847] border border-[#F5C451]/25 px-2.5 py-1 rounded-full transition shrink-0">
+      <i data-lucide="sparkles" class="w-3 h-3"></i>
+      <span>What Changed</span>
+    </button>
+  </div>
+
+  <!-- Mobile Device Container -->
+  <div class="phone-shell relative bg-[#0A0F1E] overflow-hidden flex flex-col">
+
+    <!-- Status Bar -->
+    <div class="flex items-center justify-between px-6 pt-3 pb-2 text-[11px] font-semibold text-slate-200 select-none shrink-0 bg-[#0A0F1E]/95 z-20">
+      <div class="flex items-center gap-1.5">
+        <span>2:57</span>
+      </div>
+      <div class="hidden sm:block w-24 h-4 bg-[#050811] rounded-full border border-white/5"></div>
+      <div class="flex items-center gap-1.5 text-slate-300">
+        <span class="text-[10px] tracking-tight font-bold">5G</span>
+        <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+        <div class="flex items-center gap-0.5">
+          <div class="w-5 h-2.5 rounded-[3px] border border-slate-400 p-[1.5px] flex items-center">
+            <div class="w-full h-full bg-slate-100 rounded-[1px]"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scrollable App Viewport -->
+    <main id="appViewport" class="phone-scroll flex-1 overflow-y-auto overflow-x-hidden px-4 pb-28 pt-1 relative">
+      <!-- Dynamic tab content rendered here -->
+    </main>
+
+    <!-- Full-Screen 3D Ludo Match Viewport (when inMatch is true) -->
+    <section id="matchViewport" class="hidden flex-1 flex flex-col overflow-hidden bg-[#060814] relative">
+      <!-- Dynamic match HUD + untouched 3D Ludo board rendered here -->
+    </section>
+
+    <!-- Toast Notification (Inside Phone) -->
+    <div id="toastContainer" class="pointer-events-none absolute left-4 right-4 bottom-[92px] z-40 flex justify-center transition-all duration-200 opacity-0 translate-y-2">
+      <div id="toastInner" class="bg-[#182544] border border-[#F5C451]/40 text-slate-100 text-xs font-medium px-3.5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 max-w-full">
+        <i id="toastIcon" data-lucide="check-circle-2" class="w-4 h-4 text-[#F5C451] shrink-0"></i>
+        <span id="toastText" class="truncate">Done</span>
+      </div>
+    </div>
+
+    <!-- Bottom Sheet Modal Overlay (Inside Phone) -->
+    <div id="sheetOverlay" class="hidden absolute inset-0 z-50 bg-[#040711]/75 backdrop-blur-[3px] flex flex-col justify-end">
+      <div id="sheetBackdrop" class="flex-1"></div>
+      <div id="sheetContent" class="sheet-enter bg-[#11192E] border-t border-[#F5C451]/25 rounded-t-[26px] px-5 pt-3 pb-7 shadow-2xl max-h-[84%] overflow-y-auto phone-scroll">
+        <!-- Dynamic sheet body -->
+      </div>
+    </div>
+
+    <!-- Elevated Bottom Navigation Bar + Safe Area -->
+    <nav id="bottomNavShell" class="nav-glass absolute bottom-0 left-0 right-0 z-30 pt-2 pb-2 px-3">
+      <div class="grid grid-cols-4 gap-1" id="bottomNav">
+        <button data-tab="home" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl transition">
+          <div class="nav-icon-wrap w-10 h-7 rounded-full flex items-center justify-center transition">
+            <i data-lucide="home" class="w-[19px] h-[19px]"></i>
+          </div>
+          <span class="text-[11px] font-medium mt-0.5">Home</span>
+        </button>
+        <button data-tab="games" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl transition">
+          <div class="nav-icon-wrap w-10 h-7 rounded-full flex items-center justify-center transition">
+            <i data-lucide="dices" class="w-[19px] h-[19px]"></i>
+          </div>
+          <span class="text-[11px] font-medium mt-0.5">Games</span>
+        </button>
+        <button data-tab="friends" type="button" class="nav-btn relative flex flex-col items-center justify-center py-1.5 rounded-xl transition">
+          <div class="nav-icon-wrap w-10 h-7 rounded-full flex items-center justify-center transition relative">
+            <i data-lucide="users" class="w-[19px] h-[19px]"></i>
+            <span id="friendsNavBadge" class="hidden absolute -top-0.5 right-1 w-2 h-2 rounded-full bg-[#F5C451] ring-2 ring-[#0A0F1E]"></span>
+          </div>
+          <span class="text-[11px] font-medium mt-0.5">Friends</span>
+        </button>
+        <button data-tab="profile" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl transition">
+          <div class="nav-icon-wrap w-10 h-7 rounded-full flex items-center justify-center transition">
+            <i data-lucide="user-circle-2" class="w-[19px] h-[19px]"></i>
+          </div>
+          <span class="text-[11px] font-medium mt-0.5">Profile</span>
+        </button>
+      </div>
+      <!-- Clean Gesture Pill with Dedicated Safe-Area Separation -->
+      <div class="flex justify-center pt-2.5 pb-0.5">
+        <div class="w-28 h-[4px] rounded-full bg-slate-400/35"></div>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Design Notes Modal (Desktop/Mobile accessible) -->
+  <div id="designNotesModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#11192E] border border-[#F5C451]/25 rounded-2xl max-w-md w-full p-5 shadow-2xl sheet-enter">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-lg bg-[#F5C451]/15 border border-[#F5C451]/30 flex items-center justify-center text-[#F5C451]">
+            <i data-lucide="layers" class="w-4 h-4"></i>
+          </span>
+          <h2 class="text-base font-bold text-white">Key UX & Visual Upgrades</h2>
+        </div>
+        <button id="closeDesignNotesBtn" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/5">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <ul class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+        <li class="flex gap-2.5"><span class="text-[#F5C451] font-bold">01</span><span><strong class="text-white">Safe-area Bottom Nav:</strong> Added proper bottom spacing so the gesture pill never overlaps labels, paired with consistent Lucide icons and an active gold pill indicator.</span></li>
+        <li class="flex gap-2.5"><span class="text-[#F5C451] font-bold">02</span><span><strong class="text-white">Home Hierarchy:</strong> Replaced the empty hero ring with a subtle board motif, added quick Join by Code next to Create Room, upgraded emoji game tiles to crisp custom artwork, and made Your Circle actionable.</span></li>
+        <li class="flex gap-2.5"><span class="text-[#F5C451] font-bold">03</span><span><strong class="text-white">Multi-Game Hub:</strong> Built as a scalable game library with 3D Ludo live now and upcoming titles (UNO & more), unified Host/Join room setup, live circle rooms, and an interactive Room Lobby sheet.</span></li>
+        <li class="flex gap-2.5"><span class="text-[#F5C451] font-bold">04</span><span><strong class="text-white">Friends & Status Fixes:</strong> Compact friend code card with 1-tap Copy + Share, live player search, interactive requests, and fixed the bug where "Offline" was styled green.</span></li>
+        <li class="flex gap-2.5"><span class="text-[#F5C451] font-bold">05</span><span><strong class="text-white">Profile Card:</strong> Moved Settings into a clean header icon sheet, turned the avatar area into a real Player Card, and fixed the clipped Save button with smart dirty-state saving.</span></li>
+        <li class="flex gap-2.5"><span class="text-[#F5C451] font-bold">06</span><span><strong class="text-white">3D Ludo Match &amp; Settings:</strong> Kept the 3D Ludo board 100% untouched while refining the opponent/player HUDs, interactive dice dock, bottom action bar (Chat, React, Voice, More), and grouped Game Settings sheet with zero truncated text.</span></li>
+      </ul>
+      <button id="gotItDesignNotesBtn" type="button" class="btn-gold w-full mt-4 py-2.5 rounded-xl text-xs font-bold">Back to Prototype</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE MODEL
+    // =========================================================================
+    const AVATAR_PRESETS = [
+      { id: 'crown', label: 'Gold Crown', bg: 'linear-gradient(135deg, #2A3A63 0%, #16213E 100%)', ring: '#F5C451', emoji: '👑' },
+      { id: 'dice', label: 'Lucky Roll', bg: 'linear-gradient(135deg, #1E3A5F 0%, #0F2038 100%)', ring: '#38BDF8', emoji: '🎲' },
+      { id: 'knight', label: 'Strategist', bg: 'linear-gradient(135deg, #3B2F54 0%, #1C162E 100%)', ring: '#C084FC', emoji: '♟️' },
+      { id: 'flame', label: 'Hot Streak', bg: 'linear-gradient(135deg, #4A2525 0%, #241218 100%)', ring: '#FB923C', emoji: '🔥' }
+    ];
+
+    const state = {
+      activeTab: 'home',
+      inMatch: true,
+      match: {
+        diceValue: null,
+        turnSeconds: 31,
+        voiceOn: false,
+        reactTrayOpen: false,
+        chatMessages: [
+          { sender: 'Konark', text: 'Good luck!' },
+          { sender: 'You', text: 'Ready to roll!' }
+        ],
+        settings: {
+          board3D: true,
+          autoOne: true,
+          graphics: 'standard', // 'high' | 'standard'
+          cameraView: 'Isometric', // 'Isometric' | 'Cinematic' | 'Top-down'
+          soundEffects: true,
+          hapticFeedback: true,
+          boardControls: true
+        }
+      },
+      unoNotify: false,
+      gamesMode: 'host', // 'host' | 'join'
+      hostConfig: {
+        game: 'ludo',
+        players: 4,
+        speed: 'classic', // 'classic' | 'quick'
+        spectators: true
+      },
+      joinCode: '',
+      activeRoom: null, // { code, game, players, speed, spectators, role, invited: [] }
+      friendCode: '9e309ef6accb4d46',
+      friendSearch: '',
+      searchResult: null,
+      sentSearchRequests: {},
+      friendRequests: [
+        { id: 'req-1', name: 'Kabir Mehta', handle: '@kabirm', initials: 'KM', mutuals: 2 }
+      ],
+      friends: [
+        { id: 'f-1', name: 'Aarav Sharma', handle: '@aaravplayz', initials: 'A', status: 'online', activity: 'In 3D Ludo lobby · 2/4', roomCode: 'LUDO48' },
+        { id: 'f-2', name: 'Riya Verma', handle: '@riyav', initials: 'R', status: 'online', activity: 'Online · Ready to play', roomCode: null },
+        { id: 'f-3', name: 'Life OS', handle: '@lifeoscontrol', initials: 'LO', status: 'offline', activity: 'Last seen 3h ago', roomCode: null }
+      ],
+      profile: {
+        displayName: 'Umang Ghiria',
+        username: 'umangghiria90',
+        email: 'umangghiria90@gmail.com',
+        avatarId: 'crown',
+        gamesPlayed: 18,
+        winRate: '61%'
+      },
+      profileDraft: {
+        displayName: 'Umang Ghiria',
+        username: 'umangghiria90'
+      },
+      settings: {
+        soundEffects: true,
+        haptics: true,
+        inviteAlerts: true,
+        lowDataMode: false
+      }
+    };
+
+    const MOCK_DIRECTORY = [
+      { id: 'dir-1', name: 'Siddharth Rao', handle: '@sidrao', code: '4b91ac02fe8812d0', initials: 'SR' },
+      { id: 'dir-2', name: 'Neha Kapoor', handle: '@nehak', code: '7f12de90aa3409c1', initials: 'NK' },
+      { id: 'dir-3', name: 'Rohan Malhotra', handle: '@rohanm', code: '3c44ab19de7102f8', initials: 'RM' }
+    ];
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(message, icon = 'check-circle-2') {
+      const container = document.getElementById('toastContainer');
+      const textEl = document.getElementById('toastText');
+      const iconEl = document.getElementById('toastIcon');
+      textEl.textContent = message;
+      iconEl.setAttribute('data-lucide', icon);
+      lucide.createIcons({ nodes: [iconEl] });
+      container.classList.remove('opacity-0', 'translate-y-2');
+      container.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        container.classList.add('opacity-0', 'translate-y-2');
+        container.classList.remove('opacity-100', 'translate-y-0');
+      }, 2400);
+    }
+
+    function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(successMsg, 'copy')).catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'copy');
+      } catch (e) {
+        showToast('Code ready: ' + text, 'info');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = '';
+      for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    function getAvatarPreset(id) {
+      return AVATAR_PRESETS.find(a => a.id === id) || AVATAR_PRESETS[0];
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getFirstName() {
+      const parts = state.profile.displayName.trim().split(/\s+/);
+      return parts[0] || 'Player';
+    }
+
+    // =========================================================================
+    // SHEET / MODAL CONTROLLER
+    // =========================================================================
+    function openSheet(html) {
+      const overlay = document.getElementById('sheetOverlay');
+      const content = document.getElementById('sheetContent');
+      content.innerHTML = `
+        <div class="w-10 h-1 rounded-full bg-slate-500/40 mx-auto mb-4"></div>
+        ${html}
+      `;
+      overlay.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeSheet() {
+      document.getElementById('sheetOverlay').classList.add('hidden');
+    }
+
+    document.getElementById('sheetBackdrop').addEventListener('click', closeSheet);
+
+    // =========================================================================
+    // INTERACTIVE FLOWS (SHEETS)
+    // =========================================================================
+    function openRoomLobbySheet(room) {
+      state.activeRoom = room;
+      const onlineFriends = state.friends.filter(f => f.status === 'online');
+      const isHost = room.role === 'host';
+      const isSpectator = room.role === 'spectator';
+
+      openSheet(`
+        <div class="flex items-start justify-between mb-4">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-widest uppercase text-[#F5C451] bg-[#F5C451]/10 border border-[#F5C451]/25 px-2.5 py-0.5 rounded-full">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              ${isSpectator ? 'Spectator View' : isHost ? 'Private Room · Host' : 'Joined Room'}
+            </span>
+            <h3 class="text-lg font-bold text-white mt-2">3D Ludo · ${room.speed === 'quick' ? 'Quick Match' : 'Classic'}</h3>
+            <p class="text-xs text-slate-400">${room.players} Players max · ${room.spectators ? 'Spectators on' : 'Players only'}</p>
+          </div>
+          <button type="button" id="closeSheetBtn" class="p-1.5 rounded-xl bg-white/5 text-slate-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="bg-[#0B1122] border border-[#F5C451]/30 rounded-2xl p-4 mb-4 flex items-center justify-between">
+          <div>
+            <div class="text-[10px] uppercase tracking-widest text-slate-400 font-semibold">Room Code</div>
+            <div class="font-mono-code text-2xl font-bold tracking-[0.22em] text-[#F5C451] mt-0.5">${escapeHtml(room.code)}</div>
+          </div>
+          <button type="button" id="copyRoomCodeBtn" class="btn-secondary px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-[#F5C451]"></i>
+            <span>Copy</span>
+          </button>
+        </div>
+
+        <div class="mb-4">
+          <div class="text-xs font-semibold text-slate-300 mb-2">Seats (${isSpectator ? '2' : 1 + room.invited.length}/${room.players})</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="bg-[#17223B] border border-emerald-400/25 rounded-xl p-2.5 flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center text-sm border border-[#F5C451]/50" style="background:${getAvatarPreset(state.profile.avatarId).bg}">${getAvatarPreset(state.profile.avatarId).emoji}</div>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold text-white truncate">${escapeHtml(getFirstName())} ${isHost ? '(Host)' : ''}</div>
+                <div class="text-[10px] text-emerald-400">${isSpectator ? 'Watching' : 'Ready'}</div>
+              </div>
+            </div>
+            ${room.invited.map(name => `
+              <div class="bg-[#17223B] border border-slate-700/60 rounded-xl p-2.5 flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full bg-[#243459] flex items-center justify-center text-xs font-bold text-[#F5C451]">${escapeHtml(name[0])}</div>
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-white truncate">${escapeHtml(name)}</div>
+                  <div class="text-[10px] text-amber-300">Invited...</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        ${isHost && onlineFriends.length > 0 ? `
+          <div class="mb-5">
+            <div class="text-xs font-semibold text-slate-300 mb-2">Quick Invite Online Friends</div>
+            <div class="space-y-2">
+              ${onlineFriends.map(f => {
+                const already = room.invited.includes(f.name);
+                return `
+                  <div class="flex items-center justify-between bg-[#0E162B] border border-slate-800 rounded-xl px-3 py-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div class="w-7 h-7 rounded-full bg-[#1C2A4A] border border-emerald-400/40 flex items-center justify-center text-[11px] font-bold text-white">${escapeHtml(f.initials)}</div>
+                      <div class="min-w-0">
+                        <div class="text-xs font-semibold text-white truncate">${escapeHtml(f.name)}</div>
+                        <div class="text-[10px] text-slate-400 truncate">${escapeHtml(f.handle)}</div>
+                      </div>
+                    </div>
+                    <button type="button" data-invite-name="${escapeHtml(f.name)}" class="invite-lobby-btn text-[11px] font-semibold px-2.5 py-1 rounded-lg ${already ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-[#F5C451]/15 text-[#F5C451] border border-[#F5C451]/30 hover:bg-[#F5C451]/25'}">
+                      ${already ? 'Invited' : 'Invite'}
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="flex gap-2.5">
+          <button type="button" id="leaveLobbyBtn" class="btn-secondary flex-1 py-3 rounded-xl text-xs font-semibold">Close</button>
+          <button type="button" id="startMatchBtn" class="btn-gold flex-[1.5] py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
+            <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+            <span>${isSpectator ? 'Enter Live Table' : 'Start 3D Ludo Match'}</span>
+          </button>
+        </div>
+      `);
+
+      document.getElementById('closeSheetBtn').addEventListener('click', closeSheet);
+      document.getElementById('leaveLobbyBtn').addEventListener('click', closeSheet);
+      document.getElementById('copyRoomCodeBtn').addEventListener('click', () => copyText(room.code, `Copied room code ${room.code}`));
+      document.getElementById('startMatchBtn').addEventListener('click', () => {
+        closeSheet();
+        state.inMatch = true;
+        render();
+        showToast(isSpectator ? `Watching 3D Ludo table ${room.code}` : `Entered 3D Ludo room ${room.code}`, 'dices');
+      });
+      document.querySelectorAll('.invite-lobby-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.getAttribute('data-invite-name');
+          if (!room.invited.includes(name)) {
+            room.invited.push(name);
+            showToast(`Invite sent to ${name}`, 'send');
+            openRoomLobbySheet(room);
+          }
+        });
+      });
+    }
+
+    function openQuickJoinSheet() {
+      openSheet(`
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base font-bold text-white">Join a Room</h3>
+            <p class="text-xs text-slate-400">Enter the 6-character code shared by your host.</p>
+          </div>
+          <button type="button" id="closeQuickJoin" class="p-1.5 rounded-xl bg-white/5 text-slate-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="mb-4">
+          <input id="quickJoinInput" type="text" maxlength="8" placeholder="e.g. LUDO48" value="${escapeHtml(state.joinCode)}"
+            class="font-mono-code w-full bg-[#0A0F1E] border border-slate-700/80 focus:border-[#F5C451] rounded-xl px-4 py-3.5 text-center text-lg font-bold tracking-[0.25em] uppercase text-white placeholder:text-slate-600 focus:outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" id="quickJoinPlayBtn" class="btn-gold py-3 rounded-xl text-xs font-bold">Join as Player</button>
+          <button type="button" id="quickJoinWatchBtn" class="btn-secondary py-3 rounded-xl text-xs font-semibold">Watch as Spectator</button>
+        </div>
+      `);
+
+      const input = document.getElementById('quickJoinInput');
+      input.focus();
+      document.getElementById('closeQuickJoin').addEventListener('click', closeSheet);
+      const handleJoin = (role) => {
+        const code = input.value.trim().toUpperCase();
+        if (code.length < 4) {
+          showToast('Enter a valid room code (e.g. LUDO48)', 'alert-circle');
+          return;
+        }
+        state.joinCode = code;
+        openRoomLobbySheet({ code, game: 'ludo', players: 4, speed: 'classic', spectators: true, role, invited: ['Aarav Sharma'] });
+      };
+      document.getElementById('quickJoinPlayBtn').addEventListener('click', () => handleJoin('player'));
+      document.getElementById('quickJoinWatchBtn').addEventListener('click', () => handleJoin('spectator'));
+    }
+
+    function openSettingsSheet() {
+      const renderRows = () => {
+        const items = [
+          { key: 'soundEffects', label: 'Table Sound Effects', desc: 'Dice rolls, captures & turn chimes' },
+          { key: 'haptics', label: 'Haptic Feedback', desc: 'Subtle vibration on your turn' },
+          { key: 'inviteAlerts', label: 'Room Invite Alerts', desc: 'Notify when your circle starts a game' },
+          { key: 'lowDataMode', label: 'Low-Data Mode', desc: 'Reduce animations on cellular networks' }
+        ];
+        return items.map(item => `
+          <div class="flex items-center justify-between py-3 border-b border-slate-800/80 last:border-0">
+            <div class="pr-3">
+              <div class="text-xs font-semibold text-white">${item.label}</div>
+              <div class="text-[11px] text-slate-400">${item.desc}</div>
+            </div>
+            <button type="button" data-setting="${item.key}" class="setting-toggle w-11 h-6 rounded-full p-0.5 transition-colors ${state.settings[item.key] ? 'bg-[#F5C451]' : 'bg-slate-700'}">
+              <div class="w-5 h-5 rounded-full bg-[#0A0F1E] shadow transition-transform ${state.settings[item.key] ? 'translate-x-5' : 'translate-x-0'}"></div>
+            </button>
+          </div>
+        `).join('');
+      };
+
+      openSheet(`
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base font-bold text-white">App Settings</h3>
+            <p class="text-xs text-slate-400">Preferences & diagnostics</p>
+          </div>
+          <button type="button" id="closeSettingsBtn" class="p-1.5 rounded-xl bg-white/5 text-slate-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="bg-[#0B1122] border border-slate-800 rounded-2xl px-4 mb-4">
+          ${renderRows()}
+        </div>
+        <div class="bg-[#0B1122] border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between text-[11px]">
+          <div>
+            <div class="text-slate-300 font-semibold">Diagnostics</div>
+            <div class="text-slate-500 font-mono-code mt-0.5">v2.4.0 · Relay: 24ms · Healthy</div>
+          </div>
+          <button type="button" id="copyDiagBtn" class="btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-medium">Copy log</button>
+        </div>
+      `);
+
+      document.getElementById('closeSettingsBtn').addEventListener('click', closeSheet);
+      document.getElementById('copyDiagBtn').addEventListener('click', () => copyText('FriendlyClash v2.4.0 | Relay 24ms | OK', 'Diagnostic info copied'));
+      document.querySelectorAll('.setting-toggle').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-setting');
+          state.settings[key] = !state.settings[key];
+          openSettingsSheet();
+        });
+      });
+    }
+
+    function openAvatarPickerSheet() {
+      openSheet(`
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base font-bold text-white">Choose Your Avatar</h3>
+            <p class="text-xs text-slate-400">Pick a crest or upload a photo (JPEG, PNG, WebP · 5 MB)</p>
+          </div>
+          <button type="button" id="closeAvatarSheet" class="p-1.5 rounded-xl bg-white/5 text-slate-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 mb-4">
+          ${AVATAR_PRESETS.map(p => {
+            const active = state.profile.avatarId === p.id;
+            return `
+              <button type="button" data-avatar-id="${p.id}" class="avatar-pick-btn flex items-center gap-3 p-3 rounded-2xl border text-left transition ${active ? 'bg-[#1A2748] border-[#F5C451]' : 'bg-[#0C1326] border-slate-800 hover:border-slate-600'}">
+                <div class="w-11 h-11 rounded-full flex items-center justify-center text-xl shrink-0" style="background:${p.bg}; box-shadow: 0 0 0 2px ${p.ring};">${p.emoji}</div>
+                <div>
+                  <div class="text-xs font-semibold text-white">${p.label}</div>
+                  <div class="text-[10px] ${active ? 'text-[#F5C451]' : 'text-slate-400'}">${active ? 'Selected' : 'Tap to use'}</div>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <button type="button" id="mockUploadBtn" class="btn-secondary w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2">
+          <i data-lucide="upload" class="w-3.5 h-3.5 text-[#F5C451]"></i>
+          <span>Upload from Gallery</span>
+        </button>
+      `);
+
+      document.getElementById('closeAvatarSheet').addEventListener('click', closeSheet);
+      document.querySelectorAll('.avatar-pick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.profile.avatarId = btn.getAttribute('data-avatar-id');
+          closeSheet();
+          render();
+          showToast('Avatar updated', 'sparkles');
+        });
+      });
+      document.getElementById('mockUploadBtn').addEventListener('click', () => {
+        closeSheet();
+        showToast('Gallery picker opens on device', 'image');
+      });
+    }
+
+    // =========================================================================
+    // RENDERERS FOR EACH TAB
+    // =========================================================================
+    function renderHomeTab() {
+      const onlineCount = state.friends.filter(f => f.status === 'online').length;
+      const avatar = getAvatarPreset(state.profile.avatarId);
+
+      return `
+        <div class="tab-pane space-y-5">
+          <!-- Header -->
+          <div class="flex items-start justify-between pt-1">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#F5C451]"></span>
+                <span class="text-[11px] font-bold tracking-[0.18em] uppercase text-[#F5C451]">Friendly Clash</span>
+              </div>
+              <h1 class="text-[24px] font-extrabold tracking-tight text-white leading-tight mt-1">Good evening, ${escapeHtml(getFirstName())}</h1>
+              <p class="text-xs text-slate-400 mt-0.5">Your people. Your games. Your moment.</p>
+            </div>
+            <button type="button" id="homeAvatarBtn" aria-label="Open profile" class="relative w-11 h-11 rounded-full flex items-center justify-center text-lg shrink-0 transition active:scale-95" style="background:${avatar.bg}; box-shadow: 0 0 0 2px ${avatar.ring};">
+              <span>${avatar.emoji}</span>
+              <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-[#0A0F1E]"></span>
+            </button>
+          </div>
+
+          <!-- Elevated Hero Card -->
+          <section class="hero-card relative rounded-[24px] p-5 overflow-hidden">
+            <!-- Subtle geometric tabletop motif replacing the empty circle -->
+            <svg class="pointer-events-none absolute -right-6 -top-4 w-44 h-44 opacity-[0.14]" viewBox="0 0 180 180" fill="none">
+              <rect x="20" y="20" width="140" height="140" rx="28" stroke="#F5C451" stroke-width="1.5" />
+              <rect x="44" y="44" width="92" height="92" rx="18" stroke="#F5C451" stroke-width="1.2" stroke-dasharray="4 4" />
+              <circle cx="90" cy="90" r="22" stroke="#F5C451" stroke-width="1.5" />
+              <circle cx="58" cy="58" r="6" fill="#F5C451" />
+              <circle cx="122" cy="58" r="6" fill="#F5C451" />
+              <circle cx="58" cy="122" r="6" fill="#F5C451" />
+              <circle cx="122" cy="122" r="6" fill="#F5C451" />
+            </svg>
+            <div class="pointer-events-none absolute -right-10 -bottom-12 w-40 h-40 rounded-full bg-[#F5C451]/10 blur-2xl"></div>
+
+            <div class="relative z-10">
+              <div class="flex items-center justify-between mb-3.5">
+                <span class="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.14em] uppercase bg-[#F5C451]/15 text-[#F5C451] border border-[#F5C451]/30 px-2.5 py-1 rounded-full">
+                  <i data-lucide="zap" class="w-3 h-3"></i>
+                  Quick Clash
+                </span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  ${onlineCount} online now
+                </span>
+              </div>
+
+              <h2 class="text-[22px] font-extrabold text-white leading-[1.18] tracking-tight max-w-[230px]">Game night starts here.</h2>
+              <p class="text-xs text-slate-300/85 mt-1.5 leading-relaxed max-w-[250px]">Spin up a private room for your circle or jump into a live table with a code.</p>
+
+              <div class="mt-5 flex items-center gap-2.5">
+                <button type="button" id="homeCreateRoomBtn" class="btn-gold flex-1 py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
+                  <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                  <span>Create a room</span>
+                </button>
+                <button type="button" id="homeJoinCodeBtn" class="btn-secondary px-3.5 py-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0">
+                  <i data-lucide="key-round" class="w-3.5 h-3.5 text-[#F5C451]"></i>
+                  <span>Join code</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Pick Your Game -->
+          <section>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-white tracking-tight">Pick your game</h3>
+              <button type="button" id="homeSeeAllGamesBtn" class="text-[11px] font-semibold text-[#F5C451] hover:text-[#FDE08D] flex items-center gap-0.5">
+                <span>All rooms</span>
+                <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <!-- Ludo Card -->
+              <button type="button" id="homeLudoCard" class="glass-card text-left rounded-[20px] p-4 hover:border-[#F5C451]/45 transition group relative overflow-hidden">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#F5C451]/25 to-[#F5C451]/5 border border-[#F5C451]/35 flex items-center justify-center mb-3.5 group-hover:scale-105 transition-transform">
+                  <!-- Crisp custom Dice SVG -->
+                  <svg class="w-6 h-6 text-[#F5C451]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="3" y="3" width="18" height="18" rx="4" />
+                    <circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none" />
+                    <circle cx="15.5" cy="8.5" r="1.3" fill="currentColor" stroke="none" />
+                    <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+                    <circle cx="8.5" cy="15.5" r="1.3" fill="currentColor" stroke="none" />
+                    <circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none" />
+                  </svg>
+                </div>
+                <div class="text-[15px] font-bold text-white">3D Ludo</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">3D Board · 2–4 players</div>
+                <div class="mt-3.5 inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase text-emerald-400">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  Ready to play
+                </div>
+              </button>
+
+              <!-- UNO Card -->
+              <div class="glass-card rounded-[20px] p-4 flex flex-col justify-between relative overflow-hidden opacity-90">
+                <div>
+                  <div class="w-11 h-11 rounded-2xl bg-slate-800/90 border border-slate-700/80 flex items-center justify-center mb-3.5">
+                    <svg class="w-6 h-6 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                      <rect x="5" y="3" width="14" height="18" rx="3" />
+                      <ellipse cx="12" cy="12" rx="4.2" ry="6.2" transform="rotate(-22 12 12)" stroke="#F5C451" />
+                    </svg>
+                  </div>
+                  <div class="text-[15px] font-bold text-white">UNO</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">In the works</div>
+                </div>
+                <button type="button" id="unoNotifyBtn" class="mt-3.5 w-full py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition flex items-center justify-center gap-1 ${state.unoNotify ? 'bg-[#F5C451]/20 text-[#F5C451] border border-[#F5C451]/40' : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'}">
+                  <i data-lucide="${state.unoNotify ? 'bell-ring' : 'bell'}" class="w-3 h-3"></i>
+                  <span>${state.unoNotify ? 'Notified' : 'Notify me'}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Future Games Hub Teaser -->
+            <div class="mt-2.5 flex items-center justify-between bg-[#0E162B]/90 border border-dashed border-slate-700/80 rounded-2xl px-3.5 py-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-7 h-7 rounded-lg bg-[#182442] border border-slate-700/70 flex items-center justify-center text-[#F5C451] shrink-0">
+                  <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[11px] font-semibold text-slate-200 truncate">More multiplayer games coming</div>
+                  <div class="text-[10px] text-slate-400 truncate">Card &amp; tabletop classics joining the hub</div>
+                </div>
+              </div>
+              <span class="text-[10px] font-semibold text-slate-400 bg-white/5 px-2 py-0.5 rounded-full shrink-0 ml-2">Soon</span>
+            </div>
+          </section>
+
+          <!-- Your Circle Actionable Strip -->
+          <section class="glass-card rounded-[20px] p-4">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-sm font-bold text-white">Your circle</h3>
+                <p class="text-[11px] text-slate-400">${onlineCount} of ${state.friends.length} friends active</p>
+              </div>
+              <button type="button" id="homeOpenFriendsBtn" class="btn-secondary px-3 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1">
+                <span>View all</span>
+                <i data-lucide="arrow-right" class="w-3 h-3 text-[#F5C451]"></i>
+              </button>
+            </div>
+            <div class="space-y-2">
+              ${state.friends.slice(0, 2).map(f => `
+                <div class="flex items-center justify-between bg-[#0C1326] border border-slate-800/80 rounded-xl px-3 py-2.5">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="relative w-9 h-9 rounded-full bg-[#1B2847] border ${f.status === 'online' ? 'border-[#F5C451]/60' : 'border-slate-700'} flex items-center justify-center text-xs font-bold text-white shrink-0">
+                      ${escapeHtml(f.initials)}
+                      <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#0C1326] ${f.status === 'online' ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold text-white truncate">${escapeHtml(f.name)}</div>
+                      <div class="text-[11px] ${f.roomCode ? 'text-[#F5C451]' : 'text-slate-400'} truncate">${escapeHtml(f.activity)}</div>
+                    </div>
+                  </div>
+                  ${f.roomCode ? `
+                    <button type="button" data-join-friend-room="${escapeHtml(f.roomCode)}" class="home-join-friend-btn bg-[#F5C451]/15 hover:bg-[#F5C451]/25 text-[#F5C451] border border-[#F5C451]/35 px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0">Join</button>
+                  ` : `
+                    <button type="button" data-ping-friend="${escapeHtml(f.name)}" class="home-ping-friend-btn bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold shrink-0">Invite</button>
+                  `}
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderGamesTab() {
+      const activeRooms = state.friends.filter(f => f.roomCode);
+      const isHost = state.gamesMode === 'host';
+
+      return `
+        <div class="tab-pane space-y-4">
+          <!-- Header -->
+          <div class="flex items-start justify-between pt-1">
+            <div>
+              <span class="text-[11px] font-bold tracking-[0.18em] uppercase text-[#F5C451]">The Playground</span>
+              <h1 class="text-[24px] font-extrabold tracking-tight text-white leading-tight mt-0.5">Game Rooms</h1>
+            </div>
+            <div class="mt-1 inline-flex items-center gap-1.5 bg-[#131D36] border border-slate-700/70 px-2.5 py-1 rounded-full text-[11px] text-slate-300 font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span>@${escapeHtml(state.profile.username)}</span>
+            </div>
+          </div>
+
+          <!-- Segmented Switcher: Host vs Join -->
+          <div class="grid grid-cols-2 gap-1.5 bg-[#10182D] p-1.5 rounded-2xl border border-slate-800/90">
+            <button type="button" data-games-mode="host" class="games-mode-btn py-2.5 rounded-xl text-xs font-bold transition ${isHost ? 'bg-[#1D2B4E] text-[#F5C451] shadow-sm border border-[#F5C451]/30' : 'text-slate-400 hover:text-slate-200'}">
+              Host a Room
+            </button>
+            <button type="button" data-games-mode="join" class="games-mode-btn py-2.5 rounded-xl text-xs font-bold transition ${!isHost ? 'bg-[#1D2B4E] text-[#F5C451] shadow-sm border border-[#F5C451]/30' : 'text-slate-400 hover:text-slate-200'}">
+              Join / Spectate
+            </button>
+          </div>
+
+          ${isHost ? `
+            <!-- Host Room Configurator -->
+            <section class="hero-card rounded-[22px] p-5 space-y-4">
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Select Game</label>
+                <div class="grid grid-cols-3 gap-2">
+                  <button type="button" data-select-game="ludo" class="game-pick-btn py-2 px-2 rounded-xl border text-left transition bg-[#F5C451]/15 border-[#F5C451]">
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs font-bold text-[#F5C451]">3D Ludo</span>
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    </div>
+                    <div class="text-[10px] text-slate-300 mt-0.5">Live now</div>
+                  </button>
+                  <button type="button" data-select-game="uno" class="game-pick-btn py-2 px-2 rounded-xl border text-left transition bg-[#0C1326] border-slate-800 hover:border-slate-600 opacity-80">
+                    <div class="text-xs font-bold text-slate-200">UNO</div>
+                    <div class="text-[10px] text-amber-300/90 mt-0.5">Soon</div>
+                  </button>
+                  <button type="button" data-select-game="more" class="game-pick-btn py-2 px-2 rounded-xl border border-dashed text-left transition bg-[#0C1326]/60 border-slate-700/80 hover:border-slate-600 opacity-75">
+                    <div class="text-xs font-semibold text-slate-300">+ More</div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">Roadmap</div>
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between pt-1 border-t border-white/10">
+                <div>
+                  <h2 class="text-sm font-bold text-white">3D Ludo Room Settings</h2>
+                  <p class="text-[11px] text-slate-400 mt-0.5">Private invite-only room for your circle.</p>
+                </div>
+                <span class="text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md">3D Ludo</span>
+              </div>
+
+              <!-- Players Count -->
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Players</label>
+                <div class="grid grid-cols-3 gap-2">
+                  ${[2, 3, 4].map(n => `
+                    <button type="button" data-players="${n}" class="host-players-btn py-2.5 rounded-xl text-xs font-bold border transition ${state.hostConfig.players === n ? 'bg-[#F5C451]/15 border-[#F5C451] text-[#F5C451]' : 'bg-[#0C1326] border-slate-800 text-slate-300 hover:border-slate-600'}">
+                      ${n} Players
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- Match Speed -->
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Ruleset</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" data-speed="classic" class="host-speed-btn p-3 rounded-xl border text-left transition ${state.hostConfig.speed === 'classic' ? 'bg-[#F5C451]/15 border-[#F5C451]' : 'bg-[#0C1326] border-slate-800'}">
+                    <div class="text-xs font-bold ${state.hostConfig.speed === 'classic' ? 'text-[#F5C451]' : 'text-white'}">Classic</div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">All 4 tokens home</div>
+                  </button>
+                  <button type="button" data-speed="quick" class="host-speed-btn p-3 rounded-xl border text-left transition ${state.hostConfig.speed === 'quick' ? 'bg-[#F5C451]/15 border-[#F5C451]' : 'bg-[#0C1326] border-slate-800'}">
+                    <div class="text-xs font-bold ${state.hostConfig.speed === 'quick' ? 'text-[#F5C451]' : 'text-white'}">Quick Clash</div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">Faster 2-token finish</div>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Allow Spectators Toggle -->
+              <div class="flex items-center justify-between bg-[#0C1326] border border-slate-800 rounded-xl px-3.5 py-3">
+                <div>
+                  <div class="text-xs font-semibold text-white">Allow spectators</div>
+                  <div class="text-[11px] text-slate-400">Friends can watch with the room code</div>
+                </div>
+                <button type="button" id="toggleSpectatorsBtn" class="w-11 h-6 rounded-full p-0.5 transition-colors ${state.hostConfig.spectators ? 'bg-[#F5C451]' : 'bg-slate-700'}">
+                  <div class="w-5 h-5 rounded-full bg-[#0A0F1E] shadow transition-transform ${state.hostConfig.spectators ? 'translate-x-5' : 'translate-x-0'}"></div>
+                </button>
+              </div>
+
+              <button type="button" id="createPrivateRoomBtn" class="btn-gold w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>Create Private Room</span>
+              </button>
+            </section>
+          ` : `
+            <!-- Join Room Card -->
+            <section class="glass-card rounded-[22px] p-5 space-y-4">
+              <div>

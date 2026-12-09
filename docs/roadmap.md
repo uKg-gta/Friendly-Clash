@@ -172,7 +172,7 @@ Acceptance criteria:
 
 ## Phase 9B — Redesigned UI integration and truthful feature availability
 
-**Status:** Planning recorded from the owner's 2026-12-09 instructions. Checkpoint 1 (owner decision) is awaiting explicit approval. No Phase 9B implementation, branch, PR, database change or test run is claimed by the earlier checkpoint review.
+**Status:** In progress — owner approved Checkpoint 1 on 2026-12-09. Implementation is limited to the mobile UI, reusable truthful stubs, prototype references and documentation. No backend, database or production data behaviour changes are in scope.
 
 **Prototype references:** `docs/reference/prototypes/app-pages/Friendly_Clash___Redesigned_Mobile_Prototype.html` and the six accompanying screenshots. Preserve the prototype's Midnight & Gold design and buttons while connecting only functionality that already exists. Do not invent backend behaviour or display fake data.
 
