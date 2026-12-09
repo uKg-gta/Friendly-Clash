@@ -51,11 +51,22 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, paddingHorizontal: spacing[5], paddingTop: spacing[4], paddingBottom: spacing[8], gap: spacing[5] },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: spacing[5],
+    paddingTop: spacing[4],
+    paddingBottom: spacing[8],
+    gap: spacing[5],
+  },
   header: { gap: spacing[2] },
   eyebrow: { color: colors.gold, fontSize: typography.size.xs, letterSpacing: 1.6, fontFamily: 'Manrope_800ExtraBold' },
   title: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.heading },
-  description: { color: colors.textMuted, fontFamily: 'Manrope_400Regular', fontSize: typography.size.sm, lineHeight: 21 },
+  description: {
+    color: colors.textMuted,
+    fontFamily: 'Manrope_400Regular',
+    fontSize: typography.size.sm,
+    lineHeight: 21,
+  },
   card: { gap: spacing[3] },
   sectionTitle: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.title },
   divider: { height: 1, backgroundColor: colors.border },

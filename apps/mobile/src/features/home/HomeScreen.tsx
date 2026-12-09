@@ -10,7 +10,14 @@ import type { FriendConnection } from '@/lib/database.types';
 import { colors, radii, spacing, typography } from '@/theme';
 
 function initials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') || 'P';
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'P'
+  );
 }
 
 export default function HomeScreen() {
@@ -28,7 +35,9 @@ export default function HomeScreen() {
         if (active) setLoadingFriends(false);
       };
       void load();
-      return () => { active = false; };
+      return () => {
+        active = false;
+      };
     }, []),
   );
 
@@ -43,7 +52,9 @@ export default function HomeScreen() {
       <View style={styles.top}>
         <View style={styles.topCopy}>
           <Text style={styles.eyebrow}>FRIENDLY CLASH</Text>
-          <Text style={styles.heading}>{greeting}, {firstName}</Text>
+          <Text style={styles.heading}>
+            {greeting}, {firstName}
+          </Text>
           <Text style={styles.sub}>Your people. Your games. Your moment.</Text>
         </View>
         <Avatar initials={initials(profile?.display_name ?? 'Player')} size={54} />
@@ -59,10 +70,20 @@ export default function HomeScreen() {
         <Text style={styles.heroTitle}>Game night{'\n'}starts here.</Text>
         <Text style={styles.heroBody}>Create a private room for your circle or join a table with a code.</Text>
         <View style={styles.heroActions}>
-          <Button style={styles.createButton} onPress={() => router.push('/(tabs)/games')}>Create a room</Button>
-          <Button variant="secondary" style={styles.joinButton} onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'join' } })}>Join code</Button>
+          <Button style={styles.createButton} onPress={() => router.push('/(tabs)/games')}>
+            Create a room
+          </Button>
+          <Button
+            variant="secondary"
+            style={styles.joinButton}
+            onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'join' } })}
+          >
+            Join code
+          </Button>
         </View>
-        <View pointerEvents="none" style={styles.boardMotif}><View style={styles.boardInner} /></View>
+        <View pointerEvents="none" style={styles.boardMotif}>
+          <View style={styles.boardInner} />
+        </View>
       </Card>
 
       <View style={styles.sectionHeader}>
@@ -71,14 +92,24 @@ export default function HomeScreen() {
       </View>
       <View style={styles.gameRow}>
         <Card style={styles.gameCard}>
-          <View style={styles.gameIcon}><Text style={styles.gameIconText}>⚄</Text></View>
+          <View style={styles.gameIcon}>
+            <Text style={styles.gameIconText}>⚄</Text>
+          </View>
           <Text style={styles.gameTitle}>3D Ludo</Text>
           <Text style={styles.muted}>3D board · 2–4 players</Text>
           <Text style={styles.ready}>● READY TO PLAY</Text>
-          <Button variant="secondary" onPress={() => router.push('/(tabs)/games')}>Open game rooms</Button>
+          <Button variant="secondary" onPress={() => router.push('/(tabs)/games')}>
+            Open game rooms
+          </Button>
         </Card>
         <View style={styles.gameCard}>
-          <ComingSoonControl label="UNO" description="Card game" available={featureAvailability.uno} appearance="chip" style={styles.unoTile} />
+          <ComingSoonControl
+            label="UNO"
+            description="Card game"
+            available={featureAvailability.uno}
+            appearance="chip"
+            style={styles.unoTile}
+          />
           <Text style={styles.muted}>A future game for your circle.</Text>
           <ComingSoonControl
             label="Notify me"
@@ -94,8 +125,15 @@ export default function HomeScreen() {
         <Text style={styles.sectionTitle}>Your circle</Text>
         <Text style={styles.onlineCount}>{loadingFriends ? 'Loading…' : onlineIds.size + ' online now'}</Text>
       </View>
-      {loadingFriends ? <Card style={styles.loadingCard}><ActivityIndicator color={colors.gold} /></Card> : friends.length === 0 ? (
-        <EmptyCollection title="Your circle starts here" description="Add friends to see their real online status here." />
+      {loadingFriends ? (
+        <Card style={styles.loadingCard}>
+          <ActivityIndicator color={colors.gold} />
+        </Card>
+      ) : friends.length === 0 ? (
+        <EmptyCollection
+          title="Your circle starts here"
+          description="Add friends to see their real online status here."
+        />
       ) : (
         <Card style={styles.circleCard}>
           {friends.slice(0, 3).map((friend) => {
@@ -105,12 +143,16 @@ export default function HomeScreen() {
                 <Avatar initials={initials(friend.display_name)} size={40} online={online} />
                 <View style={styles.friendCopy}>
                   <Text style={styles.friendName}>{friend.display_name}</Text>
-                  <Text style={[styles.friendStatus, online ? styles.online : styles.offline]}>{online ? 'Online' : 'Offline'}</Text>
+                  <Text style={[styles.friendStatus, online ? styles.online : styles.offline]}>
+                    {online ? 'Online' : 'Offline'}
+                  </Text>
                 </View>
               </View>
             );
           })}
-          <Button variant="secondary" onPress={() => router.push('/(tabs)/friends')}>View friends</Button>
+          <Button variant="secondary" onPress={() => router.push('/(tabs)/friends')}>
+            View friends
+          </Button>
         </Card>
       )}
     </Screen>
@@ -123,7 +165,14 @@ const styles = StyleSheet.create({
   eyebrow: { color: colors.gold, fontSize: 11, letterSpacing: 2, fontFamily: 'Manrope_800ExtraBold' },
   heading: { color: colors.text, fontSize: typography.size.heading, fontFamily: 'Manrope_800ExtraBold', marginTop: 5 },
   sub: { color: colors.textMuted, fontSize: typography.size.sm, fontFamily: 'Manrope_400Regular' },
-  hero: { position: 'relative', overflow: 'hidden', gap: spacing[3], padding: spacing[5], borderColor: 'rgba(242,193,78,0.30)', backgroundColor: '#111B34' },
+  hero: {
+    position: 'relative',
+    overflow: 'hidden',
+    gap: spacing[3],
+    padding: spacing[5],
+    borderColor: 'rgba(242,193,78,0.30)',
+    backgroundColor: '#111B34',
+  },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
   kicker: { color: colors.gold, fontSize: 10, letterSpacing: 1.3, fontFamily: 'Manrope_800ExtraBold' },
   onlineCount: { color: colors.success, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
@@ -132,14 +181,45 @@ const styles = StyleSheet.create({
   heroActions: { flexDirection: 'row', gap: spacing[2], marginTop: spacing[1] },
   createButton: { flex: 1, zIndex: 1 },
   joinButton: { minWidth: 112, zIndex: 1 },
-  boardMotif: { position: 'absolute', width: 138, height: 138, borderRadius: 30, borderWidth: 1, borderColor: 'rgba(242,193,78,0.18)', right: -32, top: 28, transform: [{ rotate: '45deg' }], alignItems: 'center', justifyContent: 'center' },
+  boardMotif: {
+    position: 'absolute',
+    width: 138,
+    height: 138,
+    borderRadius: 30,
+    borderWidth: 1,
+    borderColor: 'rgba(242,193,78,0.18)',
+    right: -32,
+    top: 28,
+    transform: [{ rotate: '45deg' }],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   boardInner: { width: 66, height: 66, borderRadius: 40, borderWidth: 1, borderColor: 'rgba(242,193,78,0.24)' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
   sectionTitle: { color: colors.text, fontSize: typography.size.title, fontFamily: 'Manrope_800ExtraBold' },
   sectionLink: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
   gameRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing[3] },
-  gameCard: { flex: 1, minWidth: 0, minHeight: 180, gap: spacing[2], padding: spacing[3], borderRadius: radii.card, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  gameIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: 'rgba(242,193,78,0.13)', borderWidth: 1, borderColor: 'rgba(242,193,78,0.28)' },
+  gameCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 180,
+    gap: spacing[2],
+    padding: spacing[3],
+    borderRadius: radii.card,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  gameIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 15,
+    backgroundColor: 'rgba(242,193,78,0.13)',
+    borderWidth: 1,
+    borderColor: 'rgba(242,193,78,0.28)',
+  },
   gameIconText: { color: colors.gold, fontSize: 25 },
   gameTitle: { color: colors.text, fontSize: typography.size.title, fontFamily: 'Manrope_800ExtraBold' },
   muted: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_400Regular', lineHeight: 17 },

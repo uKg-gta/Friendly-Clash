@@ -352,7 +352,9 @@ export function RoomsScreen() {
                   available={featureAvailability.roomSpectatorRestrictions}
                   appearance="switch"
                 />
-                <Text style={styles.note}>Player limit and turn timer are configured in the room lobby after creation.</Text>
+                <Text style={styles.note}>
+                  Player limit and turn timer are configured in the room lobby after creation.
+                </Text>
                 {!runtimeConfig.gameServerUrl ? (
                   <Text style={styles.error}>The room server is not configured for this build.</Text>
                 ) : null}
@@ -387,10 +389,18 @@ export function RoomsScreen() {
                 style={styles.codeInput}
                 accessibilityLabel="Room code"
               />
-              <Button variant="primary" onPress={() => void joinRoom(false)} disabled={busy || !client || !session || !code.trim()}>
+              <Button
+                variant="primary"
+                onPress={() => void joinRoom(false)}
+                disabled={busy || !client || !session || !code.trim()}
+              >
                 Join Room
               </Button>
-              <Button variant="secondary" onPress={() => void joinRoom(true)} disabled={busy || !client || !session || !code.trim()}>
+              <Button
+                variant="secondary"
+                onPress={() => void joinRoom(true)}
+                disabled={busy || !client || !session || !code.trim()}
+              >
                 Watch as Spectator
               </Button>
             </Card>
@@ -608,7 +618,15 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   notice: { color: colors.success, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   footer: { color: colors.textMuted, fontSize: typography.size.xs, textAlign: 'center' },
-  modeSwitch: { flexDirection: 'row', gap: spacing[2], padding: 4, borderRadius: radii.card, backgroundColor: '#10182D', borderWidth: 1, borderColor: colors.border },
+  modeSwitch: {
+    flexDirection: 'row',
+    gap: spacing[2],
+    padding: 4,
+    borderRadius: radii.card,
+    backgroundColor: '#10182D',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   modeButton: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.control },
   modeButtonActive: { backgroundColor: '#1D2B4E', borderWidth: 1, borderColor: 'rgba(242,193,78,0.4)' },
   modeText: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
@@ -622,7 +640,17 @@ const styles = StyleSheet.create({
   ruleDivider: { height: 1, backgroundColor: colors.border, marginVertical: spacing[1] },
   roomSettingsHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
   roomSettingsCopy: { flex: 1, gap: 3 },
-  gameTag: { color: colors.success, fontSize: 9, letterSpacing: 0.7, fontFamily: 'Manrope_800ExtraBold', backgroundColor: 'rgba(74,222,128,0.1)', paddingHorizontal: spacing[2], paddingVertical: 5, borderRadius: 8, overflow: 'hidden' },
+  gameTag: {
+    color: colors.success,
+    fontSize: 9,
+    letterSpacing: 0.7,
+    fontFamily: 'Manrope_800ExtraBold',
+    backgroundColor: 'rgba(74,222,128,0.1)',
+    paddingHorizontal: spacing[2],
+    paddingVertical: 5,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
   rulesRow: { flexDirection: 'row', gap: spacing[2] },
   ruleTile: { flex: 1, minHeight: 68, justifyContent: 'center' },
   ruleTileSelected: { borderColor: colors.gold, backgroundColor: 'rgba(242,193,78,0.12)', borderWidth: 1 },
@@ -630,5 +658,4 @@ const styles = StyleSheet.create({
   liveSection: { gap: spacing[2] },
   liveHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   liveCount: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
-
 });

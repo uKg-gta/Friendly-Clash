@@ -54,7 +54,9 @@ export function ComingSoonControl({
 export function EmptyCollection({ title, description }: { title: string; description: string }) {
   return (
     <View accessibilityRole="summary" style={styles.empty}>
-      <View style={styles.emptyMark}><Text style={styles.emptyMarkText}>—</Text></View>
+      <View style={styles.emptyMark}>
+        <Text style={styles.emptyMarkText}>—</Text>
+      </View>
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyDescription}>{description}</Text>
     </View>
@@ -82,7 +84,9 @@ export function LiveRoomRow({
     <View style={styles.liveRoom}>
       <View style={styles.liveRoomCopy}>
         <Text style={styles.label}>{room.hostName}'s room</Text>
-        <Text style={styles.description}>{room.gameName} · {room.playerCount}/{room.maxPlayers} players</Text>
+        <Text style={styles.description}>
+          {room.gameName} · {room.playerCount}/{room.maxPlayers} players
+        </Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Join room" onPress={onJoin} style={styles.liveAction}>
         <Text style={styles.liveActionText}>Join</Text>
@@ -95,24 +99,99 @@ export function LiveRoomRow({
 }
 
 const styles = StyleSheet.create({
-  control: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: spacing[3], paddingHorizontal: spacing[4], paddingVertical: spacing[3], borderWidth: 1, borderColor: colors.border, borderRadius: radii.control, backgroundColor: colors.surface },
+  control: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.control,
+    backgroundColor: colors.surface,
+  },
   chip: { minHeight: 44, flex: 1, paddingHorizontal: spacing[3], paddingVertical: spacing[2] },
   switchRow: { minHeight: 64 },
   disabled: { opacity: 0.78, borderColor: 'rgba(148,163,184,0.22)' },
   copy: { flex: 1, gap: 3 },
   label: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.sm },
   chipLabel: { fontSize: typography.size.xs },
-  description: { color: colors.textMuted, fontFamily: 'Manrope_400Regular', fontSize: typography.size.xs, lineHeight: 17 },
-  soon: { color: colors.gold, backgroundColor: 'rgba(242,193,78,0.12)', borderColor: 'rgba(242,193,78,0.28)', borderWidth: 1, paddingHorizontal: spacing[2], paddingVertical: 4, borderRadius: radii.pill, overflow: 'hidden', fontSize: 9, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 0.8 },
-  switchTrack: { width: 48, height: 27, borderRadius: 20, padding: 3, justifyContent: 'center', backgroundColor: '#303A52' },
+  description: {
+    color: colors.textMuted,
+    fontFamily: 'Manrope_400Regular',
+    fontSize: typography.size.xs,
+    lineHeight: 17,
+  },
+  soon: {
+    color: colors.gold,
+    backgroundColor: 'rgba(242,193,78,0.12)',
+    borderColor: 'rgba(242,193,78,0.28)',
+    borderWidth: 1,
+    paddingHorizontal: spacing[2],
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+    fontSize: 9,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 0.8,
+  },
+  switchTrack: {
+    width: 48,
+    height: 27,
+    borderRadius: 20,
+    padding: 3,
+    justifyContent: 'center',
+    backgroundColor: '#303A52',
+  },
   switchKnob: { width: 21, height: 21, borderRadius: 11, backgroundColor: '#8B96AB' },
-  empty: { minHeight: 112, alignItems: 'center', justifyContent: 'center', gap: spacing[2], padding: spacing[4], borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, borderRadius: radii.card, backgroundColor: 'rgba(20,27,51,0.46)' },
-  emptyMark: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radii.control, backgroundColor: colors.surfaceRaised },
+  empty: {
+    minHeight: 112,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing[2],
+    padding: spacing[4],
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.border,
+    borderRadius: radii.card,
+    backgroundColor: 'rgba(20,27,51,0.46)',
+  },
+  emptyMark: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.control,
+    backgroundColor: colors.surfaceRaised,
+  },
   emptyMarkText: { color: colors.gold, fontSize: 18, fontFamily: 'Manrope_800ExtraBold' },
   emptyTitle: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.sm },
-  emptyDescription: { color: colors.textMuted, textAlign: 'center', fontFamily: 'Manrope_400Regular', fontSize: typography.size.xs, lineHeight: 17 },
-  liveRoom: { flexDirection: 'row', alignItems: 'center', gap: spacing[2], minHeight: 68, padding: spacing[3], borderRadius: radii.card, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  emptyDescription: {
+    color: colors.textMuted,
+    textAlign: 'center',
+    fontFamily: 'Manrope_400Regular',
+    fontSize: typography.size.xs,
+    lineHeight: 17,
+  },
+  liveRoom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[2],
+    minHeight: 68,
+    padding: spacing[3],
+    borderRadius: radii.card,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   liveRoomCopy: { flex: 1, gap: 4 },
-  liveAction: { minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing[3], backgroundColor: colors.surfaceRaised, borderRadius: radii.control },
+  liveAction: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: spacing[3],
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radii.control,
+  },
   liveActionText: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs },
 });

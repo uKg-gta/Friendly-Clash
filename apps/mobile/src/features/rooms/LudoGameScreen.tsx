@@ -1264,7 +1264,6 @@ const styles = StyleSheet.create({
   },
   leaveButtonText: { color: '#F18C95', fontSize: 12, fontWeight: '800' },
   voiceSoon: { color: '#E6BC5C', fontSize: 8, letterSpacing: 0.8, fontWeight: '900', marginTop: 2 },
-
 });
 
 type LudoGameErrorBoundaryProps = {

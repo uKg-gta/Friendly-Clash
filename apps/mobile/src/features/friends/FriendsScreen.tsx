@@ -153,7 +153,16 @@ export function FriendsScreen() {
           <Text style={styles.personName}>{person.display_name}</Text>
           <Text style={styles.personHandle}>@{person.username}</Text>
         </View>
-        {status ? <Text style={[styles.status, status === 'Offline' ? styles.offline : status === 'Online' ? styles.online : styles.neutralStatus]}>{status}</Text> : null}
+        {status ? (
+          <Text
+            style={[
+              styles.status,
+              status === 'Offline' ? styles.offline : status === 'Online' ? styles.online : styles.neutralStatus,
+            ]}
+          >
+            {status}
+          </Text>
+        ) : null}
       </View>
     );
   };
@@ -524,5 +533,4 @@ const styles = StyleSheet.create({
   offline: { color: colors.textMuted },
   neutralStatus: { color: colors.textMuted },
   inviteStub: { alignSelf: 'stretch' },
-
 });

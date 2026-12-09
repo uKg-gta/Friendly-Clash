@@ -486,6 +486,12 @@ const styles = StyleSheet.create({
   success: { color: colors.success, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   error: { color: colors.danger, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   deleting: { alignItems: 'center', gap: spacing[2], paddingVertical: spacing[2] },
-  presetPanel: { gap: spacing[3], padding: spacing[4], borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-
+  presetPanel: {
+    gap: spacing[3],
+    padding: spacing[4],
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
 });
