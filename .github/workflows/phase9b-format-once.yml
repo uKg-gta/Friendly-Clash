@@ -1,0 +1,50 @@
+name: Phase 9B one-time formatting artifact
+
+on:
+  push:
+    branches:
+      - phase-9b/mobile-redesign-truthful-stubs
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Apply repository Prettier formatting to Phase 9B files
+        run: |
+          npx prettier --write \
+            "apps/mobile/app/_layout.tsx" \
+            "apps/mobile/app/(tabs)/_layout.tsx" \
+            "apps/mobile/app/(tabs)/profile.tsx" \
+            "apps/mobile/app/(tabs)/settings/index.tsx" \
+            "apps/mobile/src/components/StubControls.tsx" \
+            "apps/mobile/src/features/friends/FriendsScreen.tsx" \
+            "apps/mobile/src/features/home/HomeScreen.tsx" \
+            "apps/mobile/src/features/rooms/LudoGameScreen.tsx" \
+            "apps/mobile/src/features/rooms/RoomsScreen.tsx" \
+            "apps/mobile/test/phase9b-stubs.test.js"
+      - name: Upload formatted Phase 9B files for patching into the branch
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase9b-formatted-files
+          path: |
+            apps/mobile/app/_layout.tsx
+            apps/mobile/app/(tabs)/_layout.tsx
+            apps/mobile/app/(tabs)/profile.tsx
+            apps/mobile/app/(tabs)/settings/index.tsx
+            apps/mobile/src/components/StubControls.tsx
+            apps/mobile/src/features/friends/FriendsScreen.tsx
+            apps/mobile/src/features/home/HomeScreen.tsx
+            apps/mobile/src/features/rooms/LudoGameScreen.tsx
+            apps/mobile/src/features/rooms/RoomsScreen.tsx
+            apps/mobile/test/phase9b-stubs.test.js
+          if-no-files-found: error
+          retention-days: 1
