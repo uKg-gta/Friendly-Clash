@@ -296,13 +296,6 @@ function LudoGameScreenContent({
     '💀',
   ];
 
-  const showComingSoon = (feature: string) => {
-    Alert.alert(
-      feature,
-      'This social feature is planned for a later Friendly Clash update. Your Ludo match remains active.',
-    );
-  };
-
   return (
     <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" onRequestClose={confirmExit}>
       <StatusBar hidden />
