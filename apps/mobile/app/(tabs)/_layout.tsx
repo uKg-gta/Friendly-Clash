@@ -1,14 +1,23 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { Text } from 'react-native';
-import { colors, typography } from '@/theme';
+import { StyleSheet, View } from 'react-native';
+import { colors, radii, typography } from '@/theme';
 
 const tabBarStyle = {
-  backgroundColor: colors.surface,
-  borderTopColor: colors.border,
-  height: 68,
+  backgroundColor: '#0C1326',
+  borderTopColor: 'rgba(148,163,184,0.12)',
+  height: 76,
   paddingTop: 8,
-  paddingBottom: 8,
+  paddingBottom: 10,
 };
+
+function TabIcon({ name, color, focused }: { name: keyof typeof Ionicons.glyphMap; color: string; focused: boolean }) {
+  return (
+    <View style={[styles.iconWrap, focused && styles.iconWrapActive]}>
+      <Ionicons name={name} size={21} color={color} />
+    </View>
+  );
+}
 
 export default function TabLayout() {
   return (
@@ -18,32 +27,20 @@ export default function TabLayout() {
         tabBarStyle,
         tabBarActiveTintColor: colors.gold,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: {
-          fontSize: typography.size.xs,
-          fontWeight: '600',
-          fontFamily: 'Manrope_600SemiBold',
-          marginTop: 2,
-        },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', fontFamily: 'Manrope_600SemiBold', marginTop: 1 },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{ title: 'Home', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>⌂</Text> }}
-      />
-      <Tabs.Screen
-        name="games"
-        options={{ title: 'Games', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>✦</Text> }}
-      />
-      <Tabs.Screen
-        name="friends"
-        options={{ title: 'Friends', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>♧</Text> }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{ title: 'Profile', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 20 }}>◉</Text> }}
-      />
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color, focused }) => <TabIcon name="home-outline" color={color} focused={focused} /> }} />
+      <Tabs.Screen name="games" options={{ title: 'Games', tabBarIcon: ({ color, focused }) => <TabIcon name="game-controller-outline" color={color} focused={focused} /> }} />
+      <Tabs.Screen name="friends" options={{ title: 'Friends', tabBarIcon: ({ color, focused }) => <TabIcon name="people-outline" color={color} focused={focused} /> }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color, focused }) => <TabIcon name="person-circle-outline" color={color} focused={focused} /> }} />
       <Tabs.Screen name="settings" options={{ href: null, title: 'Settings' }} />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  iconWrap: { width: 44, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill },
+  iconWrapActive: { backgroundColor: 'rgba(242,193,78,0.14)' },
+});
