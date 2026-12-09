@@ -7,6 +7,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const flags = read('../src/features/featureAvailability.ts');
 const controls = read('../src/components/StubControls.tsx');
 const rooms = read('../src/features/rooms/RoomsScreen.tsx');
+const home = read('../src/features/home/HomeScreen.tsx');
 const friends = read('../src/features/friends/FriendsScreen.tsx');
 const profile = read('../app/(tabs)/profile.tsx');
 const settings = read('../app/(tabs)/settings/index.tsx');
@@ -74,4 +75,25 @@ test('Settings and Voice are inert while their dependencies are unavailable', ()
   assert.match(settings, /Low-Data Mode/);
   assert.match(match, /accessibilityLabel="Voice chat, coming soon"/);
   assert.match(match, /voiceSoon/);
+});
+
+
+test('Home create/join entry points route to the real room flow and presence is live', () => {
+  assert.match(home, /router\.push\('\/\(tabs\)\/games'\)/);
+  assert.match(home, /params: \{ mode: 'join' \}/);
+  assert.match(home, /useFriendPresence/);
+  assert.match(home, /onlineIds\.size/);
+  assert.match(home, /get_friend_connections/);
+  assert.doesNotMatch(home, /Aarav Sharma|Riya Verma|Kabir Mehta|Konark/);
+});
+
+test('Profile does not claim an unimplemented verified-player status', () => {
+  assert.doesNotMatch(profile, /Verified Player/);
+});
+
+test('Existing sound and haptics controls remain connected in the real match settings sheet', () => {
+  assert.match(match, /Sound effects/);
+  assert.match(match, /Haptic feedback/);
+  assert.match(match, /onPress=\{onToggleSound\}/);
+  assert.match(match, /onPress=\{onToggleHaptics\}/);
 });
