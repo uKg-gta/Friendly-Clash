@@ -269,12 +269,12 @@ export default function ProfileScreen() {
           ) : (
             <View style={styles.statsGrid}>
               {[
-                { label: 'MATCHES', value: String(matchStats?.played ?? 0) },
-                { label: 'WIN RATE', value: `${Number(matchStats?.win_rate ?? 0).toFixed(1)}%` },
+                { label: 'MATCHES', value: matchStats ? String(matchStats.played) : '—' },
+                { label: 'WIN RATE', value: matchStats ? `${Number(matchStats.win_rate).toFixed(1)}%` : '—' },
                 { label: 'FRIENDS', value: friendsCount === null ? '—' : String(friendsCount) },
-                { label: 'WINS', value: String(matchStats?.won ?? 0) },
-                { label: 'CURRENT STREAK', value: String(matchStats?.current_streak ?? 0) },
-                { label: 'BEST STREAK', value: String(matchStats?.best_streak ?? 0) },
+                { label: 'WINS', value: matchStats ? String(matchStats.won) : '—' },
+                { label: 'CURRENT STREAK', value: matchStats ? String(matchStats.current_streak) : '—' },
+                { label: 'BEST STREAK', value: matchStats ? String(matchStats.best_streak) : '—' },
               ].map((item) => (
                 <View style={styles.statsTile} key={item.label}>
                   <Text style={styles.statsValue}>{item.value}</Text>
