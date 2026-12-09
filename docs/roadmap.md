@@ -31,6 +31,8 @@ The owner attests that **Phases 1–7B are complete and verified** as of 2026-12
 | 7B | Complete — owner-attested 2026-12-08. |
 | 8 | Merged in PR #30; production migration applied and Worker deployed. The owner waived physical-device QA on 2026-12-08. The unverified device-level checks are listed under Phase 8. |
 | 9 | Merged in PR #33 and deployed (production migration, Supabase Edge Function and Cloudflare Worker). Real-match end-to-end result delivery and Android device QA remain open. |
+| 9B | Planning recorded from the owner's 2026-12-09 decision. Checkpoint 1 proposal is awaiting explicit approval; implementation has not started. |
+| 9B2 | Scheduled after Phase 11; must not start until Phase 11 is complete and the owner explicitly authorizes it. |
 
 The completion status for Phases 5, 6, 7 and 7B supersedes the earlier pending/open wording retained under each phase's **History (superseded)** entry. No device model or measurement is implied by the owner attestation.
 
@@ -167,6 +169,51 @@ Acceptance criteria:
 - Only the server can write authoritative results.
 - Add played/won/win-rate/streak stats, match history and a simple friends leaderboard.
 - Test that clients cannot forge or overwrite results.
+
+## Phase 9B — Redesigned UI integration and truthful feature availability
+
+**Status:** Planning recorded from the owner's 2026-12-09 instructions. Checkpoint 1 (owner decision) is awaiting explicit approval. No Phase 9B implementation, branch, PR, database change or test run is claimed by the earlier checkpoint review.
+
+**Prototype references:** `docs/reference/prototypes/app-pages/Friendly_Clash___Redesigned_Mobile_Prototype.html` and the six accompanying screenshots. Preserve the prototype's Midnight & Gold design and buttons while connecting only functionality that already exists. Do not invent backend behaviour or display fake data.
+
+**Core rules:**
+- For features that do not exist yet, retain the visual design as a UI-only stub in one of these truthful states: disabled with a `Soon` badge and no press handler/network call/toast; an honest empty state with no invented rows; or omitted data text while preserving layout space.
+- Never show mock names, rooms, counts, activity, last-seen values, mutual friends or statistics. Real data only.
+- Existing working flows must remain connected to their real implementations. In particular, preserve the existing room create/join flows, supported 2/3/4-player and turn-timer options, real presence, friend request/accept/decline/remove/block/unblock/cancel-request actions, real leaderboard and match statistics/history, sign-out/delete-account, photo upload, and existing sound/haptics settings.
+- Games/Home: Quick Clash ruleset disabled with `Soon`; allow-spectators toggle visible but locked, with a caption describing current behaviour; UNO and `+ More` disabled with `Soon`; "Live in your circle" shows `0 open` and an honest empty state; build the live-room join/watch row as a reusable component but do not render mock rooms. Keep the existing supported player-count and turn-timer options. Home create/join and online count use existing flows and real presence. Replace the Quick Clash label with 3D Ludo or a neutral game-night label. Disable UNO "Notify me" until its dependency exists.
+- Friends: retain real leaderboard and existing friend actions, placing less-frequent actions in a menu/sheet if needed. Show only real Online/Offline status; Offline must be muted grey, not green. Omit mutual-friend and last-seen/activity text. Disable invite-to-room with `Soon`. Use a generic username/friend-code search hint, not sample accounts. Friend-code action opens the existing native Share sheet; do not add a clipboard dependency without approval. Keep the Friends tab dot hidden until a real lightweight pending-request count exists.
+- Profile: keep real match history, streaks, wins, sign-out and delete-account. Matches, win rate and Friends tiles use real data. Hide the unsubstantiated Verified Player chip. Disable avatar presets with `Soon`, while keeping photo upload working.
+- Settings: keep existing sound and haptics controls. Disable Room Invite Alerts with a `Soon` explanation that notifications are required. Disable Low-Data Mode with `Soon`. Show actual diagnostics, never prototype sample values.
+- On the match screen, keep the real 3D Ludo board, chat and reactions connected to actual room state. Player names, reconnect status, timers, chat messages and seats must come from the room. Voice control is a future Phase 10 feature and stays disabled with `Soon`.
+
+**Important backend verification — spectators:** The earlier checkpoint review found that authenticated read-only spectator sessions already exist, including non-seated users joining after a match starts. However, the current `RoomSnapshot` and `LobbyView` do not contain a room-level `allowSpectators` setting, and the server does not enforce a host-controlled spectator permission. The locked-toggle caption must describe the current behaviour truthfully: "Signed-in users with the room code can currently join in read-only spectator mode. Per-room spectator restrictions are coming soon." Do not imply that the host can currently decide who watches.
+
+**Reusable stub architecture:**
+- Build reusable `ComingSoonControl`, `EmptyCollection` and `LiveRoomRow` patterns.
+- Gate unavailable features with central availability flags (for example, `quickClash.available = false`). Unavailable controls must have disabled accessibility state, no `onPress`, no network call and no success-looking toast. The same component should expose the real action later without redesign.
+- Record every stub in `docs/redesign-stubs.md` with screen, element, intended behaviour, required backend dependencies (tables, RPCs, protocol or game rules) and dependent phase. Add the same stub list to `docs/backlog.md`.
+- Add tests proving stubs are inert and keep existing tests green.
+
+**Delivery and checkpoint guardrails:**
+- Work on a dedicated branch and PR; require green checks.
+- Android `versionCode` target: 14.
+- Report after each checkpoint and stop for explicit owner approval before proceeding.
+- Checkpoint 1 must include a table of every proposed stub and its state, plus new dependency proposals (icon library, clipboard, fonts) for owner approval.
+- Do not start Phase 9B2 work during Phase 9B.
+
+## Phase 9B2 — Backend for redesign features
+
+**Status:** Scheduled only. Do not start until Phase 11 is complete and the owner explicitly authorizes Phase 9B2.
+
+**Scope:**
+1. Quick Clash ruleset (two-token finish): game-core rule variant, room options, protocol, statistics and tests.
+2. Server-enforced allow-spectators room option.
+3. Friends' live-room discovery ("Live in your circle") with privacy rules.
+4. Friend activity, last seen and mutual friends; invite-to-room from the friends list, coordinated with Phase 11 invitations.
+5. UNO "Notify me" and Room Invite Alerts, dependent on Phase 11 notification infrastructure.
+6. Low-Data Mode, Verified Player badge definition, avatar presets and Friends tab pending-request badge.
+
+Phase 9B2 is a future backend/feature-enablement milestone, not part of Phase 9B. Its scheduled status is not authorization to begin.
 
 ## Phase 10 — Voice chat
 
