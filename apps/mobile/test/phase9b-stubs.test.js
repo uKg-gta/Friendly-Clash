@@ -84,6 +84,8 @@ test('Home create/join entry points route to the real room flow and presence is 
   assert.match(home, /useFriendPresence/);
   assert.match(home, /onlineIds\.size/);
   assert.match(home, /get_friend_connections/);
+  assert.match(home, /label="Notify me"/);
+  assert.match(home, /featureAvailability\.unoNotifications/);
   assert.doesNotMatch(home, /Aarav Sharma|Riya Verma|Kabir Mehta|Konark/);
 });
 
