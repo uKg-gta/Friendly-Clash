@@ -133,3 +133,25 @@ test('Phase 8 wires in-match chat, unread state, reactions, player actions and p
   assert.match(rooms, /hapticsEnabledRef\.current/);
   assert.match(client, /setBlockedUser\(targetUserId: string, blocked: boolean\)/);
 });
+
+test('game settings sheet keeps its header and leave action visible while settings content scrolls', () => {
+  const screen = source('LudoGameScreen.tsx');
+  const sheetStart = screen.indexOf('{settingsVisible ? (');
+  const sheetEnd = screen.indexOf('        ) : null}', sheetStart);
+  assert.notEqual(sheetStart, -1);
+  assert.notEqual(sheetEnd, -1);
+
+  const sheet = screen.slice(sheetStart, sheetEnd);
+  const headerIndex = sheet.indexOf('<View style={styles.settingsHeader}>');
+  const scrollStart = sheet.indexOf('<ScrollView');
+  const scrollEnd = sheet.indexOf('</ScrollView>');
+  const leaveIndex = sheet.indexOf('<Pressable onPress={confirmExit} style={styles.leaveButton}>');
+
+  assert.ok(headerIndex >= 0 && headerIndex < scrollStart, 'header stays above the scrollable content');
+  assert.ok(scrollStart > headerIndex && scrollEnd > scrollStart, 'settings sections are vertically scrollable');
+  assert.ok(leaveIndex > scrollEnd, 'Leave match stays outside the scrollable content');
+  assert.match(sheet, /accessibilityLabel="Close game settings"/);
+  assert.match(sheet, /showsVerticalScrollIndicator={false}/);
+  assert.match(screen, /settingsPanel:\s*\{[\s\S]*?height: '96%'[\s\S]*?maxHeight: '100%'/);
+  assert.match(screen, /settingsScroll: \{ flex: 1, minHeight: 0 \}/);
+});

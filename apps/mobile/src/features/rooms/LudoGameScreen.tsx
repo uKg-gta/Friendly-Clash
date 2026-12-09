@@ -666,118 +666,132 @@ function LudoGameScreenContent({
               <View style={styles.settingsHandle} />
               <View style={styles.settingsHeader}>
                 <Text style={styles.settingsTitle}>Game settings</Text>
-                <Pressable onPress={() => setSettingsVisible(false)}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close game settings"
+                  onPress={() => setSettingsVisible(false)}
+                  style={styles.settingsCloseButton}
+                >
                   <Text style={styles.settingsClose}>✕</Text>
                 </Pressable>
               </View>
-              <Text style={styles.settingsLabel}>BOARD</Text>
-              <View style={styles.settingRow}>
-                <View>
-                  <Text style={styles.settingTitle}>3D board (experimental)</Text>
-                  <Text style={styles.settingSubtitle}>Off by default until device verification</Text>
-                </View>
-                <Pressable
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: board3dEnabled }}
-                  onPress={() => setExperimentalBoard(!board3dEnabled)}
-                  style={[styles.toggle, board3dEnabled && styles.toggleOn]}
-                >
-                  <View style={[styles.toggleKnob, board3dEnabled && styles.toggleKnobOn]} />
-                </Pressable>
-              </View>
-              <Text style={styles.settingsLabel}>MOVEMENT</Text>
-              <View style={styles.settingRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.settingTitle}>Auto-1</Text>
-                  <Text style={styles.settingSubtitle}>
-                    Automatically move when exactly one legal pawn is available. The server still validates the move.
-                  </Text>
-                </View>
-                <Pressable
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: autoMoveSingle }}
-                  onPress={toggleAutoMoveSingle}
-                  style={[styles.toggle, autoMoveSingle && styles.toggleOn]}
-                >
-                  <View style={[styles.toggleKnob, autoMoveSingle && styles.toggleKnobOn]} />
-                </Pressable>
-              </View>
-              <Text style={styles.settingsLabel}>GRAPHICS</Text>
-              <View style={styles.cameraOptions}>
-                {(['high', 'standard'] as const).map((quality) => (
+              <ScrollView
+                style={styles.settingsScroll}
+                contentContainerStyle={styles.settingsContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <Text style={styles.settingsLabel}>BOARD</Text>
+                <View style={styles.settingRow}>
+                  <View>
+                    <Text style={styles.settingTitle}>3D board (experimental)</Text>
+                    <Text style={styles.settingSubtitle}>Off by default until device verification</Text>
+                  </View>
                   <Pressable
-                    key={quality}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: graphicsQuality === quality }}
-                    onPress={() => setGraphicsQuality(quality)}
-                    style={[styles.cameraOption, graphicsQuality === quality && styles.cameraOptionSelected]}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: board3dEnabled }}
+                    onPress={() => setExperimentalBoard(!board3dEnabled)}
+                    style={[styles.toggle, board3dEnabled && styles.toggleOn]}
                   >
-                    <Text
-                      style={[styles.cameraOptionText, graphicsQuality === quality && styles.cameraOptionTextSelected]}
+                    <View style={[styles.toggleKnob, board3dEnabled && styles.toggleKnobOn]} />
+                  </Pressable>
+                </View>
+                <Text style={styles.settingsLabel}>MOVEMENT</Text>
+                <View style={styles.settingRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingTitle}>Auto-1</Text>
+                    <Text style={styles.settingSubtitle}>
+                      Automatically move when exactly one legal pawn is available. The server still validates the move.
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: autoMoveSingle }}
+                    onPress={toggleAutoMoveSingle}
+                    style={[styles.toggle, autoMoveSingle && styles.toggleOn]}
+                  >
+                    <View style={[styles.toggleKnob, autoMoveSingle && styles.toggleKnobOn]} />
+                  </Pressable>
+                </View>
+                <Text style={styles.settingsLabel}>GRAPHICS</Text>
+                <View style={styles.cameraOptions}>
+                  {(['high', 'standard'] as const).map((quality) => (
+                    <Pressable
+                      key={quality}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: graphicsQuality === quality }}
+                      onPress={() => setGraphicsQuality(quality)}
+                      style={[styles.cameraOption, graphicsQuality === quality && styles.cameraOptionSelected]}
                     >
-                      {quality === 'high' ? 'High · Shadows' : 'Standard · No shadows'}
+                      <Text
+                        style={[
+                          styles.cameraOptionText,
+                          graphicsQuality === quality && styles.cameraOptionTextSelected,
+                        ]}
+                      >
+                        {quality === 'high' ? 'High · Shadows' : 'Standard · No shadows'}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <View style={styles.settingRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingTitle}>Diagnostics</Text>
+                    <Text style={styles.settingSubtitle}>
+                      {sceneDiagnostics.drawCalls} draw calls · {sceneDiagnostics.frameTimeMs.toFixed(1)} ms average
+                      render
                     </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <View style={styles.settingRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.settingTitle}>Diagnostics</Text>
-                  <Text style={styles.settingSubtitle}>
-                    {sceneDiagnostics.drawCalls} draw calls · {sceneDiagnostics.frameTimeMs.toFixed(1)} ms average
-                    render
-                  </Text>
-                  <Text style={styles.settingSubtitle}>
-                    High drops to Standard if average render time exceeds 28 ms for 3 seconds.
-                  </Text>
-                </View>
-                <Text style={styles.settingActive}>{graphicsQuality.toUpperCase()}</Text>
-              </View>
-              <Text style={styles.settingsLabel}>CAMERA VIEW</Text>
-              <View style={styles.cameraOptions}>
-                {(
-                  [
-                    ['isometric', 'Isometric'],
-                    ['cinematic', 'Cinematic'],
-                    ['top', 'Top-down'],
-                  ] as const
-                ).map(([value, label]) => (
-                  <Pressable
-                    key={value}
-                    onPress={() => setCamera(value)}
-                    style={[styles.cameraOption, camera === value && styles.cameraOptionSelected]}
-                  >
-                    <Text style={[styles.cameraOptionText, camera === value && styles.cameraOptionTextSelected]}>
-                      {label}
+                    <Text style={styles.settingSubtitle}>
+                      High drops to Standard if average render time exceeds 28 ms for 3 seconds.
                     </Text>
+                  </View>
+                  <Text style={styles.settingActive}>{graphicsQuality.toUpperCase()}</Text>
+                </View>
+                <Text style={styles.settingsLabel}>CAMERA VIEW</Text>
+                <View style={styles.cameraOptions}>
+                  {(
+                    [
+                      ['isometric', 'Isometric'],
+                      ['cinematic', 'Cinematic'],
+                      ['top', 'Top-down'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <Pressable
+                      key={value}
+                      onPress={() => setCamera(value)}
+                      style={[styles.cameraOption, camera === value && styles.cameraOptionSelected]}
+                    >
+                      <Text style={[styles.cameraOptionText, camera === value && styles.cameraOptionTextSelected]}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <View style={styles.settingRow}>
+                  <View>
+                    <Text style={styles.settingTitle}>Sound effects</Text>
+                    <Text style={styles.settingSubtitle}>Dice, moves and captures</Text>
+                  </View>
+                  <Pressable onPress={onToggleSound} style={[styles.toggle, soundEnabled && styles.toggleOn]}>
+                    <View style={[styles.toggleKnob, soundEnabled && styles.toggleKnobOn]} />
                   </Pressable>
-                ))}
-              </View>
-              <View style={styles.settingRow}>
-                <View>
-                  <Text style={styles.settingTitle}>Sound effects</Text>
-                  <Text style={styles.settingSubtitle}>Dice, moves and captures</Text>
                 </View>
-                <Pressable onPress={onToggleSound} style={[styles.toggle, soundEnabled && styles.toggleOn]}>
-                  <View style={[styles.toggleKnob, soundEnabled && styles.toggleKnobOn]} />
-                </Pressable>
-              </View>
-              <View style={styles.settingRow}>
-                <View>
-                  <Text style={styles.settingTitle}>Haptic feedback</Text>
-                  <Text style={styles.settingSubtitle}>Vibration for key game moments</Text>
+                <View style={styles.settingRow}>
+                  <View>
+                    <Text style={styles.settingTitle}>Haptic feedback</Text>
+                    <Text style={styles.settingSubtitle}>Vibration for key game moments</Text>
+                  </View>
+                  <Pressable onPress={onToggleHaptics} style={[styles.toggle, hapticsEnabled && styles.toggleOn]}>
+                    <View style={[styles.toggleKnob, hapticsEnabled && styles.toggleKnobOn]} />
+                  </Pressable>
                 </View>
-                <Pressable onPress={onToggleHaptics} style={[styles.toggle, hapticsEnabled && styles.toggleOn]}>
-                  <View style={[styles.toggleKnob, hapticsEnabled && styles.toggleKnobOn]} />
-                </Pressable>
-              </View>
-              <View style={styles.settingRow}>
-                <View>
-                  <Text style={styles.settingTitle}>Board controls</Text>
-                  <Text style={styles.settingSubtitle}>Drag to orbit · pinch to zoom</Text>
+                <View style={styles.settingRow}>
+                  <View>
+                    <Text style={styles.settingTitle}>Board controls</Text>
+                    <Text style={styles.settingSubtitle}>Drag to orbit · pinch to zoom</Text>
+                  </View>
+                  <Text style={styles.settingActive}>ON</Text>
                 </View>
-                <Text style={styles.settingActive}>ON</Text>
-              </View>
+              </ScrollView>
               <Pressable onPress={confirmExit} style={styles.leaveButton}>
                 <Text style={styles.leaveButtonText}>Leave match</Text>
               </Pressable>
@@ -1203,15 +1217,21 @@ const styles = StyleSheet.create({
     zIndex: 12,
   },
   settingsPanel: {
+    width: '100%',
+    height: '96%',
+    maxHeight: '100%',
     backgroundColor: '#101725',
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     borderWidth: 1,
     borderColor: '#29354a',
-    padding: 20,
-    paddingBottom: 28,
-    gap: 15,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 12,
+    gap: 10,
   },
+  settingsScroll: { flex: 1, minHeight: 0 },
+  settingsContent: { gap: 15, paddingBottom: 4 },
   settingsHandle: {
     width: 38,
     height: 4,
@@ -1220,9 +1240,10 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: 2,
   },
-  settingsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  settingsHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   settingsTitle: { color: '#F4F6FF', fontSize: 19, fontWeight: '800' },
-  settingsClose: { color: '#9da9bf', fontSize: 18, padding: 5 },
+  settingsCloseButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  settingsClose: { color: '#9da9bf', fontSize: 18 },
   settingsLabel: { color: '#E6BC5C', fontSize: 11, letterSpacing: 1.7, fontWeight: '900' },
   cameraOptions: { flexDirection: 'row', gap: 7 },
   cameraOption: {
