@@ -3,7 +3,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { Button } from '@/components/Button';
+import { Button, Card, ComingSoonControl } from '@/components';
+import { featureAvailability } from '@/features/featureAvailability';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { validateDisplayName, validateUsername } from '@/lib/profile-validation.js';
@@ -28,6 +29,7 @@ export default function ProfileScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [matchStats, setMatchStats] = useState<MatchStats | null>(null);
+  const [friendsCount, setFriendsCount] = useState<number | null>(null);
   const [matchHistory, setMatchHistory] = useState<MatchHistoryEntry[]>([]);
   const [historyCursor, setHistoryCursor] = useState<ReturnType<typeof getNextMatchHistoryCursor>>(null);
   const [statsLoading, setStatsLoading] = useState(false);
@@ -45,6 +47,7 @@ export default function ProfileScreen() {
       let active = true;
       if (!session?.user.id) {
         setMatchStats(null);
+        setFriendsCount(null);
         setMatchHistory([]);
         setHistoryCursor(null);
         setHasMoreHistory(false);
@@ -57,19 +60,22 @@ export default function ProfileScreen() {
         setStatsLoading(true);
         setHistoryError(null);
         try {
-          const [statsResult, historyResult] = await Promise.all([
+          const [statsResult, historyResult, friendsResult] = await Promise.all([
             supabase.rpc('get_my_match_stats'),
             supabase.rpc('get_my_match_history', {
               p_limit: 10,
               p_before_ended_at: null,
               p_before_match_id: null,
             }),
+            supabase.rpc('get_friend_connections'),
           ]);
           if (statsResult.error) throw statsResult.error;
           if (historyResult.error) throw historyResult.error;
+          if (friendsResult.error) throw friendsResult.error;
           if (!active) return;
           const page = historyResult.data ?? [];
           setMatchStats(statsResult.data?.[0] ?? null);
+          setFriendsCount((friendsResult.data ?? []).filter((item) => item.status === 'accepted').length);
           setMatchHistory(page);
           setHistoryCursor(getNextMatchHistoryCursor(page));
           setHasMoreHistory(page.length === 10);
@@ -236,6 +242,15 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        <Card style={styles.presetPanel}>
+          <Text style={styles.avatarHeading}>Avatar presets</Text>
+          <ComingSoonControl
+            label="Choose an avatar preset"
+            description="More player-card styles are coming soon."
+            available={featureAvailability.avatarPresets}
+          />
+        </Card>
+
         <View style={styles.settingsPanel}>
           <View style={styles.settingsCopy}>
             <Text style={styles.avatarHeading}>Settings</Text>
@@ -253,9 +268,10 @@ export default function ProfileScreen() {
           ) : (
             <View style={styles.statsGrid}>
               {[
-                { label: 'PLAYED', value: String(matchStats?.played ?? 0) },
-                { label: 'WON', value: String(matchStats?.won ?? 0) },
+                { label: 'MATCHES', value: String(matchStats?.played ?? 0) },
                 { label: 'WIN RATE', value: `${Number(matchStats?.win_rate ?? 0).toFixed(1)}%` },
+                { label: 'FRIENDS', value: friendsCount === null ? '—' : String(friendsCount) },
+                { label: 'WINS', value: String(matchStats?.won ?? 0) },
                 { label: 'CURRENT STREAK', value: String(matchStats?.current_streak ?? 0) },
                 { label: 'BEST STREAK', value: String(matchStats?.best_streak ?? 0) },
               ].map((item) => (
@@ -406,7 +422,7 @@ const styles = StyleSheet.create({
   },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
   statsTile: {
-    width: '48%',
+    width: '31.5%',
     minHeight: 66,
     justifyContent: 'center',
     gap: spacing[1],
@@ -469,4 +485,6 @@ const styles = StyleSheet.create({
   success: { color: colors.success, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   error: { color: colors.danger, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   deleting: { alignItems: 'center', gap: spacing[2], paddingVertical: spacing[2] },
+  presetPanel: { gap: spacing[3], padding: spacing[4], borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+
 });

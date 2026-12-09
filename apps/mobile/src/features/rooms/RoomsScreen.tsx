@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
 import { parseLudoGameView, type ClientMessage, type LobbyView, type ServerPayload } from '@friendly-clash/protocol';
-import { Button, Card, Chip, Screen } from '@/components';
+import { Button, Card, Chip, ComingSoonControl, EmptyCollection, Screen } from '@/components';
+import { featureAvailability } from '@/features/featureAvailability';
 import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
 import { confirmFeedback, tapFeedback } from '@/lib/haptics';
@@ -20,6 +22,11 @@ const RECONNECTION_KEY = 'friendlyclash.room.reconnection-token';
 
 export function RoomsScreen() {
   const { session, profile } = useAuth();
+  const routeParams = useLocalSearchParams<{ mode?: string }>();
+  const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
+  useEffect(() => {
+    if (routeParams.mode === 'host' || routeParams.mode === 'join') setGamesMode(routeParams.mode);
+  }, [routeParams.mode]);
   const client = useMemo(
     () => (runtimeConfig.gameServerUrl ? new CloudflareClient(runtimeConfig.gameServerUrl) : null),
     [],
@@ -286,55 +293,108 @@ export function RoomsScreen() {
     <Screen>
       <View style={styles.header}>
         <Text style={styles.eyebrow}>THE PLAYGROUND</Text>
-        <Text style={styles.title}>Private Ludo rooms</Text>
-        <Text style={styles.muted}>Create a room for your circle or join with an invite code.</Text>
+        <Text style={styles.title}>Game Rooms</Text>
+        <Text style={styles.muted}>Host a private Ludo room or join with a code shared by your circle.</Text>
       </View>
-
-      {!runtimeConfig.gameServerUrl ? (
-        <Card>
-          <Text style={styles.heading}>Server address needed</Text>
-          <Text style={styles.muted}>
-            Set EXPO_PUBLIC_GAME_SERVER_URL to the deployed Friendly Clash Cloudflare Worker URL
-            (https://your-worker.workers.dev).
-          </Text>
-        </Card>
-      ) : null}
-      {!session ? (
-        <Card>
-          <Text style={styles.muted}>Sign in to create or join a private room.</Text>
-        </Card>
-      ) : null}
 
       {!room ? (
         <>
-          <Card style={styles.card}>
-            <Text style={styles.heading}>Start a new game night</Text>
-            <Text style={styles.muted}>You'll be the host. Invite friends with the room code.</Text>
-            <Button onPress={() => void createRoom()} disabled={busy || !client || !session}>
-              Create private room
-            </Button>
-          </Card>
-          <Card style={styles.card}>
-            <Text style={styles.heading}>Join a friend's room</Text>
-            <Text style={styles.muted}>Enter the room code your friend shared with you.</Text>
-            <TextInput
-              value={code}
-              onChangeText={setCode}
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={16}
-              placeholder="ROOM CODE"
-              placeholderTextColor={colors.textMuted}
-              style={styles.codeInput}
-              accessibilityLabel="Room code"
-            />
-            <Button variant="secondary" onPress={() => void joinRoom(false)} disabled={busy || !client || !session}>
-              Join room
-            </Button>
-            <Button variant="ghost" onPress={() => void joinRoom(true)} disabled={busy || !client || !session}>
-              Watch as spectator
-            </Button>
-          </Card>
+          {gamesMode === 'host' ? (
+            <>
+              <Card style={styles.hostCard}>
+                <Text style={styles.optionLabel}>SELECT GAME</Text>
+                <View style={styles.gameOptions}>
+                  <View style={[styles.gameTile, styles.gameTileSelected]}>
+                    <Text style={styles.gameTileTitle}>3D Ludo</Text>
+                    <Text style={styles.gameTileCaption}>Live now · 2–4 players</Text>
+                  </View>
+                  <ComingSoonControl
+                    label="UNO"
+                    description="Card game"
+                    available={featureAvailability.uno}
+                    appearance="chip"
+                    style={styles.gameTile}
+                  />
+                  <ComingSoonControl
+                    label="+ More"
+                    description="Roadmap"
+                    available={featureAvailability.moreGames}
+                    appearance="chip"
+                    style={styles.gameTile}
+                  />
+                </View>
+
+                <View style={styles.ruleDivider} />
+                <View style={styles.roomSettingsHeading}>
+                  <View style={styles.roomSettingsCopy}>
+                    <Text style={styles.heading}>3D Ludo Room Settings</Text>
+                    <Text style={styles.muted}>Private invite-only room for your circle.</Text>
+                  </View>
+                  <Text style={styles.gameTag}>3D LUDO</Text>
+                </View>
+                <Text style={styles.optionLabel}>RULESET</Text>
+                <View style={styles.rulesRow}>
+                  <View style={[styles.ruleTile, styles.ruleTileSelected]}>
+                    <Text style={styles.ruleTileTitle}>Classic</Text>
+                    <Text style={styles.muted}>All 4 tokens home</Text>
+                  </View>
+                  <ComingSoonControl
+                    label="Quick Clash"
+                    description="Faster 2-token finish"
+                    available={featureAvailability.quickClash}
+                    appearance="chip"
+                    style={styles.ruleTile}
+                  />
+                </View>
+                <ComingSoonControl
+                  label="Allow spectators"
+                  description="Signed-in users with the room code can currently join in read-only spectator mode. Per-room spectator restrictions are coming soon."
+                  available={featureAvailability.roomSpectatorRestrictions}
+                  appearance="switch"
+                />
+                <Text style={styles.note}>Player limit and turn timer are configured in the room lobby after creation.</Text>
+                {!runtimeConfig.gameServerUrl ? (
+                  <Text style={styles.error}>The room server is not configured for this build.</Text>
+                ) : null}
+                <Button onPress={() => void createRoom()} disabled={busy || !client || !session}>
+                  Create Private Room
+                </Button>
+              </Card>
+
+              <View style={styles.liveSection}>
+                <View style={styles.liveHeader}>
+                  <Text style={styles.optionLabel}>LIVE IN YOUR CIRCLE</Text>
+                  <Text style={styles.liveCount}>0 open</Text>
+                </View>
+                <EmptyCollection
+                  title="No live rooms to show"
+                  description="Friends' live-room discovery is coming later. You can still join any room with its invite code."
+                />
+              </View>
+            </>
+          ) : (
+            <Card style={styles.card}>
+              <Text style={styles.heading}>Join a friend's room</Text>
+              <Text style={styles.muted}>Enter the room code your host shared with you.</Text>
+              <TextInput
+                value={code}
+                onChangeText={setCode}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={16}
+                placeholder="ROOM CODE"
+                placeholderTextColor={colors.textMuted}
+                style={styles.codeInput}
+                accessibilityLabel="Room code"
+              />
+              <Button variant="primary" onPress={() => void joinRoom(false)} disabled={busy || !client || !session || !code.trim()}>
+                Join Room
+              </Button>
+              <Button variant="secondary" onPress={() => void joinRoom(true)} disabled={busy || !client || !session || !code.trim()}>
+                Watch as Spectator
+              </Button>
+            </Card>
+          )}
         </>
       ) : (
         <>
@@ -548,4 +608,27 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   notice: { color: colors.success, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   footer: { color: colors.textMuted, fontSize: typography.size.xs, textAlign: 'center' },
+  modeSwitch: { flexDirection: 'row', gap: spacing[2], padding: 4, borderRadius: radii.card, backgroundColor: '#10182D', borderWidth: 1, borderColor: colors.border },
+  modeButton: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.control },
+  modeButtonActive: { backgroundColor: '#1D2B4E', borderWidth: 1, borderColor: 'rgba(242,193,78,0.4)' },
+  modeText: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
+  modeTextActive: { color: colors.gold },
+  hostCard: { gap: spacing[3], borderColor: 'rgba(242,193,78,0.24)', backgroundColor: '#111B34' },
+  gameOptions: { flexDirection: 'row', gap: spacing[2] },
+  gameTile: { flex: 1, minHeight: 74, justifyContent: 'center', padding: spacing[2] },
+  gameTileSelected: { borderColor: colors.gold, backgroundColor: 'rgba(242,193,78,0.12)' },
+  gameTileTitle: { color: colors.gold, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
+  gameTileCaption: { color: colors.textMuted, fontSize: 10, marginTop: 4, fontFamily: 'Manrope_400Regular' },
+  ruleDivider: { height: 1, backgroundColor: colors.border, marginVertical: spacing[1] },
+  roomSettingsHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
+  roomSettingsCopy: { flex: 1, gap: 3 },
+  gameTag: { color: colors.success, fontSize: 9, letterSpacing: 0.7, fontFamily: 'Manrope_800ExtraBold', backgroundColor: 'rgba(74,222,128,0.1)', paddingHorizontal: spacing[2], paddingVertical: 5, borderRadius: 8, overflow: 'hidden' },
+  rulesRow: { flexDirection: 'row', gap: spacing[2] },
+  ruleTile: { flex: 1, minHeight: 68, justifyContent: 'center' },
+  ruleTileSelected: { borderColor: colors.gold, backgroundColor: 'rgba(242,193,78,0.12)', borderWidth: 1 },
+  ruleTileTitle: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_800ExtraBold' },
+  liveSection: { gap: spacing[2] },
+  liveHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  liveCount: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
+
 });
