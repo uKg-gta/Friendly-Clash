@@ -1,4 +1,4 @@
-import { ludoGame } from '@friendly-clash/game-core';
+import { ludoGame, type LudoRuleset } from '@friendly-clash/game-core';
 import type { RoomSnapshot } from './types.js';
 
 export type MatchResultStatus = 'finished' | 'abandoned';
@@ -10,7 +10,7 @@ export interface MatchResultPayload {
   readonly startedAt: string | null;
   readonly endedAt: string;
   readonly status: MatchResultStatus;
-  readonly resultSummary: { readonly winnerId: string | null; readonly reason: string };
+  readonly resultSummary: { readonly winnerId: string | null; readonly reason: string; readonly ruleset: LudoRuleset };
   readonly players: readonly {
     readonly userId: string;
     readonly seat: number;
@@ -61,7 +61,7 @@ export function buildMatchResultPayload(
     startedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
     endedAt: new Date(endedAt).toISOString(),
     status,
-    resultSummary: { winnerId, reason },
+    resultSummary: { winnerId, reason, ruleset: snapshot.ruleset ?? snapshot.gameState.ruleset ?? 'classic' },
     players: snapshot.players.map((player, index) => {
       const won = status === 'finished' && player.userId === winnerId;
       const item = stats.get(player.userId);

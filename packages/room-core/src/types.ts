@@ -1,4 +1,5 @@
-import type { LudoEvent, LudoPlayerColor, LudoPublicView, LudoState } from '@friendly-clash/game-core';
+import type { LudoEvent, LudoPlayerColor, LudoPublicView, LudoRuleset, LudoState } from '@friendly-clash/game-core';
+export type { LudoRuleset } from '@friendly-clash/game-core';
 
 export interface PlayerIdentity {
   readonly userId: string;
@@ -55,6 +56,8 @@ export interface RoomSnapshot {
   readonly players: readonly LobbyPlayer[];
   readonly maxPlayers: PlayerLimit;
   readonly turnTimerSeconds: TurnTimerSeconds;
+  readonly ruleset: LudoRuleset;
+  readonly allowSpectators: boolean;
   readonly gameState: LudoState | null;
   readonly offlineUntil: Readonly<Record<string, number>>;
   readonly turnDeadlineAt: number | null;
@@ -68,6 +71,8 @@ export interface LobbyView {
   readonly players: readonly LobbyPlayer[];
   readonly maxPlayers: PlayerLimit;
   readonly turnTimerSeconds: TurnTimerSeconds;
+  readonly ruleset: LudoRuleset;
+  readonly allowSpectators: boolean;
 }
 
 export interface RoomAlarmResult {
@@ -89,6 +94,7 @@ export type RoomRuleCode =
   | 'NOT_ENOUGH_PLAYERS'
   | 'PLAYERS_NOT_READY'
   | 'INVALID_ROOM_OPTIONS'
+  | 'SPECTATORS_DISABLED'
   | 'MATCH_NOT_STARTED';
 
 export class RoomRuleError extends Error {

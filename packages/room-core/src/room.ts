@@ -1,10 +1,12 @@
 import {
   LUDO_PLAYER_COLORS,
+  LUDO_RULESETS,
   LudoRuleError,
   getLudoSpectatorView,
   ludoGame,
   type LudoAction,
   type LudoEvent,
+  type LudoRuleset,
   type LudoState,
   type RandomSource,
 } from '@friendly-clash/game-core';
@@ -23,6 +25,8 @@ import { createSocialState } from './social.js';
 export const DEFAULT_RECONNECT_GRACE_MS = 120_000;
 export const DEFAULT_MAX_PLAYERS: PlayerLimit = 4;
 export const DEFAULT_TURN_TIMER_SECONDS: TurnTimerSeconds = 60;
+export const DEFAULT_RULESET: LudoRuleset = 'classic';
+export const DEFAULT_ALLOW_SPECTATORS = true;
 
 const PLAYER_LIMITS = [2, 3, 4] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
@@ -31,7 +35,23 @@ export function createRoomSnapshot(input: {
   readonly roomCode: string;
   readonly host: PlayerIdentity;
   readonly matchId?: string;
+  readonly maxPlayers?: PlayerLimit;
+  readonly turnTimerSeconds?: TurnTimerSeconds;
+  readonly ruleset?: LudoRuleset;
+  readonly allowSpectators?: boolean;
 }): RoomSnapshot {
+  const maxPlayers = input.maxPlayers ?? DEFAULT_MAX_PLAYERS;
+  const turnTimerSeconds = input.turnTimerSeconds ?? DEFAULT_TURN_TIMER_SECONDS;
+  const ruleset = input.ruleset ?? DEFAULT_RULESET;
+  const allowSpectators = input.allowSpectators ?? DEFAULT_ALLOW_SPECTATORS;
+  if (
+    !PLAYER_LIMITS.includes(maxPlayers) ||
+    !TURN_TIMER_OPTIONS.includes(turnTimerSeconds) ||
+    !LUDO_RULESETS.includes(ruleset) ||
+    typeof allowSpectators !== 'boolean'
+  ) {
+    throw new RoomRuleError('INVALID_ROOM_OPTIONS', 'Choose valid room options.');
+  }
   const host: LobbyPlayer = {
     ...input.host,
     color: LUDO_PLAYER_COLORS[0],
@@ -47,8 +67,10 @@ export function createRoomSnapshot(input: {
     hostUserId: input.host.userId,
     phase: 'lobby',
     players: [host],
-    maxPlayers: DEFAULT_MAX_PLAYERS,
-    turnTimerSeconds: DEFAULT_TURN_TIMER_SECONDS,
+    maxPlayers,
+    turnTimerSeconds,
+    ruleset,
+    allowSpectators,
     gameState: null,
     offlineUntil: {},
     turnDeadlineAt: null,
@@ -64,6 +86,8 @@ export function getLobbyView(snapshot: RoomSnapshot): LobbyView {
     players: snapshot.players.map((player) => ({ ...player })),
     maxPlayers: snapshot.maxPlayers,
     turnTimerSeconds: snapshot.turnTimerSeconds,
+    ruleset: snapshot.ruleset ?? DEFAULT_RULESET,
+    allowSpectators: snapshot.allowSpectators ?? DEFAULT_ALLOW_SPECTATORS,
   };
 }
 
@@ -203,22 +227,33 @@ export function setRoomOptions(
   userId: string,
   maxPlayers: number,
   turnTimerSeconds: number,
+  options?: { readonly ruleset?: LudoRuleset; readonly allowSpectators?: boolean },
 ): RoomSnapshot {
   requireLobby(snapshot);
   requireHost(snapshot, userId);
 
+  const nextRuleset = options?.ruleset ?? snapshot.ruleset ?? DEFAULT_RULESET;
+  const nextAllowSpectators = options?.allowSpectators ?? snapshot.allowSpectators ?? DEFAULT_ALLOW_SPECTATORS;
+
   if (
     !PLAYER_LIMITS.includes(maxPlayers as PlayerLimit) ||
     maxPlayers < snapshot.players.length ||
-    !TURN_TIMER_OPTIONS.includes(turnTimerSeconds as TurnTimerSeconds)
+    !TURN_TIMER_OPTIONS.includes(turnTimerSeconds as TurnTimerSeconds) ||
+    !LUDO_RULESETS.includes(nextRuleset) ||
+    typeof nextAllowSpectators !== 'boolean'
   ) {
-    throw new RoomRuleError('INVALID_ROOM_OPTIONS', 'Choose a valid player limit and turn timer.');
+    throw new RoomRuleError(
+      'INVALID_ROOM_OPTIONS',
+      'Choose a valid player limit, turn timer, ruleset, and spectator setting.',
+    );
   }
 
   return {
     ...snapshot,
     maxPlayers: maxPlayers as PlayerLimit,
     turnTimerSeconds: turnTimerSeconds as TurnTimerSeconds,
+    ruleset: nextRuleset,
+    allowSpectators: nextAllowSpectators,
   };
 }
 
@@ -235,6 +270,7 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number):
 
   const gameState = ludoGame.createInitialState({
     players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
+    ruleset: snapshot.ruleset ?? DEFAULT_RULESET,
   });
   return withTurnDeadline({ ...snapshot, phase: 'playing', gameState, startedAt: now, endedAt: null }, now);
 }
