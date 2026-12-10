@@ -85,6 +85,8 @@ function socketCloseCode(code: string): number {
       return 4409;
     case 'ROOM_NOT_FOUND':
       return 4404;
+    case 'SPECTATORS_DISABLED':
+      return 4403;
     case 'ROOM_EXPIRED':
       return 4410;
     default:
@@ -143,17 +145,24 @@ export class LudoRoom extends DurableObject<Env> {
         typeof this.snapshot.endedAt === 'number' && Number.isFinite(this.snapshot.endedAt)
           ? this.snapshot.endedAt
           : null;
+      const snapshotRuleset = this.snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic';
+      const snapshotAllowSpectators =
+        typeof this.snapshot.allowSpectators === 'boolean' ? this.snapshot.allowSpectators : true;
       if (
         snapshotMatchId !== this.snapshot.matchId ||
         snapshotStartedAt !== this.snapshot.startedAt ||
-        snapshotEndedAt !== this.snapshot.endedAt
+        snapshotEndedAt !== this.snapshot.endedAt ||
+        snapshotRuleset !== this.snapshot.ruleset ||
+        snapshotAllowSpectators !== this.snapshot.allowSpectators
       ) {
-        // Older live snapshots predate Phase 9. Keep them recordable without fabricating a start time.
+        // Older live snapshots predate Phase 9/9B2. Backfill defaults without fabricating a start time.
         this.commit({
           ...this.snapshot,
           matchId: snapshotMatchId,
           startedAt: this.snapshot.phase === 'lobby' ? null : snapshotStartedAt,
           endedAt: snapshotEndedAt,
+          ruleset: snapshotRuleset,
+          allowSpectators: snapshotAllowSpectators,
         });
       }
       if (!this.snapshot.social) this.commit({ ...this.snapshot, social: createSocialState() });
@@ -178,7 +187,15 @@ export class LudoRoom extends DurableObject<Env> {
     });
   }
 
-  async initialize(input: { roomCode: string; matchId: string; host: PlayerIdentity }): Promise<void> {
+  async initialize(input: {
+    roomCode: string;
+    matchId: string;
+    host: PlayerIdentity;
+    maxPlayers?: 2 | 3 | 4;
+    turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
+    ruleset?: 'classic' | 'quick_clash';
+    allowSpectators?: boolean;
+  }): Promise<void> {
     await this.initialized;
     if (this.snapshot) throw new Error('This room code is already in use.');
     const initial = createRoomSnapshot(input);
@@ -306,14 +323,31 @@ export class LudoRoom extends DurableObject<Env> {
           this.commit(setPlayerReady(state, attachment.userId, command.ready));
           this.publishLobby();
           return;
-        case 'set_options':
+        case 'set_options': {
           if (attachment.spectator) {
             this.sendError(socket, 'NOT_ROOM_PLAYER', 'Spectators cannot change room options.');
             return;
           }
-          this.commit(setRoomOptions(state, attachment.userId, command.maxPlayers, command.turnTimerSeconds));
+          const next = setRoomOptions(state, attachment.userId, command.maxPlayers, command.turnTimerSeconds, {
+            ruleset: command.ruleset,
+            allowSpectators: command.allowSpectators,
+          });
+          this.commit(next);
           this.publishLobby();
+          if (!next.allowSpectators) {
+            for (const [otherSocket, otherAttachment] of [...this.sessions.entries()]) {
+              if (otherAttachment.spectator && !otherAttachment.left) {
+                this.rejectSocket(
+                  otherSocket,
+                  otherAttachment,
+                  'SPECTATORS_DISABLED',
+                  'The host disabled spectators for this room.',
+                );
+              }
+            }
+          }
           return;
+        }
         case 'start': {
           if (attachment.spectator) {
             this.sendError(socket, 'NOT_ROOM_PLAYER', 'Spectators cannot start the match.');
@@ -593,6 +627,10 @@ export class LudoRoom extends DurableObject<Env> {
       const alreadySeated = state.players.some((player) => player.userId === identity.userId);
       // An account may open additional explicitly read-only sessions without claiming another seat.
       const spectator = requestedSpectator || (!alreadySeated && state.phase !== 'lobby');
+      if (spectator && state.allowSpectators === false) {
+        this.rejectSocket(socket, attachment, 'SPECTATORS_DISABLED', 'Spectators are not allowed in this room.');
+        return;
+      }
       const next = spectator ? state : connectPlayer(state, identity, Date.now(), hasActiveSocket);
       attachment.left = false;
       attachment.replaced = false;
