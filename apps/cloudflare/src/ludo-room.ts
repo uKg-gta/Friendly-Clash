@@ -910,9 +910,8 @@ export class LudoRoom extends DurableObject<Env> {
       return;
     }
 
-    if (state.phase === 'finished') {
-      this.ensureMatchResult(state, 'finished', 'game_won', state.endedAt ?? Date.now());
-    }
+    // Match-result delivery is enqueued by the completion path. Do not rebuild it here:
+    // timeout/auto-play completions have a distinct reason that must remain idempotent.
 
     this.closeAllSockets(1000, 'Room expired', {
       type: 'room_closed',
