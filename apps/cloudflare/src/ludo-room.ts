@@ -720,6 +720,22 @@ export class LudoRoom extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Math.max(now + 100, Math.min(...deadlines)));
   }
 
+  async getVoiceParticipant(
+    userId: string,
+  ): Promise<{ userId: string; displayName: string; role: 'player' | 'spectator' } | null> {
+    await this.initialized;
+    if (!this.snapshot) return null;
+    for (const attachment of this.sessions.values()) {
+      if (attachment.authenticated && attachment.userId === userId && !attachment.left && !attachment.replaced) {
+        const player = this.snapshot.players.find((item) => item.userId === userId);
+        const role: 'player' | 'spectator' = attachment.spectator ? 'spectator' : player ? 'player' : 'spectator';
+        const displayName = player?.displayName ?? attachment.displayName ?? 'Player';
+        return { userId, displayName, role };
+      }
+    }
+    return null;
+  }
+
   async isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean> {
     await this.initialized;
     if (!this.snapshot || this.snapshot.social?.lifecycle !== 'active' || input.userId === input.targetUserId)

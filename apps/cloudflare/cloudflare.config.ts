@@ -23,6 +23,13 @@ export default defineConfig(({ mode }) => ({
       ROOM_ADMIN_HMAC_SECRET:
         mode === 'test' ? bindings.text('friendly-clash-test-room-admin-hmac-secret-32-bytes-min') : bindings.secret(),
       GIT_COMMIT_SHA: bindings.text(gitCommitSha),
+      ...(mode === 'test'
+        ? {
+            LIVEKIT_URL: bindings.text('wss://friendly-clash.livekit.test'),
+            LIVEKIT_API_KEY: bindings.text('APIfriendlyclashtest'),
+            LIVEKIT_API_SECRET: bindings.text('friendly-clash-test-livekit-api-secret-32-bytes'),
+          }
+        : {}),
     },
     observability: {
       enabled: true,

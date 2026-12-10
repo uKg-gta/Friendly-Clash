@@ -20,6 +20,7 @@ type Props = {
   onRoll: () => void;
   onPlayerLongPress: (playerId: string) => void;
   socialEnabled: boolean;
+  speakingUserIds?: string[];
 };
 const COLORS: Record<LudoPlayerColor, string> = {
   red: '#E54858',
@@ -59,6 +60,7 @@ export function LudoHud({
   onRoll,
   onPlayerLongPress,
   socialEnabled,
+  speakingUserIds = [],
 }: Props) {
   const [fontsLoaded] = useFonts({
     Manrope_600SemiBold,
@@ -106,6 +108,7 @@ export function LudoHud({
       </View>
       {players.map((player) => {
         const active = player.id === game.currentPlayerId && game.phase !== 'finished';
+        const speaking = speakingUserIds.includes(player.id);
         const canRoll = active && localCanRoll && player.id === currentUserId;
         const seconds = active && showTurnCountdown ? turnSecondsRemaining : null;
         const ratio = seconds === null ? 0 : Math.max(0, Math.min(1, seconds / timerDenominator));
@@ -168,6 +171,7 @@ export function LudoHud({
                   Home {home}/4 · {player.stats.captures} cap
                 </Text>
                 {seconds !== null ? <Text style={styles.timerText}>{seconds}s left</Text> : null}
+                {speaking ? <Text style={styles.speaking}>🎙 Speaking</Text> : null}
                 {!player.connected ? <Text style={styles.offline}>Offline</Text> : null}
               </View>
               <Pressable
@@ -251,6 +255,7 @@ const styles = StyleSheet.create({
   playerName: { color: '#F5F7FF', fontSize: 11, fontWeight: '800' },
   playerStats: { color: '#A0ACCA', fontSize: 10, fontWeight: '600' },
   timerText: { color: '#F2C14E', fontSize: 9, fontWeight: '800' },
+  speaking: { color: '#3CD08C', fontSize: 10, fontWeight: '800' },
   offline: { color: '#F18C95', fontSize: 9, fontWeight: '800' },
   die: {
     width: 31,

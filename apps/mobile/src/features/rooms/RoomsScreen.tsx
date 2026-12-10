@@ -736,6 +736,7 @@ export function RoomsScreen() {
           latestInteraction={latestInteraction}
           socialError={socialError}
           onChatRead={() => setUnreadChatCount(0)}
+          onRequestVoiceToken={() => room.requestVoiceToken()}
           onSendChat={(text) => {
             send({ type: 'send_chat', text });
             if (hapticsEnabledRef.current) void tapFeedback();

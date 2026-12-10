@@ -26,7 +26,8 @@
       [
         "expo-audio",
         {
-          "recordAudioAndroid": false,
+          "recordAudioAndroid": true,
+          "microphonePermission": "Friendly Clash uses your microphone for optional in-room voice chat with friends.",
           "enableBackgroundPlayback": false
         }
       ]
