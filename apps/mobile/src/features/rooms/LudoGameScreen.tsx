@@ -101,9 +101,13 @@ function LudoGameScreenContent({
   const [checkingBlockUserId, setCheckingBlockUserId] = useState<string | null>(null);
   const blockCheckSeqRef = useRef(0);
   useEffect(() => {
+    blockCheckSeqRef.current += 1;
     setBlockedUserIds([]);
     setActionTargetId(null);
     setCheckingBlockUserId(null);
+    return () => {
+      blockCheckSeqRef.current += 1;
+    };
   }, [lobby?.roomCode]);
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
   const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
