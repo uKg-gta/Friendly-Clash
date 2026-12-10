@@ -32,8 +32,16 @@ import {
 } from '@friendly-clash/room-core';
 import { parseClientMessage, type ServerMessage } from '@friendly-clash/protocol';
 import { signResultRequest } from './result-signature.js';
+import {
+  RESULT_UPLOAD_TIMEOUT_MS,
+  decideResultUploadFailure,
+  sanitizeErrorSummary,
+  type DeadLetterReason,
+  type DeadLetterResultRecord,
+} from './result-outbox.js';
 
 const RECONNECT_GRACE_MS = 120_000;
+const FINISHED_ROOM_TTL_MS = 600_000;
 const MAX_MESSAGE_BYTES = 8_192;
 const MAX_MESSAGES_PER_SECOND = 12;
 
@@ -77,6 +85,8 @@ function socketCloseCode(code: string): number {
       return 4409;
     case 'ROOM_NOT_FOUND':
       return 4404;
+    case 'ROOM_EXPIRED':
+      return 4410;
     default:
       return 4400;
   }
@@ -97,6 +107,9 @@ export class LudoRoom extends DurableObject<Env> {
       );
       this.ctx.storage.sql.exec(
         'CREATE TABLE IF NOT EXISTS result_outbox (match_id TEXT PRIMARY KEY, payload TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at INTEGER NOT NULL, last_status INTEGER)',
+      );
+      this.ctx.storage.sql.exec(
+        'CREATE TABLE IF NOT EXISTS result_dead_letter (match_id TEXT PRIMARY KEY, payload TEXT NOT NULL, attempts INTEGER NOT NULL, last_status INTEGER, failure_kind TEXT NOT NULL, error_summary TEXT NOT NULL, failed_at INTEGER NOT NULL)',
       );
       const rows = this.ctx.storage.sql.exec<{ data: string }>('SELECT data FROM room_state WHERE id = 1').toArray();
       if (rows[0]) this.snapshot = JSON.parse(rows[0].data) as RoomSnapshot;
@@ -160,7 +173,11 @@ export class LudoRoom extends DurableObject<Env> {
   async initialize(input: { roomCode: string; matchId: string; host: PlayerIdentity }): Promise<void> {
     await this.initialized;
     if (this.snapshot) throw new Error('This room code is already in use.');
-    this.commit(createRoomSnapshot(input));
+    const initial = createRoomSnapshot(input);
+    this.commit({
+      ...initial,
+      offlineUntil: { ...initial.offlineUntil, [input.host.userId]: Date.now() + RECONNECT_GRACE_MS },
+    });
     await this.scheduleNextAlarm();
   }
 
@@ -221,7 +238,17 @@ export class LudoRoom extends DurableObject<Env> {
     const attachment = this.sessions.get(socket) ?? (socket.deserializeAttachment() as SessionAttachment | null);
     if (!attachment?.authenticated || attachment.left || attachment.replaced || !this.snapshot) {
       this.sendError(socket, 'ROOM_NOT_FOUND', 'This room is no longer available.');
-      socket.close(4404, 'Room not found');
+      try {
+        socket.close(4404, 'Room not found');
+      } catch {
+        // Already closed.
+      }
+      return;
+    }
+    if (this.isFinishedRoomExpired(this.snapshot, Date.now())) {
+      this.sendError(socket, 'ROOM_EXPIRED', 'This finished room has expired and no longer accepts commands.');
+      await this.cleanupFinishedRoom();
+      await this.scheduleNextAlarm();
       return;
     }
     if (this.rateLimited(socket, attachment)) return;
@@ -259,18 +286,31 @@ export class LudoRoom extends DurableObject<Env> {
       switch (command.type) {
         case 'sync':
           this.sendLobby(socket);
-          this.sendGameState(socket, attachment.userId);
+          this.sendGameState(socket, attachment.userId, Boolean(attachment.spectator));
+          this.sendTurnTimer(socket, state);
           this.sendChatHistory(socket, attachment);
           return;
         case 'ready':
+          if (attachment.spectator) {
+            this.sendError(socket, 'NOT_ROOM_PLAYER', 'Spectators cannot change ready status.');
+            return;
+          }
           this.commit(setPlayerReady(state, attachment.userId, command.ready));
           this.publishLobby();
           return;
         case 'set_options':
+          if (attachment.spectator) {
+            this.sendError(socket, 'NOT_ROOM_PLAYER', 'Spectators cannot change room options.');
+            return;
+          }
           this.commit(setRoomOptions(state, attachment.userId, command.maxPlayers, command.turnTimerSeconds));
           this.publishLobby();
           return;
         case 'start': {
+          if (attachment.spectator) {
+            this.sendError(socket, 'NOT_ROOM_PLAYER', 'Spectators cannot start the match.');
+            return;
+          }
           const next = startMatch(state, attachment.userId, Date.now());
           this.commit(next);
           this.broadcast({ type: 'game_started', payload: { roomCode: next.roomCode } });
@@ -281,6 +321,10 @@ export class LudoRoom extends DurableObject<Env> {
           return;
         }
         case 'game_action': {
+          if (attachment.spectator) {
+            this.sendError(socket, 'NOT_ROOM_PLAYER', 'Spectators cannot perform match actions.');
+            return;
+          }
           const transition = applyPlayerAction(state, attachment.userId, command.action, Date.now(), secureRandom);
           const next =
             transition.snapshot.phase === 'finished'
@@ -424,11 +468,13 @@ export class LudoRoom extends DurableObject<Env> {
     this.sessions.delete(socket);
     if (!attachment?.authenticated || !attachment.userId || attachment.left || attachment.replaced || !this.snapshot)
       return;
+    if (attachment.spectator) return;
 
     const anotherSession = [...this.sessions.entries()].some(
       ([otherSocket, otherAttachment]) =>
         otherSocket !== socket &&
         otherAttachment.authenticated &&
+        !otherAttachment.spectator &&
         !otherAttachment.left &&
         !otherAttachment.replaced &&
         otherAttachment.userId === attachment.userId,
@@ -438,6 +484,11 @@ export class LudoRoom extends DurableObject<Env> {
     this.commit(next);
     this.publishLobby();
     await this.scheduleNextAlarm();
+  }
+
+  override async webSocketError(socket: WebSocket, _error: unknown): Promise<void> {
+    void _error;
+    await this.webSocketClose(socket, 1006, 'WebSocket error', false);
   }
 
   override async alarm(): Promise<void> {
@@ -485,6 +536,15 @@ export class LudoRoom extends DurableObject<Env> {
       await this.abandonRoom(this.snapshot);
       return;
     }
+    if (
+      this.snapshot?.phase === 'finished' &&
+      this.socialState().lifecycle === 'cleaned' &&
+      (this.sessions.size === 0 ||
+        (this.snapshot.endedAt !== null && now - this.snapshot.endedAt >= FINISHED_ROOM_TTL_MS))
+    ) {
+      await this.cleanupFinishedRoom();
+    }
+    await this.flushPendingResults();
     await this.scheduleNextAlarm();
   }
 
@@ -541,7 +601,7 @@ export class LudoRoom extends DurableObject<Env> {
       }
       this.send(socket, { type: 'authenticated', roomCode: next.roomCode, role: spectator ? 'spectator' : 'player' });
       if (spectator) this.sendLobby(socket);
-      this.sendGameState(socket, identity.userId);
+      this.sendGameState(socket, identity.userId, spectator);
       this.sendTurnTimer(socket, next);
       this.sendChatHistory(socket, attachment);
     } catch (error) {
@@ -567,6 +627,10 @@ export class LudoRoom extends DurableObject<Env> {
     attachment.left = true;
     socket.serializeAttachment(attachment);
     this.sessions.delete(socket);
+    if (attachment.spectator) {
+      socket.close(1000, 'Left room');
+      return;
+    }
     const next = leavePlayer(this.snapshot, attachment.userId, Date.now(), RECONNECT_GRACE_MS);
     socket.close(1000, 'Left room');
     if (next.phase === 'lobby' && next.players.length === 0) {
@@ -580,19 +644,24 @@ export class LudoRoom extends DurableObject<Env> {
   }
 
   private async scheduleNextAlarm(): Promise<void> {
-    const roomAlarmAt = this.snapshot ? getNextAlarmAt(this.snapshot, Date.now()) : null;
+    const now = Date.now();
+    const roomAlarmAt = this.snapshot ? getNextAlarmAt(this.snapshot, now) : null;
+    const finishedCleanupAt =
+      this.snapshot?.phase === 'finished' && this.snapshot.endedAt !== null
+        ? this.snapshot.endedAt + FINISHED_ROOM_TTL_MS
+        : null;
     const outboxRows = this.ctx.storage.sql
       .exec<{ next_attempt_at: number | null }>('SELECT MIN(next_attempt_at) AS next_attempt_at FROM result_outbox')
       .toArray();
     const resultAlarmAt = outboxRows[0]?.next_attempt_at ?? null;
-    const deadlines = [roomAlarmAt, resultAlarmAt].filter(
+    const deadlines = [roomAlarmAt, finishedCleanupAt, resultAlarmAt].filter(
       (value): value is number => typeof value === 'number' && value > 0,
     );
     if (deadlines.length === 0) {
       await this.ctx.storage.deleteAlarm();
       return;
     }
-    await this.ctx.storage.setAlarm(Math.min(...deadlines));
+    await this.ctx.storage.setAlarm(Math.max(now + 100, Math.min(...deadlines)));
   }
 
   async isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean> {
@@ -793,18 +862,79 @@ export class LudoRoom extends DurableObject<Env> {
     await this.scheduleNextAlarm();
   }
 
-  private async finishAbandonment(): Promise<void> {
-    const state = this.snapshot;
-    if (!state) return;
-    this.commit({ ...state, social: cleanSocialState('abandoned') });
-    for (const socket of this.ctx.getWebSockets()) {
+  private isFinishedRoomExpired(state: RoomSnapshot, now: number): boolean {
+    return (
+      state.phase === 'finished' &&
+      state.social?.lifecycle === 'cleaned' &&
+      state.endedAt !== null &&
+      now - state.endedAt >= FINISHED_ROOM_TTL_MS
+    );
+  }
+
+  private collectActiveSockets(): Set<WebSocket> {
+    const sockets = new Set<WebSocket>();
+    for (const socket of this.sessions.keys()) sockets.add(socket);
+    for (const socket of this.ctx.getWebSockets()) sockets.add(socket);
+    return sockets;
+  }
+
+  private closeAllSockets(code: number, reason: string, closeMessage?: ServerMessage): void {
+    const sockets = this.collectActiveSockets();
+    for (const socket of sockets) {
+      const attachment = this.sessions.get(socket);
+      if (attachment) {
+        attachment.left = true;
+        try {
+          socket.serializeAttachment(attachment);
+        } catch {
+          // Ignore serialization failures on closing sockets.
+        }
+      }
+      if (closeMessage) this.send(socket, closeMessage);
       try {
-        socket.close(4404, 'Room abandoned');
+        socket.close(code, reason);
       } catch {
         /* already closed */
       }
     }
     this.sessions.clear();
+  }
+
+  private async cleanupFinishedRoom(): Promise<void> {
+    const state = this.snapshot;
+    if (!state) {
+      this.closeAllSockets(1000, 'Room expired');
+      return;
+    }
+
+    if (state.phase === 'finished') {
+      this.ensureMatchResult(state, 'finished', 'game_won', state.endedAt ?? Date.now());
+    }
+
+    this.closeAllSockets(1000, 'Room expired', {
+      type: 'room_closed',
+      payload: {
+        reason: 'finished_expired',
+        roomCode: state.roomCode,
+        message: 'This finished room has expired and is now closed.',
+      },
+    });
+    this.ctx.storage.sql.exec('DELETE FROM room_state WHERE id = 1');
+    this.snapshot = null;
+  }
+
+  private async finishAbandonment(): Promise<void> {
+    const state = this.snapshot;
+    if (!state) return;
+    this.commit({ ...state, social: cleanSocialState('abandoned') });
+    this.closeAllSockets(4404, 'Room abandoned', {
+      type: 'room_closed',
+      payload: {
+        reason: 'room_abandoned',
+        roomCode: state.roomCode,
+        message: 'This room has been closed.',
+      },
+    });
     this.ctx.storage.sql.exec('DELETE FROM room_state WHERE id = 1');
     this.snapshot = null;
     await this.scheduleNextAlarm();
@@ -831,9 +961,9 @@ export class LudoRoom extends DurableObject<Env> {
     if (this.snapshot) this.broadcast({ type: 'lobby_state', payload: getLobbyView(this.snapshot) });
   }
 
-  private sendGameState(socket: WebSocket, userId: string): void {
+  private sendGameState(socket: WebSocket, userId: string, spectator = false): void {
     if (!this.snapshot?.gameState) return;
-    const isPlayer = this.snapshot.players.some((player) => player.userId === userId);
+    const isPlayer = !spectator && this.snapshot.players.some((player) => player.userId === userId);
     const view = isPlayer ? getPlayerPublicView(this.snapshot, userId) : getSpectatorPublicView(this.snapshot, userId);
     if (view) this.send(socket, { type: 'game_state', payload: view });
   }
@@ -841,7 +971,7 @@ export class LudoRoom extends DurableObject<Env> {
   private publishGameStates(): void {
     for (const [socket, attachment] of this.sessions.entries()) {
       if (attachment.authenticated && !attachment.left && !attachment.replaced && attachment.userId)
-        this.sendGameState(socket, attachment.userId);
+        this.sendGameState(socket, attachment.userId, Boolean(attachment.spectator));
     }
   }
 
@@ -908,6 +1038,61 @@ export class LudoRoom extends DurableObject<Env> {
     return true;
   }
 
+  async listDeadLetterResults(): Promise<DeadLetterResultRecord[]> {
+    await this.initialized;
+    const rows = this.ctx.storage.sql
+      .exec<{
+        match_id: string;
+        attempts: number;
+        last_status: number | null;
+        failure_kind: DeadLetterReason;
+        error_summary: string;
+        failed_at: number;
+      }>(
+        'SELECT match_id, attempts, last_status, failure_kind, error_summary, failed_at FROM result_dead_letter ORDER BY failed_at ASC',
+      )
+      .toArray();
+    return rows.map((row) => ({
+      matchId: row.match_id,
+      attempts: row.attempts,
+      lastStatus: row.last_status,
+      failureKind: row.failure_kind,
+      errorSummary: row.error_summary,
+      failedAt: row.failed_at,
+    }));
+  }
+
+  async requeueDeadLetterResults(matchId?: string): Promise<number> {
+    await this.initialized;
+    const rows = matchId
+      ? this.ctx.storage.sql
+          .exec<{
+            match_id: string;
+            payload: string;
+          }>('SELECT match_id, payload FROM result_dead_letter WHERE match_id = ?', matchId)
+          .toArray()
+      : this.ctx.storage.sql
+          .exec<{ match_id: string; payload: string }>('SELECT match_id, payload FROM result_dead_letter')
+          .toArray();
+
+    if (rows.length === 0) return 0;
+
+    const now = Date.now();
+    for (const row of rows) {
+      this.ctx.storage.sql.exec(
+        'INSERT INTO result_outbox (match_id, payload, attempts, next_attempt_at, last_status) VALUES (?, ?, 0, ?, NULL) ON CONFLICT(match_id) DO UPDATE SET attempts = 0, next_attempt_at = excluded.next_attempt_at, last_status = NULL',
+        row.match_id,
+        row.payload,
+        now,
+      );
+      this.ctx.storage.sql.exec('DELETE FROM result_dead_letter WHERE match_id = ?', row.match_id);
+    }
+
+    await this.flushPendingResults();
+    await this.scheduleNextAlarm();
+    return rows.length;
+  }
+
   private ensureMatchResult(
     snapshot: RoomSnapshot,
     status: 'finished' | 'abandoned',
@@ -916,12 +1101,37 @@ export class LudoRoom extends DurableObject<Env> {
   ): void {
     const payload = buildMatchResultPayload(snapshot, status, endedAt, reason);
     if (!payload) return;
+    const deadLettered = this.ctx.storage.sql
+      .exec<{ match_id: string }>('SELECT match_id FROM result_dead_letter WHERE match_id = ?', payload.matchId)
+      .toArray();
+    if (deadLettered.length > 0) return;
     this.ctx.storage.sql.exec(
       'INSERT OR IGNORE INTO result_outbox (match_id, payload, attempts, next_attempt_at, last_status) VALUES (?, ?, 0, ?, NULL)',
       payload.matchId,
       JSON.stringify(payload),
       Date.now(),
     );
+  }
+
+  private moveResultToDeadLetter(
+    item: { match_id: string; payload: string },
+    attempts: number,
+    lastStatus: number | null,
+    failureKind: DeadLetterReason,
+    errorSummary: string,
+  ): void {
+    const failedAt = Date.now();
+    this.ctx.storage.sql.exec(
+      'INSERT INTO result_dead_letter (match_id, payload, attempts, last_status, failure_kind, error_summary, failed_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(match_id) DO UPDATE SET payload = excluded.payload, attempts = excluded.attempts, last_status = excluded.last_status, failure_kind = excluded.failure_kind, error_summary = excluded.error_summary, failed_at = excluded.failed_at',
+      item.match_id,
+      item.payload,
+      attempts,
+      lastStatus,
+      failureKind,
+      errorSummary,
+      failedAt,
+    );
+    this.ctx.storage.sql.exec('DELETE FROM result_outbox WHERE match_id = ?', item.match_id);
   }
 
   private async flushPendingResults(): Promise<void> {
@@ -939,6 +1149,11 @@ export class LudoRoom extends DurableObject<Env> {
 
     for (const item of pending) {
       let status = 0;
+      let retryAfterHeader: string | null = null;
+      let errorDetail: string | null;
+
+      const controller = new AbortController();
+      const timeoutHandle = setTimeout(() => controller.abort(), RESULT_UPLOAD_TIMEOUT_MS);
       try {
         const timestamp = String(Math.floor(Date.now() / 1000));
         const signature = await signResultRequest(
@@ -953,29 +1168,70 @@ export class LudoRoom extends DurableObject<Env> {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
+              'Idempotency-Key': item.match_id,
               'x-fc-timestamp': timestamp,
               'x-fc-request-id': item.match_id,
               'x-fc-signature': signature,
             },
             body: item.payload,
+            signal: controller.signal,
           },
         );
         status = response.status;
+        retryAfterHeader = response.headers.get('Retry-After');
         if (response.ok) {
           this.ctx.storage.sql.exec('DELETE FROM result_outbox WHERE match_id = ?', item.match_id);
+          this.ctx.storage.sql.exec('DELETE FROM result_dead_letter WHERE match_id = ?', item.match_id);
           continue;
         }
-      } catch {
-        // A network/signing error keeps the default status code of zero for retry diagnostics.
+        try {
+          const text = await response.text();
+          errorDetail = text.slice(0, 200);
+        } catch {
+          errorDetail = response.statusText || null;
+        }
+      } catch (error) {
+        // A network/timeout/signing error keeps status 0 for temporary retry diagnostics.
+        errorDetail = error instanceof Error ? `${error.name}: ${error.message}` : 'Unknown upload error';
+      } finally {
+        clearTimeout(timeoutHandle);
       }
 
       const attempts = item.attempts + 1;
-      const delays = [1_000, 5_000, 30_000, 300_000, 3_600_000];
-      const delay = delays[Math.min(attempts - 1, delays.length - 1)]!;
+      const errorSummary = sanitizeErrorSummary(status, errorDetail);
+      const decision = decideResultUploadFailure({
+        status,
+        attempts,
+        retryAfterHeader,
+        nowMs: Date.now(),
+        rng: secureRandom,
+      });
+
+      if (decision.action === 'dead_letter') {
+        this.moveResultToDeadLetter(item, attempts, status === 0 ? null : status, decision.failureKind, errorSummary);
+        console.error('[Friendly Clash] Match result moved to dead-letter storage', {
+          matchId: item.match_id,
+          status,
+          attempts,
+          failureKind: decision.failureKind,
+          errorSummary,
+        });
+        continue;
+      }
+
+      console.warn('[Friendly Clash] Match result upload failed; scheduling retry', {
+        matchId: item.match_id,
+        status,
+        attempts,
+        failureKind: decision.failureKind,
+        retryDelayMs: decision.delayMs,
+        retryAfterMs: decision.retryAfterMs,
+        errorSummary,
+      });
       this.ctx.storage.sql.exec(
         'UPDATE result_outbox SET attempts = ?, next_attempt_at = ?, last_status = ? WHERE match_id = ?',
         attempts,
-        Date.now() + delay,
+        Date.now() + decision.delayMs,
         status,
         item.match_id,
       );
