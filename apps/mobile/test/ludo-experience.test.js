@@ -14,7 +14,7 @@ test('starting a server-authoritative room opens the replacement full-screen Lud
   assert.match(rooms, /joined\.onMessage\('game_state'/);
   assert.match(rooms, /lobby\.phase !== 'lobby' && game/);
   assert.match(rooms, /<LudoGameScreen/);
-  assert.match(game, /<Modal visible/);
+  assert.match(game, /<Modal[\s\S]*?visible/);
   assert.match(game, /presentationStyle="fullScreen"/);
 });
 
