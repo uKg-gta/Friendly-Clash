@@ -30,7 +30,9 @@
           "microphonePermission": "Friendly Clash uses your microphone for optional in-room voice chat with friends.",
           "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "@livekit/react-native-expo-plugin",
+      "@config-plugins/react-native-webrtc"
     ],
     "experiments": {
       "typedRoutes": true

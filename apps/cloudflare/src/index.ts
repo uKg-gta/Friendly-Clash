@@ -115,14 +115,27 @@ function createRoomCode(): string {
   return [...bytes].map((byte) => ROOM_CODE_ALPHABET[byte % ROOM_CODE_ALPHABET.length]).join('');
 }
 
+const SUPABASE_RPC_TIMEOUT_MS = 5_000;
+
+async function fetchSupabaseWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SUPABASE_RPC_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchMyBlockList(
   env: Env,
   accessToken: string,
 ): Promise<{ blockedUserIds: string[]; requestedAt: number } | null> {
+  if (!accessToken.trim()) return null;
   const requestedAt = Date.now();
   const baseUrl = env.SUPABASE_URL.replace(/\/$/, '');
   try {
-    const response = await fetch(`${baseUrl}/rest/v1/rpc/get_my_block_list`, {
+    const response = await fetchSupabaseWithTimeout(`${baseUrl}/rest/v1/rpc/get_my_block_list`, {
       method: 'POST',
       headers: {
         apikey: env.SUPABASE_PUBLISHABLE_KEY,
@@ -154,15 +167,18 @@ async function mutateBlockList(
 ): Promise<boolean> {
   const baseUrl = env.SUPABASE_URL.replace(/\/$/, '');
   try {
-    const response = await fetch(`${baseUrl}/rest/v1/rpc/${blocked ? 'block_user' : 'unblock_user'}`, {
-      method: 'POST',
-      headers: {
-        apikey: env.SUPABASE_PUBLISHABLE_KEY,
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
+    const response = await fetchSupabaseWithTimeout(
+      `${baseUrl}/rest/v1/rpc/${blocked ? 'block_user' : 'unblock_user'}`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: env.SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_target_user_id: targetUserId }),
       },
-      body: JSON.stringify({ p_target_user_id: targetUserId }),
-    });
+    );
     return response.ok;
   } catch {
     return false;
@@ -267,12 +283,14 @@ export default {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
         return json({ error: 'A WebSocket upgrade is required.' }, 426);
       }
-      const identity = await authenticateSupabaseToken(env, bearerToken(request));
+      const accessToken = bearerToken(request);
+      const [identity, blockList] = await Promise.all([
+        authenticateSupabaseToken(env, accessToken),
+        fetchMyBlockList(env, accessToken),
+      ]);
       if (!identity) {
         return json({ error: 'Sign in with a valid Friendly Clash account before joining a room.' }, 401);
       }
-      const accessToken = bearerToken(request);
-      const blockList = await fetchMyBlockList(env, accessToken);
       const room = context.exports.LudoRoom.getByName(connectMatch[1]!);
       const headers = new Headers(request.headers);
       headers.delete('Authorization');

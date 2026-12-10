@@ -4,10 +4,11 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Avatar, Button, Card, ComingSoonControl, EmptyCollection, Screen } from '@/components';
 import { useAuth } from '@/context/AuthContext';
 import { useLowDataMode } from '@/context/LowDataModeContext';
-import { useFriendPresence } from '@/features/friends/useFriendPresence';
+import { retryFriendPresence, useFriendPresence } from '@/features/friends/useFriendPresence';
+import { isFriendEffectivelyOnline } from '@/lib/presence-helper.js';
 import { featureAvailability } from '@/features/featureAvailability';
 import { supabase } from '@/lib/supabase';
-import type { FriendConnection, RoomInvitation } from '@/lib/database.types';
+import type { FriendConnection, FriendSocialDetail, RoomInvitation } from '@/lib/database.types';
 import { colors, radii, spacing, typography } from '@/theme';
 
 function initials(name: string | null | undefined) {
@@ -31,6 +32,7 @@ export default function HomeScreen() {
   const { profile } = useAuth();
   const { lowDataMode } = useLowDataMode();
   const [friends, setFriends] = useState<FriendConnection[]>([]);
+  const [socialDetails, setSocialDetails] = useState<Record<string, FriendSocialDetail>>({});
   const [loadingFriends, setLoadingFriends] = useState(true);
   const [friendsLoadError, setFriendsLoadError] = useState(false);
   const [unoNotify, setUnoNotify] = useState(false);
@@ -43,10 +45,12 @@ export default function HomeScreen() {
       let active = true;
       const load = async () => {
         try {
-          const [friendsRes, prefsRes, invitesRes] = await Promise.all([
+          void retryFriendPresence();
+          const [friendsRes, prefsRes, invitesRes, detailsRes] = await Promise.all([
             supabase.rpc('get_friend_connections'),
             supabase.rpc('get_my_notification_preferences'),
             supabase.rpc('get_my_room_invitations'),
+            supabase.rpc('get_friend_social_details'),
           ]);
           if (friendsRes.error) throw friendsRes.error;
           if (active) {
@@ -60,6 +64,11 @@ export default function HomeScreen() {
             }
             if (!invitesRes.error && Array.isArray(invitesRes.data)) {
               setInvitations(invitesRes.data);
+            }
+            if (!detailsRes.error && Array.isArray(detailsRes.data)) {
+              const mapped: Record<string, FriendSocialDetail> = {};
+              for (const item of detailsRes.data) mapped[item.friend_id] = item;
+              setSocialDetails(mapped);
             }
           }
         } catch {
@@ -112,7 +121,16 @@ export default function HomeScreen() {
   };
 
   const friendIds = useMemo(() => friends.map((friend) => friend.user_id), [friends]);
-  const onlineIds = useFriendPresence(friendIds);
+  const realtimeOnlineIds = useFriendPresence(friendIds);
+  const onlineIds = useMemo(() => {
+    const merged = new Set(realtimeOnlineIds);
+    for (const id of friendIds) {
+      if (isFriendEffectivelyOnline(false, socialDetails[id]?.last_seen_at)) {
+        merged.add(id);
+      }
+    }
+    return merged;
+  }, [realtimeOnlineIds, friendIds, socialDetails]);
   const firstName = profile?.display_name?.trim().split(/\s+/)[0] || 'Player';
   const selfAvatarUrl = lowDataMode ? null : avatarUrl(profile?.avatar_path);
   const hour = new Date().getHours();

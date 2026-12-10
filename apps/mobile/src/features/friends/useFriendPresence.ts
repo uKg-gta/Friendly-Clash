@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 
+const BASE_RETRY_MS = 2_000;
+const MAX_RETRY_MS = 12_000;
+
 function hasPresence(channel: RealtimeChannel) {
   try {
     return Object.keys(channel.presenceState()).length > 0;
@@ -10,9 +13,15 @@ function hasPresence(channel: RealtimeChannel) {
   }
 }
 
+type ChannelStatus = 'subscribing' | 'subscribed' | 'error';
+
 type ChannelEntry = {
-  channel: RealtimeChannel;
+  friendId: string;
+  channel: RealtimeChannel | null;
+  status: ChannelStatus;
   online: boolean;
+  retryAttempt: number;
+  retryTimer: ReturnType<typeof setTimeout> | null;
   listeners: Set<(online: boolean) => void>;
 };
 
@@ -32,40 +41,144 @@ function notify(entry: ChannelEntry, online: boolean) {
   }
 }
 
-function subscribeFriendPresence(friendId: string, listener: (online: boolean) => void): () => void {
-  let entry = sharedChannels.get(friendId);
-  if (!entry) {
+function clearEntryRetry(entry: ChannelEntry) {
+  if (entry.retryTimer !== null) {
+    clearTimeout(entry.retryTimer);
+    entry.retryTimer = null;
+  }
+}
+
+async function syncRealtimeAuthToken() {
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) {
+      await supabase.realtime.setAuth(data.session.access_token);
+    }
+  } catch {
+    // Best-effort auth sync.
+  }
+}
+
+function scheduleEntryRetry(entry: ChannelEntry) {
+  if (entry.listeners.size === 0 || sharedChannels.get(entry.friendId) !== entry) return;
+  if (entry.retryTimer !== null) return;
+  const delay = Math.min(BASE_RETRY_MS * 2 ** Math.min(entry.retryAttempt, 3), MAX_RETRY_MS);
+  entry.retryAttempt += 1;
+  entry.retryTimer = setTimeout(() => {
+    entry.retryTimer = null;
+    if (entry.listeners.size > 0 && sharedChannels.get(entry.friendId) === entry) {
+      void connectEntry(entry);
+    }
+  }, delay);
+}
+
+async function connectEntry(entry: ChannelEntry) {
+  if (entry.listeners.size === 0 || sharedChannels.get(entry.friendId) !== entry) return;
+
+  if (entry.channel) {
+    const stale = entry.channel;
+    entry.channel = null;
     try {
-      const channel = supabase.channel(`fc-presence:${friendId}`, { config: { private: true } });
-      entry = { channel, online: false, listeners: new Set() };
-      sharedChannels.set(friendId, entry);
-      const currentEntry = entry;
-      channel
-        .on('presence', { event: 'sync' }, () => notify(currentEntry, hasPresence(channel)))
-        .on('presence', { event: 'join' }, () => notify(currentEntry, true))
-        .on('presence', { event: 'leave' }, () => notify(currentEntry, hasPresence(channel)))
-        .subscribe((status) => {
-          if (status === 'SUBSCRIBED') notify(currentEntry, hasPresence(channel));
-          if (status === 'CHANNEL_ERROR' || status === 'CLOSED') notify(currentEntry, false);
-        });
+      void supabase.removeChannel(stale);
     } catch {
-      return () => undefined;
+      // Ignore removal errors on stale channels.
     }
   }
 
-  entry.listeners.add(listener);
-  listener(entry.online);
+  entry.status = 'subscribing';
+  await syncRealtimeAuthToken();
+
+  if (entry.listeners.size === 0 || sharedChannels.get(entry.friendId) !== entry) return;
+
+  try {
+    const channel = supabase.channel(`fc-presence:${entry.friendId}`, { config: { private: true } });
+    entry.channel = channel;
+    channel
+      .on('presence', { event: 'sync' }, () => {
+        if (entry.channel === channel) notify(entry, hasPresence(channel));
+      })
+      .on('presence', { event: 'join' }, () => {
+        if (entry.channel === channel) notify(entry, true);
+      })
+      .on('presence', { event: 'leave' }, () => {
+        if (entry.channel === channel) notify(entry, hasPresence(channel));
+      })
+      .subscribe((status) => {
+        if (entry.channel !== channel) return;
+        if (status === 'SUBSCRIBED') {
+          entry.status = 'subscribed';
+          entry.retryAttempt = 0;
+          clearEntryRetry(entry);
+          notify(entry, hasPresence(channel));
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          entry.status = 'error';
+          notify(entry, false);
+          scheduleEntryRetry(entry);
+        }
+      });
+  } catch {
+    entry.status = 'error';
+    scheduleEntryRetry(entry);
+  }
+}
+
+/**
+ * Re-syncs Realtime auth and retries any friend presence channels that failed or disconnected.
+ * Safe to call when the user taps Refresh on the Friends screen.
+ */
+export async function retryFriendPresence(): Promise<void> {
+  await syncRealtimeAuthToken();
+  for (const entry of sharedChannels.values()) {
+    if (entry.listeners.size === 0) continue;
+    if (entry.status === 'subscribed' && entry.channel) {
+      notify(entry, hasPresence(entry.channel));
+    } else {
+      clearEntryRetry(entry);
+      entry.retryAttempt = 0;
+      void connectEntry(entry);
+    }
+  }
+}
+
+function subscribeFriendPresence(friendId: string, listener: (online: boolean) => void): () => void {
+  let entry = sharedChannels.get(friendId);
+  if (!entry) {
+    entry = {
+      friendId,
+      channel: null,
+      status: 'subscribing',
+      online: false,
+      retryAttempt: 0,
+      retryTimer: null,
+      listeners: new Set(),
+    };
+    sharedChannels.set(friendId, entry);
+    entry.listeners.add(listener);
+    void connectEntry(entry);
+  } else {
+    entry.listeners.add(listener);
+    listener(entry.online);
+    if (entry.status === 'error') {
+      clearEntryRetry(entry);
+      void connectEntry(entry);
+    }
+  }
 
   return () => {
     const active = sharedChannels.get(friendId);
     if (!active) return;
     active.listeners.delete(listener);
     if (active.listeners.size === 0) {
+      clearEntryRetry(active);
       sharedChannels.delete(friendId);
-      try {
-        void supabase.removeChannel(active.channel);
-      } catch {
-        // Channel may already be closed.
+      if (active.channel) {
+        const closing = active.channel;
+        active.channel = null;
+        try {
+          void supabase.removeChannel(closing);
+        } catch {
+          // Channel may already be closed.
+        }
       }
     }
   };
