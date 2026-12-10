@@ -2,6 +2,7 @@ import { exports } from 'cloudflare:workers';
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { RoomSnapshot } from '@friendly-clash/room-core';
 import { verifyResultRequest } from '../../../supabase/functions/record-match-result/signature.ts';
+import { signAdminRequest } from '../src/result-signature.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
@@ -1318,5 +1319,125 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     } finally {
       vi.setSystemTime(originalTime);
     }
+  });
+  it('exposes HMAC-authenticated operator routes for dead-letter inspection and recovery', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push({ status: 401, body: 'Invalid signature' }, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const secret = 'friendly-clash-test-results-hmac-secret-32-bytes-min';
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+      await room.abandonRoom(room.snapshot);
+    });
+    await evictDurableObject(stub);
+
+    const listPath = `/api/rooms/${roomCode}/dead-letter-results`;
+    const requeuePath = `/api/rooms/${roomCode}/dead-letter-results/requeue`;
+
+    // Unauthenticated requests are rejected with 401.
+    const unauthList = await exports.default.fetch(`https://friendly-clash.test${listPath}`);
+    expect(unauthList.status).toBe(401);
+    const unauthRequeue = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+    });
+    expect(unauthRequeue.status).toBe(401);
+
+    // Expired timestamp is rejected with 401.
+    const expiredTs = String(Math.floor(Date.now() / 1000) - 600);
+    const expiredSig = await signAdminRequest(secret, expiredTs, 'req-expired', 'GET', listPath, '');
+    const expiredResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': expiredTs,
+        'x-fc-request-id': 'req-expired',
+        'x-fc-signature': expiredSig,
+      },
+    });
+    expect(expiredResp.status).toBe(401);
+
+    // Signed GET lists the dead-lettered match result.
+    const listTs = String(Math.floor(Date.now() / 1000));
+    const listSig = await signAdminRequest(secret, listTs, 'req-list-1', 'GET', listPath, '');
+    const listResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': listTs,
+        'x-fc-request-id': 'req-list-1',
+        'x-fc-signature': listSig,
+      },
+    });
+    expect(listResp.status).toBe(200);
+    const listBody = (await listResp.json()) as {
+      roomCode: string;
+      records: { matchId: string; failureKind: string; lastStatus: number | null }[];
+    };
+    expect(listBody.roomCode).toBe(roomCode);
+    expect(listBody.records).toHaveLength(1);
+    expect(listBody.records[0]?.failureKind).toBe('permanent_http_error');
+    expect(listBody.records[0]?.lastStatus).toBe(401);
+
+    // Replaying a GET signature against POST requeue fails with 401.
+    const replayResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'x-fc-timestamp': listTs,
+        'x-fc-request-id': 'req-list-1',
+        'x-fc-signature': listSig,
+      },
+    });
+    expect(replayResp.status).toBe(401);
+
+    // Invalid matchId UUID is rejected with 400.
+    const badBody = JSON.stringify({ matchId: 'not-a-uuid' });
+    const badTs = String(Math.floor(Date.now() / 1000));
+    const badSig = await signAdminRequest(secret, badTs, 'req-bad-id', 'POST', requeuePath, badBody);
+    const badResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-fc-timestamp': badTs,
+        'x-fc-request-id': 'req-bad-id',
+        'x-fc-signature': badSig,
+      },
+      body: badBody,
+    });
+    expect(badResp.status).toBe(400);
+
+    // Valid signed POST requeues and flushes the dead-lettered result.
+    const requeueBody = JSON.stringify({ matchId: listBody.records[0]!.matchId });
+    const requeueTs = String(Math.floor(Date.now() / 1000));
+    const requeueSig = await signAdminRequest(secret, requeueTs, 'req-requeue-1', 'POST', requeuePath, requeueBody);
+    const requeueResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-fc-timestamp': requeueTs,
+        'x-fc-request-id': 'req-requeue-1',
+        'x-fc-signature': requeueSig,
+      },
+      body: requeueBody,
+    });
+    expect(requeueResp.status).toBe(200);
+    await expect(requeueResp.json()).resolves.toEqual({ roomCode, requeued: 1 });
+    expect(receivedResults).toHaveLength(2);
+    expect(receivedResults[1]?.requestId).toBe(listBody.records[0]?.matchId);
+
+    // Follow-up signed GET confirms dead-letter queue is now empty.
+    const verifyTs = String(Math.floor(Date.now() / 1000));
+    const verifySig = await signAdminRequest(secret, verifyTs, 'req-list-2', 'GET', listPath, '');
+    const verifyResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': verifyTs,
+        'x-fc-request-id': 'req-list-2',
+        'x-fc-signature': verifySig,
+      },
+    });
+    expect(verifyResp.status).toBe(200);
+    await expect(verifyResp.json()).resolves.toEqual({ roomCode, records: [] });
+
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
   });
 });
