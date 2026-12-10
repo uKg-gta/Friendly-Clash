@@ -13,6 +13,9 @@ export default function SettingsScreen() {
   const { profile, reloadProfile } = useAuth();
   const { lowDataMode, setLowDataMode } = useLowDataMode();
   const [roomInviteAlerts, setRoomInviteAlerts] = useState(true);
+  const [turnAlerts, setTurnAlerts] = useState(true);
+  const [friendOnlineAlerts, setFriendOnlineAlerts] = useState(false);
+  const [unoLaunchNotify, setUnoLaunchNotify] = useState(false);
   const [shareActivity, setShareActivity] = useState(profile?.share_activity ?? true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -24,6 +27,9 @@ export default function SettingsScreen() {
       void supabase.rpc('get_my_notification_preferences').then(({ data, error }) => {
         if (!active || error || !Array.isArray(data) || !data[0]) return;
         setRoomInviteAlerts(Boolean(data[0].room_invite_alerts));
+        setTurnAlerts(data[0].turn_alerts ?? true);
+        setFriendOnlineAlerts(Boolean(data[0].friend_online_alerts));
+        setUnoLaunchNotify(Boolean(data[0].uno_launch_notify));
       });
       return () => {
         active = false;
@@ -31,18 +37,25 @@ export default function SettingsScreen() {
     }, [profile?.share_activity]),
   );
 
-  const toggleInviteAlerts = async (next: boolean) => {
-    setRoomInviteAlerts(next);
-    setSavingKey('alerts');
+  const updatePreference = async (
+    key: 'invite' | 'turn' | 'online' | 'uno',
+    next: boolean,
+    rollback: () => void,
+    args: {
+      p_room_invite_alerts?: boolean;
+      p_turn_alerts?: boolean;
+      p_friend_online_alerts?: boolean;
+      p_uno_launch_notify?: boolean;
+    },
+  ) => {
+    setSavingKey(key);
     setStatusError(null);
     try {
-      const { error } = await supabase.rpc('update_my_notification_preferences', {
-        p_room_invite_alerts: next,
-      });
+      const { error } = await supabase.rpc('update_my_notification_preferences', args);
       if (error) throw error;
     } catch (cause) {
-      setRoomInviteAlerts(!next);
-      setStatusError(cause instanceof Error ? cause.message : 'Could not update invite alert preference.');
+      rollback();
+      setStatusError(cause instanceof Error ? cause.message : 'Could not update notification preference.');
     } finally {
       setSavingKey(null);
     }
@@ -74,27 +87,102 @@ export default function SettingsScreen() {
         </View>
 
         <Card style={styles.card}>
-          <Text style={styles.sectionTitle}>Game experience</Text>
+          <Text style={styles.sectionTitle}>Notifications &amp; Invites</Text>
           <Text style={styles.description}>
-            Sound effects and haptic feedback remain available in the Game Settings sheet during a match.
+            Control which push and in-app alerts you receive. Turning an alert off immediately opts your account out.
           </Text>
           <View style={styles.divider} />
           <View style={styles.row}>
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Room Invite Alerts</Text>
               <Text style={styles.rowDescription}>
-                Show in-app room invitations from accepted friends. Push delivery arrives in Phase 11.
+                Get notified when accepted friends invite you to a private room with a one-tap deep link.
               </Text>
             </View>
             <Switch
               accessibilityLabel="Room Invite Alerts"
               value={roomInviteAlerts}
-              disabled={savingKey === 'alerts'}
-              onValueChange={(value) => void toggleInviteAlerts(value)}
+              disabled={savingKey === 'invite'}
+              onValueChange={(value) => {
+                setRoomInviteAlerts(value);
+                void updatePreference('invite', value, () => setRoomInviteAlerts(!value), {
+                  p_room_invite_alerts: value,
+                });
+              }}
               trackColor={{ false: colors.border, true: colors.gold }}
               thumbColor={colors.text}
             />
           </View>
+          <View style={styles.divider} />
+          <View style={styles.row}>
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Turn Alerts</Text>
+              <Text style={styles.rowDescription}>Receive a reminder when it is your turn in an active match.</Text>
+            </View>
+            <Switch
+              accessibilityLabel="Turn Alerts"
+              value={turnAlerts}
+              disabled={savingKey === 'turn'}
+              onValueChange={(value) => {
+                setTurnAlerts(value);
+                void updatePreference('turn', value, () => setTurnAlerts(!value), {
+                  p_turn_alerts: value,
+                });
+              }}
+              trackColor={{ false: colors.border, true: colors.gold }}
+              thumbColor={colors.text}
+            />
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.row}>
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Friend Online Alerts (Optional)</Text>
+              <Text style={styles.rowDescription}>
+                Off by default. Enable to get alerted when accepted friends come online.
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="Friend Online Alerts"
+              value={friendOnlineAlerts}
+              disabled={savingKey === 'online'}
+              onValueChange={(value) => {
+                setFriendOnlineAlerts(value);
+                void updatePreference('online', value, () => setFriendOnlineAlerts(!value), {
+                  p_friend_online_alerts: value,
+                });
+              }}
+              trackColor={{ false: colors.border, true: colors.gold }}
+              thumbColor={colors.text}
+            />
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.row}>
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>UNO Launch Alerts</Text>
+              <Text style={styles.rowDescription}>Opt in to hear when UNO launches in Friendly Clash.</Text>
+            </View>
+            <Switch
+              accessibilityLabel="UNO Launch Alerts"
+              value={unoLaunchNotify}
+              disabled={savingKey === 'uno'}
+              onValueChange={(value) => {
+                setUnoLaunchNotify(value);
+                void updatePreference('uno', value, () => setUnoLaunchNotify(!value), {
+                  p_uno_launch_notify: value,
+                });
+              }}
+              trackColor={{ false: colors.border, true: colors.gold }}
+              thumbColor={colors.text}
+            />
+          </View>
+          {statusError ? <Text style={styles.error}>{statusError}</Text> : null}
+        </Card>
+
+        <Card style={styles.card}>
+          <Text style={styles.sectionTitle}>Game experience &amp; Privacy</Text>
+          <Text style={styles.description}>
+            Sound effects and haptic feedback remain available in the Game Settings sheet during a match.
+          </Text>
           <View style={styles.divider} />
           <View style={styles.row}>
             <View style={styles.rowCopy}>
@@ -128,7 +216,6 @@ export default function SettingsScreen() {
               thumbColor={colors.text}
             />
           </View>
-          {statusError ? <Text style={styles.error}>{statusError}</Text> : null}
         </Card>
 
         <Card style={styles.card}>

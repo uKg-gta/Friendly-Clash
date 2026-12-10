@@ -3,6 +3,7 @@ import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
 import '@/lib/install-crash-handler';
 import { StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts, Manrope_400Regular, Manrope_600SemiBold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
 import {
@@ -18,6 +19,7 @@ import { Button } from '@/components/Button';
 import { LoadingScreen } from '@/features/auth/LoadingScreen';
 import { useOwnPresence } from '@/features/friends/useOwnPresence';
 import { saveCrashRecord } from '@/lib/diagnostics';
+import { normalizeRoomCode, PENDING_ROOM_LINK_KEY } from '@/lib/notifications-helper';
 import { colors, spacing, typography } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -63,6 +65,7 @@ function Navigation() {
 
   useEffect(() => {
     if (isLoading || profileLoading || profileError) return;
+    if (segments[0] === 'room') return;
     if (!session) {
       if (segments[0] !== 'sign-in') router.replace('/sign-in');
       return;
@@ -71,7 +74,21 @@ function Navigation() {
       if (segments[0] !== 'onboarding') router.replace('/onboarding');
       return;
     }
-    if (segments[0] === 'sign-in' || segments[0] === 'onboarding') router.replace('/(tabs)');
+    if (segments[0] === 'sign-in' || segments[0] === 'onboarding') {
+      void SecureStore.getItemAsync(PENDING_ROOM_LINK_KEY)
+        .then((pending) => {
+          const code = normalizeRoomCode(pending);
+          if (code) {
+            void SecureStore.deleteItemAsync(PENDING_ROOM_LINK_KEY).catch(() => undefined);
+            router.replace({ pathname: '/(tabs)/games', params: { mode: 'join', code } });
+          } else {
+            router.replace('/(tabs)');
+          }
+        })
+        .catch(() => {
+          router.replace('/(tabs)');
+        });
+    }
   }, [session, profile, isLoading, profileLoading, profileError, segments, router]);
 
   if (isLoading || profileLoading) return <LoadingScreen />;
@@ -91,6 +108,7 @@ function Navigation() {
       <Stack.Screen name="sign-in" />
       <Stack.Screen name="onboarding" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="room/[code]" />
       <Stack.Screen name="dev-gallery" />
     </Stack>
   );

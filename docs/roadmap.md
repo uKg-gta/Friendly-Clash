@@ -34,8 +34,8 @@ This supersedes the earlier 2026-12-08/2026-12-09 roadmap wording that scheduled
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1–9B  | Complete — merged into `main` and tested in the new APK (owner-confirmed 2026-12-10).                                                                                                                                                                                                                  |
 | 9B2   | Merged into `main` (PR #42, 3/3 CI checks green); live Supabase migrations applied (`20261210140000_phase9b2_redesign_backend`, `20261210141000_phase9b2_grant_verified_guard_trigger`) and Cloudflare Worker auto-deploy triggered. Pending owner APK verification.                                   |
-| 10    | Implemented on branch `phase-10/voice-chat` (server-only LiveKit token issuance, PTT/open-mic, mute, speaking indicators, permissions, reconnect, text-chat fallback). Live audio requires owner to configure `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` in Cloudflare Worker secrets. |
-| 11    | Scheduled after Phase 10 merges.                                                                                                                                                                                                                                                                       |
+| 10    | Merged into `main` (PR #43, `24afe56`, 3/3 CI checks green); Cloudflare Worker deployed and `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` configured as Worker Secrets. Pending owner APK verification. |
+| 11    | Implemented on branch `phase-11/notifications-invites` (push tokens & opt-out preferences migration + pgTAP, `send-push-notification` Edge Function, `friendlyclash://room/:code` deep links, Settings toggles, unit tests). |
 | 12–15 | Out of scope until explicitly authorized after Phase 11.                                                                                                                                                                                                                                               |
 
 ## History (superseded): Completion record (owner attestation 2026-12-08)
@@ -239,7 +239,7 @@ Acceptance criteria:
 
 ## Phase 9B2 — Backend for redesign features
 
-**Status:** Implemented on branch `phase-9b2/backend-redesign-features` (owner-approved sequence: 9B2 → 10 → 11, superseding earlier post-Phase-11 scheduling). Production Supabase migration `20261210140000_phase9b2_redesign_backend` applied; pending PR CI, merge to `main`, Cloudflare Worker redeploy, and owner APK verification.
+**Status:** Merged into `main` (PR #42, `ad956d1`, 3/3 CI checks green). Live Supabase migrations `20261210140000_phase9b2_redesign_backend` and `20261210141000_phase9b2_grant_verified_guard_trigger` applied and Cloudflare Worker deployed; pending owner APK verification.
 
 **Scope:**
 
@@ -252,7 +252,7 @@ Acceptance criteria:
 
 ## Phase 10 — Voice chat
 
-**Status:** Implemented on branch `phase-10/voice-chat`. Server-side LiveKit HS256 JWT token issuance (`POST /api/rooms/:code/voice-token`), participant/role enforcement (spectators listen-only), mobile controller (`push_to_talk` / `open_mic`, mute, speaking indicators, `expo-audio` microphone permission, reconnect, text-chat fallback), and unit/Worker tests are complete. Live audio requires the owner to set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` in Cloudflare Worker secrets and link/test on an Android build.
+**Status:** Merged into `main` (PR #43, `24afe56`, 3/3 CI checks green). Server-side LiveKit HS256 JWT token issuance (`POST /api/rooms/:code/voice-token`), participant/role enforcement (spectators listen-only), mobile controller (`push_to_talk` / `open_mic`, mute, speaking indicators, `expo-audio` microphone permission, reconnect, text-chat fallback), and unit/Worker tests are complete. Cloudflare Worker is deployed and `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` are configured as Worker Secrets; pending owner APK verification.
 
 Acceptance criteria:
 
@@ -264,7 +264,7 @@ Acceptance criteria:
 
 ## Phase 11 — Notifications and invites
 
-**Status:** Scheduled after Phase 10 merges.
+**Status:** Implemented on branch `phase-11/notifications-invites`. Adds `public.push_tokens` (owner-only RLS + `register_push_token`/`unregister_push_token`), extends `public.notification_preferences` with `turn_alerts` (default on) and optional `friend_online_alerts` (default off), adds the `send-push-notification` Supabase Edge Function (friendship/block + opt-out enforced), `friendlyclash://room/:code` deep links (`apps/mobile/app/room/[code].tsx`), Settings notification opt-out toggles, share-invite deep links, pgTAP tests, and mobile unit tests.
 
 Acceptance criteria:
 

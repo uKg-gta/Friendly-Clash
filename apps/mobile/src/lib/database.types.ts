@@ -79,6 +79,8 @@ export type NotificationPreferences = {
   room_invite_alerts: boolean;
   uno_launch_notify: boolean;
   friend_request_alerts: boolean;
+  turn_alerts: boolean;
+  friend_online_alerts: boolean;
   updated_at: string;
 };
 
@@ -177,6 +179,33 @@ export type Database = {
         Update: { blocker_id?: string; blocked_id?: string; created_at?: string };
         Relationships: [];
       };
+      push_tokens: {
+        Row: {
+          id: string;
+          user_id: string;
+          expo_push_token: string;
+          platform: 'android' | 'ios' | 'web';
+          device_name: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          expo_push_token: string;
+          platform?: 'android' | 'ios' | 'web';
+          device_name?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          expo_push_token?: string;
+          platform?: 'android' | 'ios' | 'web';
+          device_name?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       matches: {
         Row: {
           id: string;
@@ -255,9 +284,16 @@ export type Database = {
           p_room_invite_alerts?: boolean | null;
           p_uno_launch_notify?: boolean | null;
           p_friend_request_alerts?: boolean | null;
+          p_turn_alerts?: boolean | null;
+          p_friend_online_alerts?: boolean | null;
         };
         Returns: NotificationPreferences[];
       };
+      register_push_token: {
+        Args: { p_token: string; p_platform?: string; p_device_name?: string | null };
+        Returns: string;
+      };
+      unregister_push_token: { Args: { p_token: string }; Returns: boolean };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
