@@ -67,6 +67,8 @@ export function RoomsScreen() {
   const [gameScreenVisible, setGameScreenVisible] = useState(true);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [autoReconnecting, setAutoReconnecting] = useState(false);
+  const connectionAttemptRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [spectator, setSpectator] = useState(false);
@@ -210,22 +212,25 @@ export function RoomsScreen() {
       };
     }
     const reconnectionKey = reconnectionStorageKey(session.user.id);
+    const attemptId = ++connectionAttemptRef.current;
     void (async () => {
       const token = await SecureStore.getItemAsync(reconnectionKey);
-      if (!active || !token) return;
-      setBusy(true);
+      if (!active || !token || connectionAttemptRef.current !== attemptId) return;
+      setAutoReconnecting(true);
       try {
         const resumed = await client.reconnect(token);
-        if (!active) {
+        if (!active || connectionAttemptRef.current !== attemptId || roomRef.current) {
           await resumed.leave();
           return;
         }
         attach(resumed);
         setNotice('Your previous room was restored.');
       } catch {
-        await SecureStore.deleteItemAsync(reconnectionKey);
+        if (connectionAttemptRef.current === attemptId) {
+          await SecureStore.deleteItemAsync(reconnectionKey).catch(() => undefined);
+        }
       } finally {
-        if (active) setBusy(false);
+        if (active) setAutoReconnecting(false);
       }
     })();
     return () => {
@@ -238,9 +243,14 @@ export function RoomsScreen() {
       setError('Sign in and configure the game server first.');
       return;
     }
+    connectionAttemptRef.current += 1;
+    setAutoReconnecting(false);
     setBusy(true);
     setError(null);
     client.auth.token = session.access_token;
+    if (session.user.id) {
+      void SecureStore.deleteItemAsync(reconnectionStorageKey(session.user.id)).catch(() => undefined);
+    }
     try {
       attach(await client.create('ludo', { ruleset: hostRuleset, allowSpectators: hostAllowSpectators }));
       setNotice('Private room created. Share the code with your friends.');
@@ -249,7 +259,7 @@ export function RoomsScreen() {
     } finally {
       setBusy(false);
     }
-  }, [attach, client, hostAllowSpectators, hostRuleset, session?.access_token]);
+  }, [attach, client, hostAllowSpectators, hostRuleset, session?.access_token, session?.user.id]);
 
   const joinRoom = useCallback(
     async (asSpectator = false, explicitCode?: string) => {
@@ -262,9 +272,14 @@ export function RoomsScreen() {
         setError('Enter a room code.');
         return;
       }
+      connectionAttemptRef.current += 1;
+      setAutoReconnecting(false);
       setBusy(true);
       setError(null);
       client.auth.token = session.access_token;
+      if (session.user.id) {
+        void SecureStore.deleteItemAsync(reconnectionStorageKey(session.user.id)).catch(() => undefined);
+      }
       try {
         const joined = asSpectator ? await client.joinAsSpectator(targetCode) : await client.joinById(targetCode);
         attach(joined);
@@ -275,7 +290,7 @@ export function RoomsScreen() {
         setBusy(false);
       }
     },
-    [attach, client, code, session?.access_token],
+    [attach, client, code, session?.access_token, session?.user.id],
   );
 
   const leaveRoom = useCallback(async () => {
@@ -349,7 +364,7 @@ export function RoomsScreen() {
     }
   }, [room, lobby, hostVisibility, session?.user.id]);
 
-  const send = useCallback((message: ClientMessage) => roomRef.current?.send(message), []);
+  const send = useCallback((message: ClientMessage) => Boolean(roomRef.current?.send(message)), []);
   const isHost = Boolean(session?.user.id && lobby?.hostUserId === session.user.id);
   const self = lobby?.players.find((player) => player.userId === session?.user.id);
   const canStart = Boolean(
@@ -366,6 +381,7 @@ export function RoomsScreen() {
 
       {!room ? (
         <>
+          {autoReconnecting ? <Text style={styles.note}>Checking previous room in background…</Text> : null}
           <View style={styles.modeSwitch}>
             <Button
               style={styles.modeButton}
@@ -739,8 +755,13 @@ export function RoomsScreen() {
           onChatRead={() => setUnreadChatCount(0)}
           onRequestVoiceToken={() => room.requestVoiceToken()}
           onSendChat={(text) => {
-            send({ type: 'send_chat', text });
+            const sent = send({ type: 'send_chat', text });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your message was not sent yet. Try again in a moment.');
+              return false;
+            }
             if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
           }}
           onSendReaction={(emoji) => {
             send({ type: 'send_reaction', emoji });
