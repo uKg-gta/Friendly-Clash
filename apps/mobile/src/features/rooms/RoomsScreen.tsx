@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
@@ -411,28 +421,39 @@ export function RoomsScreen() {
           </View>
           {gamesMode === 'host' ? (
             <>
-              <Card style={styles.hostCard}>
-                <Text style={styles.optionLabel}>SELECT GAME</Text>
-                <View style={styles.gameOptions}>
+              <Card featured style={styles.hostCard}>
+                <View style={styles.sectionLabelRow}>
+                  <Text style={styles.optionLabel}>SELECT GAME</Text>
+                  <Text style={styles.swipeHint}>Swipe →</Text>
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.gameOptions}
+                >
                   <View style={[styles.gameTile, styles.gameTileSelected]}>
+                    <View style={styles.gameTileTop}>
+                      <Text style={styles.gameTileGlyph}>⚄</Text>
+                      <Text style={styles.gameTag}>LIVE</Text>
+                    </View>
                     <Text style={styles.gameTileTitle}>3D Ludo</Text>
-                    <Text style={styles.gameTileCaption}>Live now · 2–4 players</Text>
+                    <Text style={styles.gameTileCaption}>2–4 players · Classic &amp; Quick</Text>
                   </View>
                   <ComingSoonControl
                     label="UNO"
                     description="Card game"
                     available={featureAvailability.uno}
                     appearance="chip"
-                    style={styles.gameTile}
+                    style={styles.gameTileSoon}
                   />
                   <ComingSoonControl
                     label="+ More"
                     description="Roadmap"
                     available={featureAvailability.moreGames}
                     appearance="chip"
-                    style={styles.gameTile}
+                    style={styles.gameTileSoon}
                   />
-                </View>
+                </ScrollView>
 
                 <View style={styles.ruleDivider} />
                 <View style={styles.roomSettingsHeading}>
@@ -588,11 +609,13 @@ export function RoomsScreen() {
         </>
       ) : (
         <>
-          <Card style={styles.roomCard}>
-            <Text style={styles.heading}>Your invite code</Text>
-            <Text selectable style={styles.roomCode}>
-              {room.roomId}
-            </Text>
+          <Card featured style={styles.roomCard}>
+            <Text style={styles.optionLabel}>YOUR INVITE CODE</Text>
+            <View style={styles.roomCodeBox}>
+              <Text selectable style={styles.roomCode}>
+                {room.roomId}
+              </Text>
+            </View>
             <Button
               variant="secondary"
               onPress={() =>
@@ -850,7 +873,17 @@ const styles = StyleSheet.create({
     fontSize: typography.size.body,
     letterSpacing: 2,
   },
-  roomCard: { alignItems: 'center', gap: spacing[3] },
+  roomCard: { alignItems: 'center', gap: spacing[3], paddingVertical: spacing[5] },
+  roomCodeBox: {
+    width: '100%',
+    alignItems: 'center',
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[4],
+    borderRadius: radii.control,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+  },
   roomCode: { color: colors.gold, fontSize: 30, letterSpacing: 4, fontFamily: 'Manrope_800ExtraBold' },
   playerRow: {
     flexDirection: 'row',
@@ -872,43 +905,70 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   notice: { color: colors.success, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   footer: { color: colors.textMuted, fontSize: typography.size.xs, textAlign: 'center' },
+  sectionLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  swipeHint: { color: colors.textMuted, fontSize: 11, fontFamily: 'Manrope_600SemiBold' },
   modeSwitch: {
     flexDirection: 'row',
     gap: spacing[2],
-    padding: 4,
+    padding: 5,
     borderRadius: radii.card,
-    backgroundColor: '#10182D',
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
   modeButton: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.control },
-  modeButtonActive: { backgroundColor: '#1D2B4E', borderWidth: 1, borderColor: 'rgba(242,193,78,0.4)' },
+  modeButtonActive: { backgroundColor: '#1B2748', borderWidth: 1, borderColor: colors.goldBorder },
   modeText: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
   modeTextActive: { color: colors.gold },
-  hostCard: { gap: spacing[3], borderColor: 'rgba(242,193,78,0.24)', backgroundColor: '#111B34' },
-  gameOptions: { flexDirection: 'row', gap: spacing[2] },
-  gameTile: { flex: 1, minHeight: 74, justifyContent: 'center', padding: spacing[2] },
-  gameTileSelected: { borderColor: colors.gold, backgroundColor: 'rgba(242,193,78,0.12)' },
+  hostCard: { gap: spacing[3], borderColor: colors.goldBorder, backgroundColor: '#101933' },
+  gameOptions: { flexDirection: 'row', gap: spacing[3], paddingRight: spacing[2] },
+  gameTile: {
+    width: 168,
+    minHeight: 92,
+    justifyContent: 'space-between',
+    padding: spacing[3],
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  gameTileSoon: { width: 152, minHeight: 92 },
+  gameTileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  gameTileGlyph: { color: colors.gold, fontSize: 20 },
+  gameTileSelected: { borderColor: colors.gold, backgroundColor: 'rgba(242,193,78,0.11)' },
   gameTileTitle: { color: colors.gold, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
-  gameTileCaption: { color: colors.textMuted, fontSize: 10, marginTop: 4, fontFamily: 'Manrope_400Regular' },
+  gameTileCaption: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontFamily: 'Manrope_400Regular' },
   ruleDivider: { height: 1, backgroundColor: colors.border, marginVertical: spacing[1] },
   roomSettingsHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
   roomSettingsCopy: { flex: 1, gap: 3 },
   gameTag: {
     color: colors.success,
     fontSize: 9,
-    letterSpacing: 0.7,
+    letterSpacing: 0.8,
     fontFamily: 'Manrope_800ExtraBold',
-    backgroundColor: 'rgba(74,222,128,0.1)',
+    backgroundColor: 'rgba(74,222,128,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(74,222,128,0.28)',
     paddingHorizontal: spacing[2],
-    paddingVertical: 5,
-    borderRadius: 8,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
     overflow: 'hidden',
   },
   rulesRow: { flexDirection: 'row', gap: spacing[2] },
-  ruleTile: { flex: 1, minHeight: 68, justifyContent: 'center' },
-  ruleTileSelected: { borderColor: colors.gold, backgroundColor: 'rgba(242,193,78,0.12)', borderWidth: 1 },
-  ruleTileTitle: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_800ExtraBold' },
+  ruleTile: {
+    flex: 1,
+    minHeight: 72,
+    justifyContent: 'center',
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    gap: 2,
+  },
+  ruleTileSelected: { borderColor: colors.gold, backgroundColor: 'rgba(242,193,78,0.12)' },
+  ruleTileTitle: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
   liveSection: { gap: spacing[2] },
   liveHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   liveCount: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },

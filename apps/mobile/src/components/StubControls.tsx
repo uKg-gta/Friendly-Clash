@@ -38,8 +38,14 @@ export function ComingSoonControl({
       ]}
     >
       <View style={styles.copy}>
-        <Text style={[styles.label, appearance === 'chip' && styles.chipLabel]}>{label}</Text>
-        {description ? <Text style={styles.description}>{description}</Text> : null}
+        <Text numberOfLines={1} style={[styles.label, appearance === 'chip' && styles.chipLabel]}>
+          {label}
+        </Text>
+        {description ? (
+          <Text numberOfLines={1} style={styles.description}>
+            {description}
+          </Text>
+        ) : null}
       </View>
       {switchAppearance ? (
         <View style={styles.switchTrack}>
@@ -55,7 +61,7 @@ export function EmptyCollection({ title, description }: { title: string; descrip
   return (
     <View accessibilityRole="summary" style={styles.empty}>
       <View style={styles.emptyMark}>
-        <Text style={styles.emptyMarkText}>—</Text>
+        <Text style={styles.emptyMarkText}>✦</Text>
       </View>
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyDescription}>{description}</Text>
@@ -111,12 +117,12 @@ const styles = StyleSheet.create({
     borderRadius: radii.control,
     backgroundColor: colors.surface,
   },
-  chip: { minHeight: 44, flex: 1, paddingHorizontal: spacing[3], paddingVertical: spacing[2] },
+  chip: { minHeight: 54, paddingHorizontal: spacing[3], paddingVertical: spacing[2] },
   switchRow: { minHeight: 64 },
-  disabled: { opacity: 0.78, borderColor: 'rgba(148,163,184,0.22)' },
-  copy: { flex: 1, gap: 3 },
+  disabled: { opacity: 0.84, borderColor: colors.border, backgroundColor: '#0C1224' },
+  copy: { flex: 1, minWidth: 0, gap: 3 },
   label: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.sm },
-  chipLabel: { fontSize: typography.size.xs },
+  chipLabel: { fontSize: typography.size.sm },
   description: {
     color: colors.textMuted,
     fontFamily: 'Manrope_400Regular',
@@ -125,8 +131,8 @@ const styles = StyleSheet.create({
   },
   soon: {
     color: colors.gold,
-    backgroundColor: 'rgba(242,193,78,0.12)',
-    borderColor: 'rgba(242,193,78,0.28)',
+    backgroundColor: colors.goldSoft,
+    borderColor: colors.goldBorder,
     borderWidth: 1,
     paddingHorizontal: spacing[2],
     paddingVertical: 4,
@@ -142,11 +148,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 3,
     justifyContent: 'center',
-    backgroundColor: '#303A52',
+    backgroundColor: '#263252',
   },
   switchKnob: { width: 21, height: 21, borderRadius: 11, backgroundColor: '#8B96AB' },
   empty: {
-    minHeight: 112,
+    minHeight: 116,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing[2],
@@ -155,24 +161,26 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: colors.border,
     borderRadius: radii.card,
-    backgroundColor: 'rgba(20,27,51,0.46)',
+    backgroundColor: 'rgba(15,22,42,0.58)',
   },
   emptyMark: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.control,
-    backgroundColor: colors.surfaceRaised,
+    backgroundColor: colors.goldSoft,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
   },
-  emptyMarkText: { color: colors.gold, fontSize: 18, fontFamily: 'Manrope_800ExtraBold' },
+  emptyMarkText: { color: colors.gold, fontSize: 16, fontFamily: 'Manrope_800ExtraBold' },
   emptyTitle: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.sm },
   emptyDescription: {
     color: colors.textMuted,
     textAlign: 'center',
     fontFamily: 'Manrope_400Regular',
     fontSize: typography.size.xs,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   liveRoom: {
     flexDirection: 'row',
@@ -192,6 +200,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing[3],
     backgroundColor: colors.surfaceRaised,
     borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   liveActionText: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs },
 });

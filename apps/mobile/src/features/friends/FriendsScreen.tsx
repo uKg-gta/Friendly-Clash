@@ -272,14 +272,16 @@ export function FriendsScreen() {
           </Text>
         </View>
         {status ? (
-          <Text
-            style={[
-              styles.status,
-              isActiveStatus ? styles.online : status === 'Offline' ? styles.offline : styles.neutralStatus,
-            ]}
-          >
-            {status}
-          </Text>
+          <View style={[styles.statusPill, isActiveStatus ? styles.statusPillOnline : styles.statusPillMuted]}>
+            <Text
+              style={[
+                styles.status,
+                isActiveStatus ? styles.online : status === 'Offline' ? styles.offline : styles.neutralStatus,
+              ]}
+            >
+              {status}
+            </Text>
+          </View>
         ) : null}
       </View>
     );
@@ -331,9 +333,13 @@ export function FriendsScreen() {
         </View>
       ) : null}
 
-      <Card style={styles.inviteCard}>
+      <Card featured style={styles.inviteCard}>
         <Text style={styles.sectionTitle}>Your friend code</Text>
-        <Text style={styles.code}>{friendCode || '••••••••••••••••'}</Text>
+        <View style={styles.codeBox}>
+          <Text selectable style={styles.code}>
+            {friendCode || '••••••••••••••••'}
+          </Text>
+        </View>
         <Text style={styles.muted}>Share your code so friends can find you.</Text>
         <Button onPress={() => void shareInvite()} disabled={!friendCode}>
           Invite friends
@@ -346,15 +352,22 @@ export function FriendsScreen() {
           <Text style={styles.muted}>Accepted friends with match results will appear here.</Text>
         ) : (
           leaderboard.map((player, index) => (
-            <View style={styles.leaderboardRow} key={player.user_id}>
-              <Text style={styles.leaderboardRank}>{index + 1}</Text>
+            <View
+              style={[styles.leaderboardRow, index === leaderboard.length - 1 && styles.leaderboardRowLast]}
+              key={player.user_id}
+            >
+              <View style={[styles.rankBadge, index === 0 && styles.rankBadgeTop]}>
+                <Text style={[styles.leaderboardRank, index === 0 && styles.leaderboardRankTop]}>{index + 1}</Text>
+              </View>
               <View style={styles.leaderboardCopy}>
                 <Text style={styles.personName}>{player.display_name || player.username || 'Player'}</Text>
                 <Text style={styles.muted}>
                   {player.won ?? 0} wins · {Number(player.win_rate ?? 0).toFixed(1)}% · {player.played ?? 0} played
                 </Text>
               </View>
-              <Text style={styles.leaderboardStreak}>🔥 {player.current_streak ?? 0}</Text>
+              <View style={styles.streakPill}>
+                <Text style={styles.leaderboardStreak}>🔥 {player.current_streak ?? 0}</Text>
+              </View>
             </View>
           ))
         )}
@@ -680,16 +693,48 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     paddingVertical: spacing[2],
   },
+  leaderboardRowLast: { borderBottomWidth: 0, paddingBottom: 0 },
+  rankBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankBadgeTop: {
+    backgroundColor: colors.goldSoft,
+    borderColor: colors.goldBorder,
+  },
   leaderboardRank: {
-    width: 24,
-    color: colors.gold,
-    fontSize: typography.size.body,
+    color: colors.textMuted,
+    fontSize: typography.size.sm,
     fontFamily: 'Manrope_800ExtraBold',
   },
+  leaderboardRankTop: { color: colors.gold },
   leaderboardCopy: { flex: 1, gap: spacing[1] },
-  leaderboardStreak: { color: colors.gold, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
+  streakPill: {
+    paddingHorizontal: spacing[2],
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.goldSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(242,193,78,0.24)',
+  },
+  leaderboardStreak: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_800ExtraBold' },
   searchCard: { gap: spacing[3] },
-  code: { color: colors.gold, fontSize: 24, letterSpacing: 2, fontWeight: '800', fontFamily: 'Manrope_800ExtraBold' },
+  codeBox: {
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[4],
+    borderRadius: radii.control,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    alignItems: 'center',
+  },
+  code: { color: colors.gold, fontSize: 22, letterSpacing: 2, fontWeight: '800', fontFamily: 'Manrope_800ExtraBold' },
   muted: { color: colors.textMuted, fontSize: typography.size.sm, lineHeight: 21, fontFamily: 'Manrope_400Regular' },
   input: {
     minHeight: 50,
@@ -714,7 +759,21 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_800ExtraBold',
   },
   personHandle: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_400Regular' },
-  status: { color: colors.success, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
+  statusPill: {
+    paddingHorizontal: spacing[2],
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  statusPillOnline: {
+    backgroundColor: 'rgba(74,222,128,0.10)',
+    borderColor: 'rgba(74,222,128,0.24)',
+  },
+  statusPillMuted: {
+    backgroundColor: colors.surfaceRaised,
+    borderColor: colors.border,
+  },
+  status: { color: colors.success, fontSize: 11, fontFamily: 'Manrope_600SemiBold' },
   error: { color: colors.danger, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold' },
   section: { gap: spacing[3] },
   personCard: { gap: spacing[3], padding: spacing[3] },

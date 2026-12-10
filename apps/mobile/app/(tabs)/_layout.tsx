@@ -10,16 +10,18 @@ import { colors, radii } from '@/theme';
 
 function TabIcon({
   name,
+  activeName,
   color,
   focused,
 }: {
   name: keyof typeof Ionicons.glyphMap;
+  activeName: keyof typeof Ionicons.glyphMap;
   color: ColorValue;
   focused: boolean;
 }) {
   return (
     <View style={[styles.iconWrap, focused && styles.iconWrapActive]}>
-      <Ionicons name={name} size={21} color={color} />
+      <Ionicons name={focused ? activeName : name} size={21} color={color} />
     </View>
   );
 }
@@ -61,9 +63,10 @@ export default function TabLayout() {
 
   const bottomInset = Math.max(insets.bottom, 10);
   const tabBarStyle = {
-    backgroundColor: '#0C1326',
-    borderTopColor: 'rgba(148,163,184,0.12)',
-    height: 66 + bottomInset,
+    backgroundColor: '#0A1021',
+    borderTopColor: 'rgba(242,193,78,0.18)',
+    borderTopWidth: 1,
+    height: 68 + bottomInset,
     paddingTop: 8,
     paddingBottom: bottomInset,
   };
@@ -75,7 +78,7 @@ export default function TabLayout() {
         tabBarStyle,
         tabBarActiveTintColor: colors.gold,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', fontFamily: 'Manrope_600SemiBold', marginTop: 1 },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', fontFamily: 'Manrope_600SemiBold', marginTop: 2 },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
@@ -83,7 +86,9 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color, focused }) => <TabIcon name="home-outline" color={color} focused={focused} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="home-outline" activeName="home" color={color} focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -91,7 +96,7 @@ export default function TabLayout() {
         options={{
           title: 'Games',
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="game-controller-outline" color={color} focused={focused} />
+            <TabIcon name="game-controller-outline" activeName="game-controller" color={color} focused={focused} />
           ),
         }}
       />
@@ -100,15 +105,19 @@ export default function TabLayout() {
         options={{
           title: 'Friends',
           tabBarBadge: pendingRequests > 0 ? pendingRequests : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.gold, color: colors.background, fontSize: 11 },
-          tabBarIcon: ({ color, focused }) => <TabIcon name="people-outline" color={color} focused={focused} />,
+          tabBarBadgeStyle: { backgroundColor: colors.gold, color: '#070B16', fontSize: 11 },
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="people-outline" activeName="people" color={color} focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ color, focused }) => <TabIcon name="person-circle-outline" color={color} focused={focused} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="person-circle-outline" activeName="person-circle" color={color} focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen name="settings" options={{ href: null, title: 'Settings' }} />
@@ -117,6 +126,10 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  iconWrap: { width: 44, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill },
-  iconWrapActive: { backgroundColor: 'rgba(242,193,78,0.14)' },
+  iconWrap: { width: 46, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill },
+  iconWrapActive: {
+    backgroundColor: colors.goldSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(242,193,78,0.22)',
+  },
 });
