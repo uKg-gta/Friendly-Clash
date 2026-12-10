@@ -24,7 +24,7 @@ export function Chip({
 
 const styles = StyleSheet.create({
   chip: {
-    minHeight: 48,
+    minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: spacing[4],
     borderRadius: radii.pill,
@@ -39,5 +39,5 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: 'Manrope_600SemiBold',
   },
-  selectedLabel: { color: colors.background },
+  selectedLabel: { color: '#070B16', fontFamily: 'Manrope_800ExtraBold' },
 });

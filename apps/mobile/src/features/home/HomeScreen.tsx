@@ -147,14 +147,16 @@ export default function HomeScreen() {
           <Text style={styles.sub}>Your people. Your games. Your moment.</Text>
         </View>
         {selfAvatarUrl ? (
-          <Image source={{ uri: selfAvatarUrl }} style={styles.selfAvatar} />
+          <View style={styles.selfAvatarRing}>
+            <Image source={{ uri: selfAvatarUrl }} style={styles.selfAvatar} />
+          </View>
         ) : (
           <Avatar initials={initials(profile?.display_name ?? 'Player')} preset={profile?.avatar_preset} size={54} />
         )}
       </View>
 
       {inviteAlertsEnabled && invitations.length > 0 ? (
-        <Card style={styles.inviteBanner}>
+        <Card featured style={styles.inviteBanner}>
           <Text style={styles.kicker}>✦ ROOM INVITATION</Text>
           <Text style={styles.inviteText}>
             {invitations[0]!.sender_display_name} invited you to{' '}
@@ -172,16 +174,17 @@ export default function HomeScreen() {
         </Card>
       ) : null}
 
-      <Card style={styles.hero}>
+      <Card featured style={styles.hero}>
         <View style={styles.heroTop}>
-          <Text style={styles.kicker}>✦ GAME NIGHT</Text>
-          <Text style={styles.onlineCount}>
-            {loadingFriends
-              ? 'Checking presence…'
-              : friendsLoadError
-                ? 'Presence unavailable'
-                : onlineIds.size + ' online now'}
-          </Text>
+          <View style={styles.kickerPill}>
+            <Text style={styles.kicker}>✦ GAME NIGHT</Text>
+          </View>
+          <View style={styles.onlinePill}>
+            <View style={[styles.onlineDot, friendsLoadError && styles.offlineDot]} />
+            <Text style={[styles.onlineCount, friendsLoadError && styles.presenceUnavailable]}>
+              {loadingFriends ? 'Checking…' : friendsLoadError ? 'Unavailable' : `${onlineIds.size} online`}
+            </Text>
+          </View>
         </View>
         <Text style={styles.heroTitle}>Game night{'\n'}starts here.</Text>
         <Text style={styles.heroBody}>Create a private room for your circle or join a table with a code.</Text>
@@ -207,24 +210,30 @@ export default function HomeScreen() {
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Pick your game</Text>
-        <Text style={styles.sectionLink}>3D Ludo is live</Text>
+        <View style={styles.liveTagPill}>
+          <Text style={styles.sectionLink}>3D Ludo is live</Text>
+        </View>
       </View>
       <View style={styles.gameRow}>
-        <Card style={styles.gameCard}>
-          <View style={styles.gameIcon}>
-            <Text style={styles.gameIconText}>⚄</Text>
+        <Card featured style={styles.gameCard}>
+          <View style={styles.gameCardTop}>
+            <View style={styles.gameIcon}>
+              <Text style={styles.gameIconText}>⚄</Text>
+            </View>
+            <Text style={styles.readyBadge}>LIVE</Text>
           </View>
-          <Text style={styles.gameTitle}>3D Ludo</Text>
-          <Text style={styles.muted}>Classic &amp; Quick Clash · 2–4 players</Text>
-          <Text style={styles.ready}>● READY TO PLAY</Text>
+          <View style={styles.gameCardBody}>
+            <Text style={styles.gameTitle}>3D Ludo</Text>
+            <Text style={styles.muted}>Classic &amp; Quick Clash · 2–4 players</Text>
+          </View>
           <Button
             variant="secondary"
             onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'host' } })}
           >
-            Open game rooms
+            Play now
           </Button>
         </Card>
-        <View style={styles.gameCard}>
+        <Card style={styles.gameCard}>
           <ComingSoonControl
             label="UNO"
             description="Card game"
@@ -232,7 +241,9 @@ export default function HomeScreen() {
             appearance="chip"
             style={styles.unoTile}
           />
-          <Text style={styles.muted}>A future game for your circle.</Text>
+          <View style={styles.gameCardBody}>
+            <Text style={styles.muted}>A future game for your circle.</Text>
+          </View>
           <Button
             variant={unoNotify ? 'primary' : 'secondary'}
             disabled={savingUnoNotify}
@@ -240,13 +251,13 @@ export default function HomeScreen() {
           >
             {unoNotify ? 'Subscribed ✓' : 'Notify me'}
           </Button>
-        </View>
+        </Card>
       </View>
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Your circle</Text>
         <Text style={[styles.onlineCount, friendsLoadError && styles.presenceUnavailable]}>
-          {loadingFriends ? 'Loading…' : friendsLoadError ? 'Presence unavailable' : onlineIds.size + ' online now'}
+          {loadingFriends ? 'Loading…' : friendsLoadError ? 'Presence unavailable' : `${onlineIds.size} online now`}
         </Text>
       </View>
       {loadingFriends ? (
@@ -265,23 +276,29 @@ export default function HomeScreen() {
         />
       ) : (
         <Card style={styles.circleCard}>
-          {friends.slice(0, 3).map((friend) => {
+          {friends.slice(0, 3).map((friend, index) => {
             const online = onlineIds.has(friend.user_id);
             const friendAvatar = lowDataMode ? null : avatarUrl(friend.avatar_path);
+            const isLast = index === Math.min(friends.length, 3) - 1;
             return (
-              <View key={friend.user_id} style={styles.friendRow}>
+              <View key={friend.user_id} style={[styles.friendRow, !isLast && styles.friendRowDivider]}>
                 {friendAvatar ? (
                   <View style={styles.friendAvatarWrap}>
                     <Image source={{ uri: friendAvatar }} style={styles.friendAvatar} />
                     {online ? <View style={styles.friendOnlineDot} /> : null}
                   </View>
                 ) : (
-                  <Avatar initials={initials(friend.display_name)} size={40} online={online} />
+                  <Avatar initials={initials(friend.display_name)} size={42} online={online} />
                 )}
                 <View style={styles.friendCopy}>
                   <Text style={styles.friendName}>{friend.display_name}</Text>
                   <Text style={[styles.friendStatus, online ? styles.online : styles.offline]}>
                     {online ? 'Online' : 'Offline'}
+                  </Text>
+                </View>
+                <View style={[styles.statusBadge, online ? styles.statusBadgeOnline : styles.statusBadgeOffline]}>
+                  <Text style={[styles.statusBadgeText, online ? styles.online : styles.offline]}>
+                    {online ? 'ACTIVE' : 'AWAY'}
                   </Text>
                 </View>
               </View>
@@ -299,78 +316,124 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[3] },
   topCopy: { flex: 1, gap: 3 },
-  selfAvatar: { width: 54, height: 54, borderRadius: 27, borderColor: colors.gold, borderWidth: 1 },
-  eyebrow: { color: colors.gold, fontSize: 11, letterSpacing: 2, fontFamily: 'Manrope_800ExtraBold' },
-  heading: { color: colors.text, fontSize: typography.size.heading, fontFamily: 'Manrope_800ExtraBold', marginTop: 5 },
+  selfAvatarRing: {
+    padding: 2,
+    borderRadius: 30,
+    borderWidth: 1.5,
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.surface,
+  },
+  selfAvatar: { width: 52, height: 52, borderRadius: 26 },
+  eyebrow: { color: colors.gold, fontSize: 11, letterSpacing: 2.2, fontFamily: 'Manrope_800ExtraBold' },
+  heading: { color: colors.text, fontSize: typography.size.heading, fontFamily: 'Manrope_800ExtraBold', marginTop: 4 },
   sub: { color: colors.textMuted, fontSize: typography.size.sm, fontFamily: 'Manrope_400Regular' },
-  inviteBanner: { gap: spacing[2], borderColor: colors.gold, backgroundColor: '#15203B' },
+  inviteBanner: { gap: spacing[3], borderColor: colors.gold, backgroundColor: '#131E3A' },
   inviteText: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold', lineHeight: 20 },
   hero: {
     position: 'relative',
     overflow: 'hidden',
     gap: spacing[3],
     padding: spacing[5],
-    borderColor: 'rgba(242,193,78,0.30)',
-    backgroundColor: '#111B34',
+    borderColor: 'rgba(242,193,78,0.34)',
+    backgroundColor: '#101933',
   },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
+  kickerPill: {
+    paddingHorizontal: spacing[2],
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.goldSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(242,193,78,0.24)',
+  },
   kicker: { color: colors.gold, fontSize: 10, letterSpacing: 1.3, fontFamily: 'Manrope_800ExtraBold' },
+  onlinePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing[3],
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(74,222,128,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(74,222,128,0.24)',
+  },
+  onlineDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
+  offlineDot: { backgroundColor: colors.textMuted },
   onlineCount: { color: colors.success, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
   presenceUnavailable: { color: colors.textMuted },
   heroTitle: { color: colors.text, fontSize: 33, lineHeight: 38, fontFamily: 'Manrope_800ExtraBold', maxWidth: 240 },
   heroBody: { color: colors.textMuted, fontSize: typography.size.sm, lineHeight: 21, maxWidth: 260 },
   heroActions: { flexDirection: 'row', gap: spacing[2], marginTop: spacing[1] },
   createButton: { flex: 1, zIndex: 1 },
-  joinButton: { minWidth: 112, zIndex: 1 },
+  joinButton: { minWidth: 114, zIndex: 1 },
   boardMotif: {
     position: 'absolute',
-    width: 138,
-    height: 138,
-    borderRadius: 30,
+    width: 146,
+    height: 146,
+    borderRadius: 32,
     borderWidth: 1,
-    borderColor: 'rgba(242,193,78,0.18)',
-    right: -32,
-    top: 28,
+    borderColor: 'rgba(242,193,78,0.20)',
+    right: -34,
+    top: 24,
     transform: [{ rotate: '45deg' }],
     alignItems: 'center',
     justifyContent: 'center',
   },
-  boardInner: { width: 66, height: 66, borderRadius: 40, borderWidth: 1, borderColor: 'rgba(242,193,78,0.24)' },
+  boardInner: { width: 70, height: 70, borderRadius: 40, borderWidth: 1, borderColor: 'rgba(242,193,78,0.28)' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
   sectionTitle: { color: colors.text, fontSize: typography.size.title, fontFamily: 'Manrope_800ExtraBold' },
+  liveTagPill: {
+    paddingHorizontal: spacing[2],
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.goldSoft,
+  },
   sectionLink: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
   gameRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing[3] },
   gameCard: {
     flex: 1,
     minWidth: 0,
-    minHeight: 180,
-    gap: spacing[2],
+    minHeight: 190,
+    justifyContent: 'space-between',
+    gap: spacing[3],
     padding: spacing[3],
-    borderRadius: radii.card,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
+  gameCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  gameCardBody: { flex: 1, gap: 4 },
   gameIcon: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 15,
-    backgroundColor: 'rgba(242,193,78,0.13)',
+    borderRadius: 14,
+    backgroundColor: colors.goldSoft,
     borderWidth: 1,
-    borderColor: 'rgba(242,193,78,0.28)',
+    borderColor: colors.goldBorder,
   },
-  gameIconText: { color: colors.gold, fontSize: 25 },
+  gameIconText: { color: colors.gold, fontSize: 24 },
+  readyBadge: {
+    color: colors.success,
+    backgroundColor: 'rgba(74,222,128,0.12)',
+    borderColor: 'rgba(74,222,128,0.28)',
+    borderWidth: 1,
+    paddingHorizontal: spacing[2],
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+    fontSize: 9,
+    letterSpacing: 0.8,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
   gameTitle: { color: colors.text, fontSize: typography.size.title, fontFamily: 'Manrope_800ExtraBold' },
   muted: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_400Regular', lineHeight: 17 },
-  ready: { color: colors.success, fontSize: 10, letterSpacing: 0.7, fontFamily: 'Manrope_800ExtraBold' },
-  unoTile: { minHeight: 60, paddingHorizontal: spacing[2] },
+  unoTile: { minHeight: 54, paddingHorizontal: spacing[2] },
   circleCard: { gap: spacing[3] },
   loadingCard: { minHeight: 96, justifyContent: 'center', alignItems: 'center' },
-  friendRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
-  friendAvatarWrap: { width: 40, height: 40 },
-  friendAvatar: { width: 40, height: 40, borderRadius: 20, borderColor: colors.gold, borderWidth: 1 },
+  friendRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing[3], paddingVertical: 4 },
+  friendRowDivider: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: spacing[3] },
+  friendAvatarWrap: { width: 42, height: 42 },
+  friendAvatar: { width: 42, height: 42, borderRadius: 21, borderColor: colors.goldBorder, borderWidth: 1.5 },
   friendOnlineDot: {
     position: 'absolute',
     right: 0,
@@ -382,9 +445,24 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.background,
   },
-  friendCopy: { flex: 1, gap: 3 },
+  friendCopy: { flex: 1, gap: 2 },
   friendName: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
   friendStatus: { fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
+  statusBadge: {
+    paddingHorizontal: spacing[2],
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  statusBadgeOnline: {
+    backgroundColor: 'rgba(74,222,128,0.10)',
+    borderColor: 'rgba(74,222,128,0.24)',
+  },
+  statusBadgeOffline: {
+    backgroundColor: colors.surfaceRaised,
+    borderColor: colors.border,
+  },
+  statusBadgeText: { fontSize: 9, letterSpacing: 0.7, fontFamily: 'Manrope_800ExtraBold' },
   online: { color: colors.success },
   offline: { color: colors.textMuted },
 });

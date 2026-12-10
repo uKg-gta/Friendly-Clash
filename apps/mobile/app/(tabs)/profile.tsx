@@ -380,9 +380,23 @@ export default function ProfileScreen() {
                 </Text>
                 <Text style={styles.helper}>{describeMatchStats(entry.stats)}</Text>
               </View>
-              <Text style={styles.historyOutcome}>
-                {entry.status === 'abandoned' ? 'ABANDONED' : entry.won ? 'WON' : `PLACE ${entry.placement ?? 2}`}
-              </Text>
+              <View
+                style={[
+                  styles.outcomePill,
+                  entry.won && styles.outcomePillWon,
+                  entry.status === 'abandoned' && styles.outcomePillMuted,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.historyOutcome,
+                    entry.won && styles.historyOutcomeWon,
+                    entry.status === 'abandoned' && styles.historyOutcomeMuted,
+                  ]}
+                >
+                  {entry.status === 'abandoned' ? 'ABANDONED' : entry.won ? 'WON' : `PLACE ${entry.placement ?? 2}`}
+                </Text>
+              </View>
             </View>
           ))}
           {historyError ? <Text style={styles.error}>{historyError}</Text> : null}
@@ -484,8 +498,8 @@ const styles = StyleSheet.create({
     padding: spacing[4],
     borderRadius: radii.card,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    borderColor: colors.goldBorder,
+    backgroundColor: '#101933',
   },
   avatarFrame: {
     width: 84,
@@ -495,8 +509,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 1.5,
+    borderColor: colors.goldBorder,
   },
   avatar: { width: '100%', height: '100%' },
   avatarText: { flex: 1, gap: spacing[2] },
@@ -538,12 +552,14 @@ const styles = StyleSheet.create({
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
   statsTile: {
     width: '31.5%',
-    minHeight: 66,
+    minHeight: 70,
     justifyContent: 'center',
     gap: spacing[1],
     padding: spacing[3],
     borderRadius: radii.control,
     backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   statsValue: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.title },
   statsLabel: { color: colors.textMuted, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs },
@@ -567,7 +583,25 @@ const styles = StyleSheet.create({
   },
   historyText: { flex: 1, gap: spacing[1] },
   historyTitle: { color: colors.text, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
-  historyOutcome: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs },
+  outcomePill: {
+    paddingHorizontal: spacing[2],
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: colors.goldSoft,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+  },
+  outcomePillWon: {
+    backgroundColor: 'rgba(74,222,128,0.12)',
+    borderColor: 'rgba(74,222,128,0.30)',
+  },
+  outcomePillMuted: {
+    backgroundColor: colors.surfaceRaised,
+    borderColor: colors.border,
+  },
+  historyOutcome: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: 10, letterSpacing: 0.6 },
+  historyOutcomeWon: { color: colors.success },
+  historyOutcomeMuted: { color: colors.textMuted },
   fieldGroup: { gap: spacing[2] },
   label: {
     color: colors.textMuted,
