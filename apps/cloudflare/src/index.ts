@@ -3,8 +3,18 @@ import { authenticateSupabaseToken } from './auth.js';
 import type { DeadLetterResultRecord } from './result-outbox.js';
 import { parseAdminRequestHeaders, verifyAdminRequest } from './result-signature.js';
 
+type RoomInitOptions = {
+  roomCode: string;
+  matchId: string;
+  host: PlayerIdentity;
+  maxPlayers?: 2 | 3 | 4;
+  turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
+  ruleset?: 'classic' | 'quick_clash';
+  allowSpectators?: boolean;
+};
+
 type RoomStub = {
-  initialize(input: { roomCode: string; matchId: string; host: PlayerIdentity }): Promise<void>;
+  initialize(input: RoomInitOptions): Promise<void>;
   isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean>;
   preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<number>;
   applyPrivacyBlockList(input: {
@@ -182,10 +192,69 @@ export default {
       const identity = await authenticateSupabaseToken(env, bearerToken(request));
       if (!identity) return json({ error: 'Sign in with a valid Friendly Clash account before creating a room.' }, 401);
 
+      const bodyResult = await readBoundedBody(request, MAX_ADMIN_BODY_BYTES);
+      if (!bodyResult.ok) {
+        return json({ error: bodyResult.error }, bodyResult.status);
+      }
+      let maxPlayers: 2 | 3 | 4 | undefined;
+      let turnTimerSeconds: 0 | 30 | 45 | 60 | 90 | undefined;
+      let ruleset: 'classic' | 'quick_clash' | undefined;
+      let allowSpectators: boolean | undefined;
+      if (bodyResult.rawBody.trim().length > 0) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(bodyResult.rawBody);
+        } catch {
+          return json({ error: 'Send a valid JSON payload.' }, 400);
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return json({ error: 'Send a valid JSON object.' }, 400);
+        }
+        const input = parsed as Record<string, unknown>;
+        if (input.maxPlayers !== undefined) {
+          if (input.maxPlayers !== 2 && input.maxPlayers !== 3 && input.maxPlayers !== 4) {
+            return json({ error: 'Choose a player limit of 2, 3, or 4.' }, 400);
+          }
+          maxPlayers = input.maxPlayers;
+        }
+        if (input.turnTimerSeconds !== undefined) {
+          if (
+            input.turnTimerSeconds !== 0 &&
+            input.turnTimerSeconds !== 30 &&
+            input.turnTimerSeconds !== 45 &&
+            input.turnTimerSeconds !== 60 &&
+            input.turnTimerSeconds !== 90
+          ) {
+            return json({ error: 'Choose a valid turn timer option.' }, 400);
+          }
+          turnTimerSeconds = input.turnTimerSeconds;
+        }
+        if (input.ruleset !== undefined) {
+          if (input.ruleset !== 'classic' && input.ruleset !== 'quick_clash') {
+            return json({ error: 'Choose classic or quick_clash ruleset.' }, 400);
+          }
+          ruleset = input.ruleset;
+        }
+        if (input.allowSpectators !== undefined) {
+          if (typeof input.allowSpectators !== 'boolean') {
+            return json({ error: 'allowSpectators must be true or false.' }, 400);
+          }
+          allowSpectators = input.allowSpectators;
+        }
+      }
+
       const roomCode = createRoomCode();
       const matchId = crypto.randomUUID();
       const room = context.exports.LudoRoom.getByName(roomCode);
-      await room.initialize({ roomCode, matchId, host: identity });
+      await room.initialize({
+        roomCode,
+        matchId,
+        host: identity,
+        ...(maxPlayers !== undefined ? { maxPlayers } : {}),
+        ...(turnTimerSeconds !== undefined ? { turnTimerSeconds } : {}),
+        ...(ruleset !== undefined ? { ruleset } : {}),
+        ...(allowSpectators !== undefined ? { allowSpectators } : {}),
+      });
       return json({ roomCode });
     }
 
