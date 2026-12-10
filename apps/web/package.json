@@ -2,5 +2,6 @@
   "name": "@friendly-clash/web-reference",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "Existing browser PWA prototype retained as a reference app."
 }

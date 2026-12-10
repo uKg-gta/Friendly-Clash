@@ -96,6 +96,14 @@ export function bindInteractions({
   document.getElementById('closeModalBtn').addEventListener('click', () => closeVictoryModal?.());
 
   window.addEventListener('keydown', (e) => {
+    const target = e.target;
+    if (
+      target &&
+      typeof target.closest === 'function' &&
+      target.closest('button, a, input, select, textarea, [role="button"]')
+    ) {
+      return;
+    }
     if (e.code === 'Space' && state.phase === 'awaiting_roll' && !document.getElementById('victoryModal').classList.contains('open')) {
       e.preventDefault();
       requestRoll();

@@ -1,4 +1,4 @@
-const CACHE_NAME = "friendly-clash-shell-v3";
+const CACHE_NAME = "friendly-clash-shell-v4";
 const APP_SHELL = [
   "./index.html",
   "./manifest.webmanifest",
@@ -10,6 +10,7 @@ const APP_SHELL = [
   "./styles/pages.css",
   "./styles/responsive.css",
   "./src/main.js",
+  "./src/pwa/register-service-worker.js",
   "./src/app/create-app.js",
   "./src/app/router.js",
   "./src/app/shell.js",
@@ -36,6 +37,8 @@ const APP_SHELL = [
   "./ludo/scripts/rendering/animation-loop.js",
   "./ludo/scripts/ui/game-ui.js",
   "./ludo/scripts/ui/interactions.js",
+  "./ludo/scripts/ui/keyboard-controls.js",
+  "./ludo/scripts/ui/victory-modal.js",
   "./ludo/scripts/controller/game-controller.js",
   "./ludo/scripts/engine/rules.js"
 ];

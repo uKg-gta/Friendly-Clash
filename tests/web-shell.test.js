@@ -100,7 +100,7 @@ test("service worker precaches the complete app and Ludo module shell", async ()
 
 test("service worker refreshes cached shell assets and retains PWA activation behavior", async () => {
   const worker = await readFile(new URL("sw.js", root), "utf8");
-  assert.match(worker, /friendly-clash-shell-v3/);
+  assert.match(worker, /friendly-clash-shell-v4/);
   assert.match(worker, /const networkResponse = await fetch\(request\)/);
   assert.match(worker, /await cache\.put\(request, networkResponse\.clone\(\)\)/);
   assert.match(worker, /cache\.match\(request, \{ ignoreSearch: true \}\)/);
