@@ -3,10 +3,11 @@ import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Avatar, Button, Card, ComingSoonControl, EmptyCollection, Screen } from '@/components';
 import { useAuth } from '@/context/AuthContext';
+import { useLowDataMode } from '@/context/LowDataModeContext';
 import { useFriendPresence } from '@/features/friends/useFriendPresence';
 import { featureAvailability } from '@/features/featureAvailability';
 import { supabase } from '@/lib/supabase';
-import type { FriendConnection } from '@/lib/database.types';
+import type { FriendConnection, RoomInvitation } from '@/lib/database.types';
 import { colors, radii, spacing, typography } from '@/theme';
 
 function initials(name: string | null | undefined) {
@@ -28,20 +29,38 @@ function avatarUrl(path: string | null | undefined) {
 export default function HomeScreen() {
   const router = useRouter();
   const { profile } = useAuth();
+  const { lowDataMode } = useLowDataMode();
   const [friends, setFriends] = useState<FriendConnection[]>([]);
   const [loadingFriends, setLoadingFriends] = useState(true);
   const [friendsLoadError, setFriendsLoadError] = useState(false);
+  const [unoNotify, setUnoNotify] = useState(false);
+  const [savingUnoNotify, setSavingUnoNotify] = useState(false);
+  const [invitations, setInvitations] = useState<RoomInvitation[]>([]);
+  const [inviteAlertsEnabled, setInviteAlertsEnabled] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       const load = async () => {
         try {
-          const { data, error } = await supabase.rpc('get_friend_connections');
-          if (error) throw error;
+          const [friendsRes, prefsRes, invitesRes] = await Promise.all([
+            supabase.rpc('get_friend_connections'),
+            supabase.rpc('get_my_notification_preferences'),
+            supabase.rpc('get_my_room_invitations'),
+          ]);
+          if (friendsRes.error) throw friendsRes.error;
           if (active) {
-            setFriends((Array.isArray(data) ? data : []).filter((item) => item.status === 'accepted'));
+            setFriends(
+              (Array.isArray(friendsRes.data) ? friendsRes.data : []).filter((item) => item.status === 'accepted'),
+            );
             setFriendsLoadError(false);
+            if (!prefsRes.error && Array.isArray(prefsRes.data) && prefsRes.data[0]) {
+              setUnoNotify(Boolean(prefsRes.data[0].uno_launch_notify));
+              setInviteAlertsEnabled(Boolean(prefsRes.data[0].room_invite_alerts));
+            }
+            if (!invitesRes.error && Array.isArray(invitesRes.data)) {
+              setInvitations(invitesRes.data);
+            }
           }
         } catch {
           if (active) {
@@ -59,10 +78,43 @@ export default function HomeScreen() {
     }, []),
   );
 
+  const toggleUnoNotify = async () => {
+    const next = !unoNotify;
+    setUnoNotify(next);
+    setSavingUnoNotify(true);
+    try {
+      const { error } = await supabase.rpc('update_my_notification_preferences', {
+        p_uno_launch_notify: next,
+      });
+      if (error) throw error;
+    } catch {
+      setUnoNotify(!next);
+    } finally {
+      setSavingUnoNotify(false);
+    }
+  };
+
+  const respondInvite = async (invite: RoomInvitation, accept: boolean) => {
+    try {
+      const { error } = await supabase.rpc('respond_room_invitation', {
+        p_invitation_id: invite.id,
+        p_accept: accept,
+      });
+      if (error) throw error;
+      setInvitations((current) => current.filter((item) => item.id !== invite.id));
+      if (accept) {
+        router.push({ pathname: '/(tabs)/games', params: { mode: 'join', code: invite.room_code } });
+      }
+    } catch {
+      // Ignore expired/stale invite errors on dismiss.
+      setInvitations((current) => current.filter((item) => item.id !== invite.id));
+    }
+  };
+
   const friendIds = useMemo(() => friends.map((friend) => friend.user_id), [friends]);
   const onlineIds = useFriendPresence(friendIds);
   const firstName = profile?.display_name?.trim().split(/\s+/)[0] || 'Player';
-  const selfAvatarUrl = avatarUrl(profile?.avatar_path);
+  const selfAvatarUrl = lowDataMode ? null : avatarUrl(profile?.avatar_path);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
@@ -79,9 +131,28 @@ export default function HomeScreen() {
         {selfAvatarUrl ? (
           <Image source={{ uri: selfAvatarUrl }} style={styles.selfAvatar} />
         ) : (
-          <Avatar initials={initials(profile?.display_name ?? 'Player')} size={54} />
+          <Avatar initials={initials(profile?.display_name ?? 'Player')} preset={profile?.avatar_preset} size={54} />
         )}
       </View>
+
+      {inviteAlertsEnabled && invitations.length > 0 ? (
+        <Card style={styles.inviteBanner}>
+          <Text style={styles.kicker}>✦ ROOM INVITATION</Text>
+          <Text style={styles.inviteText}>
+            {invitations[0]!.sender_display_name} invited you to{' '}
+            {invitations[0]!.ruleset === 'quick_clash' ? 'Quick Clash Ludo' : 'Classic Ludo'} (
+            {invitations[0]!.room_code})
+          </Text>
+          <View style={styles.heroActions}>
+            <Button style={styles.createButton} onPress={() => void respondInvite(invitations[0]!, true)}>
+              Accept &amp; Join
+            </Button>
+            <Button variant="ghost" onPress={() => void respondInvite(invitations[0]!, false)}>
+              Decline
+            </Button>
+          </View>
+        </Card>
+      ) : null}
 
       <Card style={styles.hero}>
         <View style={styles.heroTop}>
@@ -126,7 +197,7 @@ export default function HomeScreen() {
             <Text style={styles.gameIconText}>⚄</Text>
           </View>
           <Text style={styles.gameTitle}>3D Ludo</Text>
-          <Text style={styles.muted}>3D board · 2–4 players</Text>
+          <Text style={styles.muted}>Classic &amp; Quick Clash · 2–4 players</Text>
           <Text style={styles.ready}>● READY TO PLAY</Text>
           <Button
             variant="secondary"
@@ -144,13 +215,13 @@ export default function HomeScreen() {
             style={styles.unoTile}
           />
           <Text style={styles.muted}>A future game for your circle.</Text>
-          <ComingSoonControl
-            label="Notify me"
-            description="Availability notifications are coming later."
-            available={featureAvailability.unoNotifications}
-            appearance="chip"
-            style={styles.notifyTile}
-          />
+          <Button
+            variant={unoNotify ? 'primary' : 'secondary'}
+            disabled={savingUnoNotify}
+            onPress={() => void toggleUnoNotify()}
+          >
+            {unoNotify ? 'Subscribed ✓' : 'Notify me'}
+          </Button>
         </View>
       </View>
 
@@ -178,7 +249,7 @@ export default function HomeScreen() {
         <Card style={styles.circleCard}>
           {friends.slice(0, 3).map((friend) => {
             const online = onlineIds.has(friend.user_id);
-            const friendAvatar = avatarUrl(friend.avatar_path);
+            const friendAvatar = lowDataMode ? null : avatarUrl(friend.avatar_path);
             return (
               <View key={friend.user_id} style={styles.friendRow}>
                 {friendAvatar ? (
@@ -214,6 +285,8 @@ const styles = StyleSheet.create({
   eyebrow: { color: colors.gold, fontSize: 11, letterSpacing: 2, fontFamily: 'Manrope_800ExtraBold' },
   heading: { color: colors.text, fontSize: typography.size.heading, fontFamily: 'Manrope_800ExtraBold', marginTop: 5 },
   sub: { color: colors.textMuted, fontSize: typography.size.sm, fontFamily: 'Manrope_400Regular' },
+  inviteBanner: { gap: spacing[2], borderColor: colors.gold, backgroundColor: '#15203B' },
+  inviteText: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_600SemiBold', lineHeight: 20 },
   hero: {
     position: 'relative',
     overflow: 'hidden',
@@ -275,7 +348,6 @@ const styles = StyleSheet.create({
   muted: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_400Regular', lineHeight: 17 },
   ready: { color: colors.success, fontSize: 10, letterSpacing: 0.7, fontFamily: 'Manrope_800ExtraBold' },
   unoTile: { minHeight: 60, paddingHorizontal: spacing[2] },
-  notifyTile: { minHeight: 42, paddingHorizontal: spacing[2] },
   circleCard: { gap: spacing[3] },
   loadingCard: { minHeight: 96, justifyContent: 'center', alignItems: 'center' },
   friendRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
