@@ -23,6 +23,8 @@ import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
 import { LudoScene3D } from './LudoScene3D';
 import { LudoHud } from './LudoHud';
+import { useVoiceChat } from './useVoiceChat';
+import type { VoiceTokenPayload } from '../../lib/voice-chat-controller';
 import { useReducedMotion } from '@/lib/motion';
 
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
@@ -43,6 +45,7 @@ type Props = {
   latestInteraction: ServerPayload<'interaction'> | null;
   socialError: string | null;
   onChatRead: () => void;
+  onRequestVoiceToken?: () => Promise<VoiceTokenPayload>;
   onSendChat: (text: string) => void;
   onSendReaction: (emoji: string) => void;
   onSendInteraction: (targetPlayerId: string, interaction: RoomSocialInteraction) => void;
@@ -74,6 +77,7 @@ function LudoGameScreenContent({
   latestInteraction,
   socialError,
   onChatRead,
+  onRequestVoiceToken,
   onSendChat,
   onSendReaction,
   onSendInteraction,
@@ -93,6 +97,21 @@ function LudoGameScreenContent({
   const autoMoveHandled = useRef<string | null>(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [chatVisible, setChatVisible] = useState(false);
+  const [voiceVisible, setVoiceVisible] = useState(false);
+  const voice = useVoiceChat({
+    roomCode: lobby?.roomCode ?? null,
+    spectator,
+    fetchToken: async () => {
+      if (!onRequestVoiceToken) {
+        const err = new Error('Voice chat is unavailable in this room. Text chat remains available.') as Error & {
+          code?: string;
+        };
+        err.code = 'VOICE_UNAVAILABLE';
+        throw err;
+      }
+      return onRequestVoiceToken();
+    },
+  });
   const [chatDraft, setChatDraft] = useState('');
   const [quickReactionsVisible, setQuickReactionsVisible] = useState(false);
   const [fullReactionTrayVisible, setFullReactionTrayVisible] = useState(false);
@@ -473,6 +492,32 @@ function LudoGameScreenContent({
                   ))}
                 </View>
               ) : null}
+              {voice.state.status === 'connected' && voice.state.canPublish && voice.state.mode === 'push_to_talk' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Hold to talk"
+                  disabled={voice.state.muted}
+                  onPressIn={() => {
+                    void voice.setPushToTalkActive(true);
+                  }}
+                  onPressOut={() => {
+                    void voice.setPushToTalkActive(false);
+                  }}
+                  style={[
+                    styles.pttPill,
+                    voice.state.pushToTalkActive && styles.pttPillLive,
+                    voice.state.muted && styles.pttPillMuted,
+                  ]}
+                >
+                  <Text style={styles.pttPillText}>
+                    {voice.state.muted
+                      ? 'Mic muted — tap VOICE to unmute'
+                      : voice.state.pushToTalkActive
+                        ? '🎙 Transmitting… release to mute'
+                        : '🎙 Hold to talk'}
+                  </Text>
+                </Pressable>
+              ) : null}
               <View style={styles.socialBar}>
                 <Pressable accessibilityRole="button" style={styles.socialButton} onPress={() => setChatVisible(true)}>
                   <View>
@@ -502,14 +547,20 @@ function LudoGameScreenContent({
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Voice chat, coming soon"
-                  accessibilityState={{ disabled: true }}
-                  disabled
-                  style={styles.socialButton}
+                  accessibilityLabel={`Voice chat, ${voice.state.status}`}
+                  style={[styles.socialButton, voice.state.status === 'connected' && styles.voiceButtonActive]}
+                  onPress={() => setVoiceVisible(true)}
                 >
-                  <Text style={styles.socialGlyph}>🎙</Text>
-                  <Text style={styles.socialLabel}>VOICE</Text>
-                  <Text style={styles.voiceSoon}>SOON</Text>
+                  <Text style={styles.socialGlyph}>{voice.state.muted ? '🔇' : '🎙'}</Text>
+                  <Text style={styles.socialLabel}>
+                    {voice.state.status === 'connected'
+                      ? voice.state.muted
+                        ? 'MUTED'
+                        : 'LIVE'
+                      : voice.state.status === 'reconnecting'
+                        ? 'SYNC'
+                        : 'VOICE'}
+                  </Text>
                 </Pressable>
                 <Pressable style={styles.socialButton} onPress={() => setSettingsVisible(true)}>
                   <Text style={styles.socialGlyph}>⋯</Text>
@@ -519,6 +570,122 @@ function LudoGameScreenContent({
             </>
           ) : null}
         </View>
+
+        <Modal
+          visible={voiceVisible && game.phase !== 'finished'}
+          animationType="fade"
+          transparent
+          onRequestClose={() => setVoiceVisible(false)}
+        >
+          <View style={styles.chatBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setVoiceVisible(false)} />
+            <View style={styles.playerActionPanel}>
+              <View style={styles.settingsHandle} />
+              <Text style={styles.settingsTitle}>Room Voice Chat</Text>
+              <Text style={styles.voiceStatusMeta}>
+                Status:{' '}
+                {voice.state.status === 'connected'
+                  ? 'Connected'
+                  : voice.state.status === 'connecting'
+                    ? 'Connecting…'
+                    : voice.state.status === 'reconnecting'
+                      ? 'Reconnecting…'
+                      : voice.state.status === 'permission_denied'
+                        ? 'Microphone permission denied'
+                        : voice.state.status === 'unavailable'
+                          ? 'Unavailable (text chat active)'
+                          : voice.state.status === 'error'
+                            ? 'Connection error'
+                            : 'Off'}
+              </Text>
+              {voice.state.statusMessage ? <Text style={styles.voiceNotice}>{voice.state.statusMessage}</Text> : null}
+              <View style={styles.voiceActionRow}>
+                {voice.state.status === 'connected' || voice.state.status === 'reconnecting' ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.playerActionButton}
+                    onPress={() => {
+                      void voice.leave();
+                    }}
+                  >
+                    <Text style={styles.playerActionText}>LEAVE VOICE</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={[styles.playerActionButton, styles.voiceJoinButton]}
+                    onPress={() => {
+                      void voice.join();
+                    }}
+                  >
+                    <Text style={styles.voiceJoinText}>{spectator ? 'JOIN LISTEN-ONLY' : 'JOIN VOICE'}</Text>
+                  </Pressable>
+                )}
+                {voice.state.status === 'connected' && voice.state.canPublish ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.playerActionButton}
+                    onPress={() => {
+                      void voice.toggleMute();
+                    }}
+                  >
+                    <Text style={styles.playerActionText}>{voice.state.muted ? 'UNMUTE MIC' : 'MUTE MIC'}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {voice.state.canPublish ? (
+                <>
+                  <Text style={styles.settingsLabel}>INPUT MODE</Text>
+                  <View style={styles.voiceActionRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: voice.state.mode === 'push_to_talk' }}
+                      style={[
+                        styles.playerActionButton,
+                        voice.state.mode === 'push_to_talk' && styles.voiceModeSelected,
+                      ]}
+                      onPress={() => {
+                        void voice.setMode('push_to_talk');
+                      }}
+                    >
+                      <Text style={styles.playerActionText}>PUSH TO TALK</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: voice.state.mode === 'open_mic' }}
+                      style={[styles.playerActionButton, voice.state.mode === 'open_mic' && styles.voiceModeSelected]}
+                      onPress={() => {
+                        void voice.setMode('open_mic');
+                      }}
+                    >
+                      <Text style={styles.playerActionText}>OPEN MIC</Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : (
+                <Text style={styles.voiceNotice}>Spectators can listen to room voice; microphone is disabled.</Text>
+              )}
+              {voice.state.speakingUserIds.length > 0 ? (
+                <Text style={styles.voiceSpeakers}>
+                  Speaking:{' '}
+                  {voice.state.speakingUserIds
+                    .map((id) => players.find((p) => p.id === id)?.name ?? 'Player')
+                    .join(', ')}
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                style={styles.playerActionButton}
+                onPress={() => {
+                  setVoiceVisible(false);
+                  setChatVisible(true);
+                }}
+              >
+                <Text style={styles.playerActionText}>OPEN TEXT CHAT</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
 
         <Modal
           visible={actionTargetId !== null && game.phase !== 'finished'}
@@ -1303,7 +1470,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   leaveButtonText: { color: '#F18C95', fontSize: 12, fontWeight: '800' },
-  voiceSoon: { color: '#E6BC5C', fontSize: 8, letterSpacing: 0.8, fontWeight: '900', marginTop: 2 },
+  voiceButtonActive: { borderColor: '#3CD08C', backgroundColor: 'rgba(60, 208, 140, 0.16)' },
+  pttPill: {
+    alignSelf: 'center',
+    marginBottom: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(20, 29, 52, 0.96)',
+    borderWidth: 1.5,
+    borderColor: '#E6BC5C',
+  },
+  pttPillLive: { backgroundColor: '#22B573', borderColor: '#3CD08C' },
+  pttPillMuted: { borderColor: '#5B6785', opacity: 0.7 },
+  pttPillText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  voiceStatusMeta: { color: '#AAB6D2', fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  voiceNotice: { color: '#E6BC5C', fontSize: 12, lineHeight: 18, marginBottom: 10 },
+  voiceSpeakers: { color: '#3CD08C', fontSize: 12, fontWeight: '700', marginVertical: 6 },
+  voiceActionRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  voiceJoinButton: { backgroundColor: '#F2C14E', borderColor: '#F2C14E' },
+  voiceJoinText: { color: '#17130A', fontSize: 12, fontWeight: '900' },
+  voiceModeSelected: { borderColor: '#F2C14E', backgroundColor: 'rgba(242, 193, 78, 0.18)' },
 });
 
 type LudoGameErrorBoundaryProps = {
