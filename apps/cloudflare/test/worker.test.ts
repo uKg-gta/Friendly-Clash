@@ -1591,4 +1591,102 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
   });
+
+  it('creates rooms with Quick Clash and allowSpectators options, rejects spectators when disabled, and kicks active spectators when host disables them', async () => {
+    mockSupabaseUsers();
+    const invalidRes = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { ...bearerHeaders('host-token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ruleset: 'blitz' }),
+    });
+    expect(invalidRes.status).toBe(400);
+
+    const createRes = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { ...bearerHeaders('host-token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ maxPlayers: 2, turnTimerSeconds: 30, ruleset: 'quick_clash', allowSpectators: false }),
+    });
+    expect(createRes.status).toBe(200);
+    const { roomCode } = (await createRes.json()) as { roomCode: string };
+
+    const hostResp = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+      headers: { Upgrade: 'websocket', ...bearerHeaders('host-token') },
+    });
+    expect(hostResp.status).toBe(101);
+    const host = (hostResp as Response & { webSocket?: WebSocket }).webSocket!;
+    const hostLobbyPromise = waitForMessage(host, 'lobby_state');
+    host.accept();
+    const hostLobby = (await hostLobbyPromise).payload as {
+      ruleset: string;
+      allowSpectators: boolean;
+      maxPlayers: number;
+      turnTimerSeconds: number;
+    };
+    expect(hostLobby.ruleset).toBe('quick_clash');
+    expect(hostLobby.allowSpectators).toBe(false);
+    expect(hostLobby.maxPlayers).toBe(2);
+    expect(hostLobby.turnTimerSeconds).toBe(30);
+
+    // Spectator is rejected with SPECTATORS_DISABLED (4403) while allowSpectators is false.
+    const rejectedResp = await exports.default.fetch(
+      `https://friendly-clash.test/api/rooms/${roomCode}/connect?spectator=1`,
+      { headers: { Upgrade: 'websocket', ...bearerHeaders('guest-token') } },
+    );
+    expect(rejectedResp.status).toBe(101);
+    const rejectedSpec = (rejectedResp as Response & { webSocket?: WebSocket }).webSocket!;
+    const specErrPromise = waitForMessage(rejectedSpec, 'room_error');
+    const rejectedClosed = new Promise<CloseEvent>((resolve) => {
+      rejectedSpec.addEventListener('close', (event) => resolve(event), { once: true });
+    });
+    rejectedSpec.accept();
+    const specErr = (await specErrPromise).payload as { code: string };
+    expect(specErr.code).toBe('SPECTATORS_DISABLED');
+    const rejectedCloseEvent = await rejectedClosed;
+    expect(rejectedCloseEvent.code).toBe(4403);
+
+    // Host enables spectators, spectator connects, then host disables spectators and spectator is disconnected.
+    const enabledLobbyPromise = waitForMessage(host, 'lobby_state');
+    host.send(
+      JSON.stringify({
+        type: 'set_options',
+        maxPlayers: 2,
+        turnTimerSeconds: 30,
+        ruleset: 'quick_clash',
+        allowSpectators: true,
+      }),
+    );
+    const enabledLobby = (await enabledLobbyPromise).payload as { allowSpectators: boolean };
+    expect(enabledLobby.allowSpectators).toBe(true);
+
+    const allowedResp = await exports.default.fetch(
+      `https://friendly-clash.test/api/rooms/${roomCode}/connect?spectator=1`,
+      { headers: { Upgrade: 'websocket', ...bearerHeaders('guest-token') } },
+    );
+    expect(allowedResp.status).toBe(101);
+    const allowedSpec = (allowedResp as Response & { webSocket?: WebSocket }).webSocket!;
+    const authPromise = waitForMessage(allowedSpec, 'authenticated');
+    allowedSpec.accept();
+    const authMsg = await authPromise;
+    expect(authMsg.role).toBe('spectator');
+
+    const kickErrPromise = waitForMessage(allowedSpec, 'room_error');
+    const kickClosed = new Promise<CloseEvent>((resolve) => {
+      allowedSpec.addEventListener('close', (event) => resolve(event), { once: true });
+    });
+    host.send(
+      JSON.stringify({
+        type: 'set_options',
+        maxPlayers: 2,
+        turnTimerSeconds: 30,
+        ruleset: 'quick_clash',
+        allowSpectators: false,
+      }),
+    );
+    const kickErr = (await kickErrPromise).payload as { code: string };
+    expect(kickErr.code).toBe('SPECTATORS_DISABLED');
+    const kickCloseEvent = await kickClosed;
+    expect(kickCloseEvent.code).toBe(4403);
+
+    host.close(1000, 'Test complete');
+  });
 });
