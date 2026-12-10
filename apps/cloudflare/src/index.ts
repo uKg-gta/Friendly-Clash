@@ -2,6 +2,7 @@ import type { PlayerIdentity } from './types.js';
 import { authenticateSupabaseToken } from './auth.js';
 import type { DeadLetterResultRecord } from './result-outbox.js';
 import { parseAdminRequestHeaders, verifyAdminRequest } from './result-signature.js';
+import { createLiveKitAccessToken, parseLiveKitConfig, type LiveKitEnvLike } from './livekit-token.js';
 
 type RoomInitOptions = {
   roomCode: string;
@@ -15,6 +16,7 @@ type RoomInitOptions = {
 
 type RoomStub = {
   initialize(input: RoomInitOptions): Promise<void>;
+  getVoiceParticipant(userId: string): Promise<{ userId: string; displayName: string; role: 'player' | 'spectator' } | null>;
   isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean>;
   preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<number>;
   applyPrivacyBlockList(input: {
@@ -281,6 +283,37 @@ export default {
         headers.set('X-FC-Block-List-Fetched-At', String(blockList.requestedAt));
       }
       return room.fetch(new Request(request, { headers }));
+    }
+
+    const voiceTokenMatch = /^\/api\/rooms\/([0-9a-z]{10})\/voice-token$/.exec(url.pathname);
+    if (voiceTokenMatch && request.method === 'POST') {
+      const identity = await authenticateSupabaseToken(env, bearerToken(request));
+      if (!identity) {
+        return json({ error: 'Sign in with a valid Friendly Clash account before joining voice chat.' }, 401);
+      }
+      const roomCode = voiceTokenMatch[1]!;
+      const room = context.exports.LudoRoom.getByName(roomCode);
+      const participant = await room.getVoiceParticipant(identity.userId);
+      if (!participant) {
+        return json({ error: 'Join the room before requesting a voice chat token.' }, 403);
+      }
+      const liveKitConfig = parseLiveKitConfig(env as Env & LiveKitEnvLike);
+      if (!liveKitConfig) {
+        return json(
+          {
+            error: 'Voice chat is not configured on this server yet. Text chat remains available.',
+            code: 'VOICE_NOT_CONFIGURED',
+          },
+          503,
+        );
+      }
+      const voiceToken = await createLiveKitAccessToken(liveKitConfig, {
+        roomCode,
+        userId: participant.userId,
+        displayName: participant.displayName,
+        role: participant.role,
+      });
+      return json(voiceToken);
     }
 
     const deadLetterListMatch = /^\/api\/rooms\/([0-9a-z]{10})\/dead-letter-results$/.exec(url.pathname);

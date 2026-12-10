@@ -1,3 +1,4 @@
+import type { VoiceTokenPayload } from './voice-chat-controller';
 import type { ClientMessage, ServerMessageType, ServerPayload } from '@friendly-clash/protocol';
 
 type LeaveCallback = () => void;
@@ -69,6 +70,34 @@ export class CloudflareRoom {
   send(message: ClientMessage): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
     this.socket.send(JSON.stringify(message));
+  }
+
+  async requestVoiceToken(): Promise<VoiceTokenPayload> {
+    const response = await fetch(
+      `${this.serverUrl.replace(/\/$/, '')}/api/rooms/${encodeURIComponent(this.roomId)}/voice-token`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.accessToken()}` },
+      },
+    );
+    const result = await readJsonSafe<Partial<VoiceTokenPayload> & { error?: string; code?: string }>(response);
+    if (!response.ok || typeof result.token !== 'string' || typeof result.url !== 'string') {
+      const error = new Error(
+        result.error ?? `Voice chat is unavailable right now (HTTP ${response.status}). Text chat remains available.`,
+      ) as Error & { code?: string };
+      error.code = result.code ?? (response.status === 503 ? 'VOICE_NOT_CONFIGURED' : 'VOICE_UNAVAILABLE');
+      throw error;
+    }
+    return {
+      url: result.url,
+      token: result.token,
+      roomName: typeof result.roomName === 'string' ? result.roomName : `fc-room-${this.roomId}`,
+      identity: typeof result.identity === 'string' ? result.identity : '',
+      displayName: typeof result.displayName === 'string' ? result.displayName : 'Player',
+      role: result.role === 'spectator' ? 'spectator' : 'player',
+      canPublish: Boolean(result.canPublish),
+      expiresAt: typeof result.expiresAt === 'string' ? result.expiresAt : '',
+    };
   }
 
   async isBlockedUser(targetUserId: string): Promise<boolean> {
