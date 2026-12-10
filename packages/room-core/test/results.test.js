@@ -54,7 +54,7 @@ test('abandoned started match preserves player stats but does not award wins or 
   const started = startedRoom();
   const payload = buildMatchResultPayload(started, 'abandoned', 120_000, 'all_players_expired');
   assert.equal(payload.status, 'abandoned');
-  assert.deepEqual(payload.resultSummary, { winnerId: null, reason: 'all_players_expired' });
+  assert.deepEqual(payload.resultSummary, { winnerId: null, reason: 'all_players_expired', ruleset: 'classic' });
   assert.ok(payload.players.every((player) => player.won === false && player.placement === null));
 });
 
@@ -73,4 +73,26 @@ test('empty lobbies are ignored while migrated legacy matches retain results wit
 
   const unMigrated = { ...legacy, matchId: undefined };
   assert.equal(buildMatchResultPayload(unMigrated, 'abandoned', 120_000, 'all_players_expired'), null);
+});
+
+test('quick_clash match result records ruleset in resultSummary', () => {
+  let snapshot = createRoomSnapshot({
+    roomCode: 'room000009',
+    matchId: '00000000-0000-4000-8000-000000000009',
+    host: identity('player-a'),
+    ruleset: 'quick_clash',
+  });
+  snapshot = connectPlayer(snapshot, identity('player-a'), 100, false);
+  snapshot = connectPlayer(snapshot, identity('player-b'), 100, false);
+  snapshot = setPlayerReady(snapshot, 'player-a', true);
+  snapshot = setPlayerReady(snapshot, 'player-b', true);
+  snapshot = startMatch(snapshot, 'player-a', 1_000);
+  const finished = {
+    ...snapshot,
+    phase: 'finished',
+    endedAt: 40_000,
+    gameState: { ...snapshot.gameState, phase: 'finished', winnerId: 'player-a' },
+  };
+  const payload = buildMatchResultPayload(finished, 'finished', 40_000, 'game_won');
+  assert.equal(payload.resultSummary.ruleset, 'quick_clash');
 });

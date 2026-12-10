@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { Button, Card, ComingSoonControl } from '@/components';
-import { featureAvailability } from '@/features/featureAvailability';
+import { Avatar, Button, Card } from '@/components';
 import { useAuth } from '@/context/AuthContext';
+import { useLowDataMode } from '@/context/LowDataModeContext';
+import { AVATAR_PRESETS, type AvatarPresetId } from '@/lib/avatar-presets';
 import { supabase } from '@/lib/supabase';
 import { validateDisplayName, validateUsername } from '@/lib/profile-validation.js';
 import type { Json, MatchHistoryEntry, MatchStats } from '@/lib/database.types';
@@ -18,12 +29,27 @@ function describeMatchStats(value: Json): string {
   return `${stats.rolls ?? 0} rolls · ${stats.sixes ?? 0} sixes · ${stats.captures ?? 0} captures`;
 }
 
+function describeMatchTitle(entry: MatchHistoryEntry): string {
+  if (entry.game !== 'ludo') return entry.game;
+  if (
+    typeof entry.result_summary === 'object' &&
+    entry.result_summary !== null &&
+    !Array.isArray(entry.result_summary)
+  ) {
+    const ruleset = (entry.result_summary as { ruleset?: unknown }).ruleset;
+    if (ruleset === 'quick_clash') return 'Quick Clash Ludo';
+  }
+  return 'Classic Ludo';
+}
+
 export default function ProfileScreen() {
-  const { session, profile, saveProfile, signOut, deleteAccount } = useAuth();
+  const { session, profile, saveProfile, reloadProfile, signOut, deleteAccount } = useAuth();
+  const { lowDataMode } = useLowDataMode();
   const router = useRouter();
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [username, setUsername] = useState(profile?.username ?? '');
   const [saving, setSaving] = useState(false);
+  const [savingPreset, setSavingPreset] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -117,9 +143,9 @@ export default function ProfileScreen() {
   };
 
   const avatarUrl = useMemo(() => {
-    if (!profile?.avatar_path) return null;
+    if (lowDataMode || !profile?.avatar_path) return null;
     return supabase.storage.from('avatars').getPublicUrl(profile.avatar_path).data.publicUrl;
-  }, [profile?.avatar_path]);
+  }, [lowDataMode, profile?.avatar_path]);
 
   const handleSave = async () => {
     const validName = validateDisplayName(displayName);
@@ -142,6 +168,22 @@ export default function ProfileScreen() {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSelectPreset = async (preset: AvatarPresetId | null) => {
+    setSavingPreset(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const { error: presetError } = await supabase.rpc('set_my_avatar_preset', { p_preset: preset });
+      if (presetError) throw presetError;
+      await reloadProfile();
+      setMessage(preset ? 'Avatar preset updated.' : 'Avatar preset cleared.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update avatar preset.');
+    } finally {
+      setSavingPreset(false);
     }
   };
 
@@ -224,22 +266,33 @@ export default function ProfileScreen() {
     );
   };
 
+  const initialLetter = (profile?.display_name.trim().charAt(0) ?? 'F').toUpperCase();
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.eyebrow}>YOUR IDENTITY</Text>
-        <Text style={styles.title}>Player card</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Player card</Text>
+          {profile?.is_verified === true ? (
+            <View style={styles.verifiedBadge}>
+              <Text style={styles.verifiedText}>✓ VERIFIED PLAYER</Text>
+            </View>
+          ) : null}
+        </View>
         <View style={styles.avatarPanel}>
           <View style={styles.avatarFrame}>
             {avatarUrl ? (
               <Image source={{ uri: avatarUrl }} accessibilityLabel="Profile avatar" style={styles.avatar} />
             ) : (
-              <Text style={styles.avatarInitial}>{(profile?.display_name.trim().charAt(0) ?? 'F').toUpperCase()}</Text>
+              <Avatar initials={initialLetter} preset={profile?.avatar_preset} size={84} />
             )}
           </View>
           <View style={styles.avatarText}>
             <Text style={styles.avatarHeading}>Your avatar</Text>
-            <Text style={styles.helper}>JPEG, PNG or WebP · Up to 5 MB</Text>
+            <Text style={styles.helper}>
+              {lowDataMode ? 'Low-Data Mode is using your preset or initials.' : 'JPEG, PNG or WebP · Up to 5 MB'}
+            </Text>
             <Button variant="secondary" onPress={() => void handleAvatar()} disabled={uploading || deleting}>
               {uploading ? 'Uploading…' : 'Choose photo'}
             </Button>
@@ -247,18 +300,42 @@ export default function ProfileScreen() {
         </View>
 
         <Card style={styles.presetPanel}>
-          <Text style={styles.avatarHeading}>Avatar presets</Text>
-          <ComingSoonControl
-            label="Choose an avatar preset"
-            description="More player-card styles are coming soon."
-            available={featureAvailability.avatarPresets}
-          />
+          <View style={styles.presetHeader}>
+            <Text style={styles.avatarHeading}>Avatar presets</Text>
+            {profile?.avatar_preset ? (
+              <Pressable onPress={() => void handleSelectPreset(null)} disabled={savingPreset}>
+                <Text style={styles.clearPreset}>Clear</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Text style={styles.helper}>Pick a crest for your player card when no photo is shown.</Text>
+          <View style={styles.presetGrid}>
+            {AVATAR_PRESETS.map((preset) => {
+              const selected = profile?.avatar_preset === preset.id;
+              return (
+                <Pressable
+                  key={preset.id}
+                  disabled={savingPreset}
+                  onPress={() => void handleSelectPreset(preset.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${preset.label} avatar preset`}
+                  style={[
+                    styles.presetTile,
+                    { backgroundColor: preset.background, borderColor: selected ? preset.accent : colors.border },
+                  ]}
+                >
+                  <Text style={[styles.presetGlyph, { color: preset.accent }]}>{preset.glyph}</Text>
+                  <Text style={styles.presetLabel}>{preset.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </Card>
 
         <View style={styles.settingsPanel}>
           <View style={styles.settingsCopy}>
             <Text style={styles.avatarHeading}>Settings</Text>
-            <Text style={styles.helper}>App preferences and diagnostic information</Text>
+            <Text style={styles.helper}>App preferences, privacy, and diagnostic information</Text>
           </View>
           <Button variant="secondary" onPress={() => router.push('/(tabs)/settings')}>
             Open settings
@@ -296,7 +373,7 @@ export default function ProfileScreen() {
           {matchHistory.map((entry) => (
             <View style={styles.historyRow} key={entry.match_id}>
               <View style={styles.historyText}>
-                <Text style={styles.historyTitle}>{entry.game === 'ludo' ? 'Classic Ludo' : entry.game}</Text>
+                <Text style={styles.historyTitle}>{describeMatchTitle(entry)}</Text>
                 <Text style={styles.helper}>
                   {new Date(entry.ended_at).toLocaleDateString()} ·{' '}
                   {entry.status === 'abandoned' ? 'Abandoned' : entry.won ? 'Victory' : 'Finished'}
@@ -389,7 +466,17 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   content: { paddingHorizontal: spacing[5], paddingTop: spacing[4], paddingBottom: spacing[8], gap: spacing[5] },
   eyebrow: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs, letterSpacing: 1.7 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
   title: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.heading },
+  verifiedBadge: {
+    paddingHorizontal: spacing[3],
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(242,193,78,0.16)',
+    borderWidth: 1,
+    borderColor: colors.gold,
+  },
+  verifiedText: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: 10, letterSpacing: 0.9 },
   avatarPanel: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -412,10 +499,25 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   avatar: { width: '100%', height: '100%' },
-  avatarInitial: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: 34 },
   avatarText: { flex: 1, gap: spacing[2] },
   avatarHeading: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.body },
   helper: { color: colors.textMuted, fontFamily: 'Manrope_400Regular', fontSize: typography.size.xs },
+  presetPanel: { gap: spacing[3] },
+  presetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  clearPreset: { color: colors.gold, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.xs },
+  presetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
+  presetTile: {
+    width: '23%',
+    minHeight: 68,
+    borderRadius: radii.control,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: spacing[2],
+  },
+  presetGlyph: { fontSize: 22 },
+  presetLabel: { color: colors.text, fontFamily: 'Manrope_600SemiBold', fontSize: 11 },
   settingsPanel: {
     gap: spacing[3],
     padding: spacing[4],
@@ -466,7 +568,6 @@ const styles = StyleSheet.create({
   historyText: { flex: 1, gap: spacing[1] },
   historyTitle: { color: colors.text, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   historyOutcome: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.xs },
-
   fieldGroup: { gap: spacing[2] },
   label: {
     color: colors.textMuted,
@@ -498,12 +599,4 @@ const styles = StyleSheet.create({
   success: { color: colors.success, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   error: { color: colors.danger, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   deleting: { alignItems: 'center', gap: spacing[2], paddingVertical: spacing[2] },
-  presetPanel: {
-    gap: spacing[3],
-    padding: spacing[4],
-    borderRadius: radii.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
 });

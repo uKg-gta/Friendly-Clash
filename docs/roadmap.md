@@ -15,14 +15,33 @@ A private social gaming app for invited friends. Players sign in, create profile
 - `packages/game-core`: pure TypeScript game modules, shared by mobile and authoritative server; injected RNG; no DOM, timers or ambient randomness in rules.
 - `apps/web`: existing PWA/Ludo prototype retained as a working reference; do not extend it.
 - Supabase: Auth, Postgres, RLS, profiles, friendships and presence.
-- LiveKit: hosted WebRTC voice, introduced later.
+- LiveKit: hosted WebRTC voice, introduced in Phase 10.
 - Server owns dice, shuffled decks, hidden hands, hider positions and all authoritative match state.
 
-## Completion record (owner attestation 2026-12-08)
+## Authoritative project status (owner confirmation 2026-12-10)
+
+As of **2026-12-10**, the owner explicitly confirmed that **Phases 1 through 9B are fully complete, merged into `main`, and tested in the new APK**. No device models, individual test dates, test cases, or performance measurements were provided and none are implied here.
+
+The owner also updated the approved execution sequence to:
+1. **Phase 9B2** — Backend for redesigned features
+2. **Phase 10** — Voice chat
+3. **Phase 11** — Notifications and invitations
+
+This supersedes the earlier 2026-12-08/2026-12-09 roadmap wording that scheduled Phase 9B2 after Phase 11. Phases 12–15 remain out of scope until explicitly authorized.
+
+| Phase | Recorded status |
+|---|---|
+| 1–9B | Complete — merged into `main` and tested in the new APK (owner-confirmed 2026-12-10). |
+| 9B2 | Implementation complete on branch `phase-9b2/backend-redesign-features`; live Supabase migration applied (`20261210140000_phase9b2_redesign_backend`). Pending PR CI, merge to `main`, Cloudflare Worker deployment, and owner APK verification. |
+| 10 | Next in approved sequence after Phase 9B2 merges. |
+| 11 | Scheduled after Phase 10 merges. |
+| 12–15 | Out of scope until explicitly authorized after Phase 11. |
+
+## History (superseded): Completion record (owner attestation 2026-12-08)
 
 The owner attests that **Phases 1–7B are complete and verified** as of 2026-12-08. This is an owner attestation; no Android device models, test measurements or performance measurements are recorded here.
 
-| Phase | Recorded status |
+| Phase | Recorded status (superseded 2026-12-10) |
 |---|---|
 | 1–4 | Complete; previously recorded as complete in the phase history below. |
 | 5 | Complete — owner-attested 2026-12-08. |
@@ -34,7 +53,7 @@ The owner attests that **Phases 1–7B are complete and verified** as of 2026-12
 | 9B | Planning recorded from the owner's 2026-12-09 decision. Checkpoint 1 proposal is awaiting explicit approval; implementation has not started. |
 | 9B2 | Scheduled after Phase 11; must not start until Phase 11 is complete and the owner explicitly authorizes it. |
 
-The completion status for Phases 5, 6, 7 and 7B supersedes the earlier pending/open wording retained under each phase's **History (superseded)** entry. No device model or measurement is implied by the owner attestation.
+The 2026-12-10 owner confirmation supersedes the earlier pending/open wording for Phases 8, 9, and 9B and supersedes the earlier Phase 9B2 ordering. No device model or measurement is implied by the owner confirmation.
 
 ## History (superseded): Current implementation status (2026-12-06)
 
@@ -83,9 +102,9 @@ Acceptance criteria:
 
 ## Phase 5 — Friends and presence
 
-**Status:** Complete — owner-attested 2026-12-08.
+**Status:** Complete — owner-confirmed 2026-12-10 (previously owner-attested 2026-12-08).
 
-**History (superseded):** On 2026-12-04, implementation and database authorization testing were complete. The owner confirmed **Allow public access** was disabled in Supabase Realtime settings. The earlier record deferred two-account native online/offline and friend-flow testing to final integrated Android QA; the 2026-12-08 owner attestation supersedes that open status.
+**History (superseded):** On 2026-12-04, implementation and database authorization testing were complete. The owner confirmed **Allow public access** was disabled in Supabase Realtime settings. The earlier record deferred two-account native online/offline and friend-flow testing to final integrated Android QA; the 2026-12-08/2026-12-10 owner confirmations supersede that open status.
 
 Acceptance criteria:
 - Add friendships for pending requests, accepted relationships and blocks.
@@ -96,9 +115,9 @@ Acceptance criteria:
 
 ## Phase 6 — Rooms and authoritative Ludo server
 
-**Status:** Complete — owner-attested 2026-12-08.
+**Status:** Complete — owner-confirmed 2026-12-10 (previously owner-attested 2026-12-08).
 
-**History (superseded):** On 2026-12-06, the Cloudflare Worker was deployed at `https://friendly-clash-room-server.umangghiria90.workers.dev`; its `LudoRoom` class was exported as a SQLite-backed Durable Object and its two required Supabase secret bindings were configured. Main-branch production smoke checks passed for `/health` and unauthenticated room creation (401). Mobile app configuration defaulted to the deployed Worker. On `main` commit `0a3910e898431d0ebae08ffecc9cac19c73dd2e6`, Cloudflare checks passed (13 tests, including malformed internal identities, UTF-8 oversized payloads, rate limiting, actual socket reconnect and object eviction/rehydration) and Prototype checks passed, including repository checks and Chromium E2E. The historical record said the latest UTF-8 byte-count guard had not yet been promoted and left Android match/reconnect verification open. The 2026-12-08 owner attestation supersedes the phase status; it does not add device models or measurements to this roadmap.
+**History (superseded):** On 2026-12-06, the Cloudflare Worker was deployed at `https://friendly-clash-room-server.umangghiria90.workers.dev`; its `LudoRoom` class was exported as a SQLite-backed Durable Object and its two required Supabase secret bindings were configured. Main-branch production smoke checks passed for `/health` and unauthenticated room creation (401). Mobile app configuration defaulted to the deployed Worker. On `main` commit `0a3910e898431d0ebae08ffecc9cac19c73dd2e6`, Cloudflare checks passed (13 tests, including malformed internal identities, UTF-8 oversized payloads, rate limiting, actual socket reconnect and object eviction/rehydration) and Prototype checks passed, including repository checks and Chromium E2E. The historical record said the latest UTF-8 byte-count guard had not yet been promoted and left Android match/reconnect verification open. The 2026-12-08/2026-12-10 owner confirmations supersede the phase status; they do not add device models or measurements to this roadmap.
 
 Architecture and acceptance criteria:
 - Preserve the original Colyseus implementation in `apps/server` until Cloudflare replacement passes integrated verification.
@@ -108,16 +127,16 @@ Architecture and acceptance criteria:
 - Run Ludo through `packages/game-core`; keep platform-independent room transitions in `packages/room-core` and shared client/server wire contracts plus untrusted-input parsing in `packages/protocol`. The Worker owns clocks, randomness, sockets, alarms and persistence; mobile sends typed intents only.
 - Clients send intents only; validate every action server-side.
 - Test room rules and lifecycle transitions in `packages/room-core`: host permissions/departure, four-player capacity, reconnect grace periods, turn actions, injected timeout handling and alarm scheduling. Test the protocol parser against malformed payloads and the Worker boundary against four-seat rooms and invalid WebSocket intents.
-- **History (superseded):** The 2026-12-06 status listed Durable Object hibernation/restore and storage recovery, rate-limit enforcement, malformed identity and oversized-message tests, actual-socket reconnect edge cases, and live two-account Android verification as open gates. The 2026-12-08 owner attestation supersedes that open Phase 6 status.
+- **History (superseded):** The 2026-12-06 status listed Durable Object hibernation/restore and storage recovery, rate-limit enforcement, malformed identity and oversized-message tests, actual-socket reconnect edge cases, and live two-account Android verification as open gates. The 2026-12-08/2026-12-10 owner confirmations supersede that open Phase 6 status.
 - Require green PR CI for formatting, lint, typecheck, build, unit/integration tests and Chromium E2E. No local execution is claimed where no local runtime was used.
 - Deploy only after the Worker passes verification and the owner has a live Android build. Do not provision paid services or exceed Cloudflare free allowances without explicit approval.
 - Confirm rollback to Colyseus before removing it.
 
 ## Phase 7 — Ludo on mobile
 
-**Status:** Complete — owner-attested 2026-12-08.
+**Status:** Complete — owner-confirmed 2026-12-10 (previously owner-attested 2026-12-08).
 
-**History (superseded):** On 2026-12-06, the native Skia board, server-driven token rendering, legal-move selection, dice feedback, audio/haptics, reduced-motion handling, match results and authenticated read-only spectator flow were implemented in the mobile/Cloudflare source. Focused board-layout, room-core and Durable Object spectator tests had been added. The prior status kept Phase 7 open pending CI, an updated Android build and named-device verification. The 2026-12-08 owner attestation supersedes that status; this roadmap does not record device models or measurements.
+**History (superseded):** On 2026-12-06, the native Skia board, server-driven token rendering, legal-move selection, dice feedback, audio/haptics, reduced-motion handling, match results and authenticated read-only spectator flow were implemented in the mobile/Cloudflare source. Focused board-layout, room-core and Durable Object spectator tests had been added. The prior status kept Phase 7 open pending CI, an updated Android build and named-device verification. The 2026-12-08/2026-12-10 owner confirmations supersede that status; this roadmap does not record device models or measurements.
 
 Acceptance criteria:
 - Implement the Skia board, tokens, dice, tap-to-move and legal-move highlights.
@@ -128,9 +147,9 @@ Acceptance criteria:
 
 ## Phase 7B — Ludo experience redesign
 
-**Status:** Complete — owner-attested 2026-12-08.
+**Status:** Complete — owner-confirmed 2026-12-10 (previously owner-attested 2026-12-08).
 
-**History (superseded):** Previously recorded as planned and owner-approved as the next product-design milestone, with design direction and detailed screens to be agreed before implementation. That planned status is superseded by the 2026-12-08 owner attestation.
+**History (superseded):** Previously recorded as planned and owner-approved as the next product-design milestone, with design direction and detailed screens to be agreed before implementation. That planned status is superseded by the 2026-12-08/2026-12-10 owner confirmations.
 
 **Goal:** Rebuild the Ludo player experience from the ground up because the current Ludo presentation and gameplay UX are not acceptable as the final product.
 
@@ -150,9 +169,9 @@ Scope and acceptance criteria:
 
 ## Phase 8 — Chat, reactions and interactions
 
-**Status:** Merged in PR #30. The production migration is applied and the Cloudflare Worker is deployed. The owner waived physical-device QA on 2026-12-08.
+**Status:** Complete — merged into `main` and tested in the new APK (owner-confirmed 2026-12-10).
 
-**Unverified after the owner waiver:** Live two-device chat delivery and reconnect/history replay; spectator read-only chat and reaction permissions; all reaction and targeted-interaction delivery/cooldown behavior; mute/block delivery rules across active sessions; lifecycle cleanup/rehydration behavior on actual devices; and Android accessibility, layout and gameplay regression. This list records what has not been established by physical-device QA; it does not reverse the owner's waiver.
+**History (superseded):** Merged in PR #30. The production migration was applied and the Cloudflare Worker was deployed. The owner waived physical-device QA on 2026-12-08, with live two-device chat/reaction/mute/block/lifecycle checks previously listed as unverified. The 2026-12-10 owner confirmation supersedes that pending status without adding device models or test measurements.
 
 Acceptance criteria:
 - Add in-room ephemeral chat unless the owner separately approves persistence.
@@ -162,7 +181,9 @@ Acceptance criteria:
 
 ## Phase 9 — Results, stats and history
 
-**Status:** Merged in PR #33 and deployed. The production Supabase migration is applied, `record-match-result` is deployed, and the Cloudflare Worker is deployed with its HMAC secret binding. Real-match end-to-end result delivery and Android device QA remain open. See `docs/qa/phase-9.md` and `docs/qa/phase-9-smoke.md` for the remaining verification.
+**Status:** Complete — merged into `main` and tested in the new APK (owner-confirmed 2026-12-10).
+
+**History (superseded):** Merged in PR #33 and deployed (production migration, `record-match-result`, and Cloudflare Worker with HMAC secret binding). Real-match end-to-end result delivery and Android device QA were previously listed as open in `docs/qa/phase-9.md` and `docs/qa/phase-9-smoke.md`; the 2026-12-10 owner confirmation supersedes that open status without adding device models or measurements.
 
 Acceptance criteria:
 - Add `matches` and `match_players` via migrations.
@@ -172,7 +193,9 @@ Acceptance criteria:
 
 ## Phase 9B — Redesigned UI integration and truthful feature availability
 
-**Status:** Implementation complete on the dedicated branch; repository CI passed on 2026-12-09 (formatting, lint, typecheck, build, unit/integration tests, Android export and Chromium E2E). Android device installation/visual QA is still pending and is required before this phase can be marked fully complete. Checkpoint 1 was approved on 2026-12-09. `main` has not been changed. No backend, database or production data behaviour changes are in scope.
+**Status:** Complete — merged into `main` and tested in the new APK (owner-confirmed 2026-12-10).
+
+**History (superseded):** Implementation completed on the dedicated branch with repository CI passing on 2026-12-09 (formatting, lint, typecheck, build, unit/integration tests, Android export and Chromium E2E). Android device installation/visual QA was previously listed as pending; the 2026-12-10 owner confirmation supersedes that pending status without adding device models or measurements.
 
 **Prototype references:** `docs/reference/prototypes/app-pages/Friendly_Clash___Redesigned_Mobile_Prototype.html` and the six accompanying screenshots. Preserve the prototype's Midnight & Gold design and buttons while connecting only functionality that already exists. Do not invent backend behaviour or display fake data.
 
@@ -186,7 +209,7 @@ Acceptance criteria:
 - Settings: keep existing sound and haptics controls. Disable Room Invite Alerts with a `Soon` explanation that notifications are required. Disable Low-Data Mode with `Soon`. Show actual diagnostics, never prototype sample values.
 - On the match screen, keep the real 3D Ludo board, chat and reactions connected to actual room state. Player names, reconnect status, timers, chat messages and seats must come from the room. Voice control is a future Phase 10 feature and stays disabled with `Soon`.
 
-**Important backend verification — spectators:** The earlier checkpoint review found that authenticated read-only spectator sessions already exist, including non-seated users joining after a match starts. However, the current `RoomSnapshot` and `LobbyView` do not contain a room-level `allowSpectators` setting, and the server does not enforce a host-controlled spectator permission. The locked-toggle caption must describe the current behaviour truthfully: "Signed-in users with the room code can currently join in read-only spectator mode. Per-room spectator restrictions are coming soon." Do not imply that the host can currently decide who watches.
+**Important backend verification — spectators:** The earlier checkpoint review found that authenticated read-only spectator sessions already exist, including non-seated users joining after a match starts. However, the Phase 9B `RoomSnapshot` and `LobbyView` did not contain a room-level `allowSpectators` setting, and the server did not enforce a host-controlled spectator permission. This was addressed in Phase 9B2.
 
 **Reusable stub architecture:**
 - Build reusable `ComingSoonControl`, `EmptyCollection` and `LiveRoomRow` patterns.
@@ -203,19 +226,19 @@ Acceptance criteria:
 
 ## Phase 9B2 — Backend for redesign features
 
-**Status:** Scheduled only. Do not start until Phase 11 is complete and the owner explicitly authorizes Phase 9B2.
+**Status:** Implemented on branch `phase-9b2/backend-redesign-features` (owner-approved sequence: 9B2 → 10 → 11, superseding earlier post-Phase-11 scheduling). Production Supabase migration `20261210140000_phase9b2_redesign_backend` applied; pending PR CI, merge to `main`, Cloudflare Worker redeploy, and owner APK verification.
 
 **Scope:**
-1. Quick Clash ruleset (two-token finish): game-core rule variant, room options, protocol, statistics and tests.
-2. Server-enforced allow-spectators room option.
-3. Friends' live-room discovery ("Live in your circle") with privacy rules.
-4. Friend activity, last seen and mutual friends; invite-to-room from the friends list, coordinated with Phase 11 invitations.
-5. UNO "Notify me" and Room Invite Alerts, dependent on Phase 11 notification infrastructure.
-6. Low-Data Mode, Verified Player badge definition, avatar presets and Friends tab pending-request badge.
-
-Phase 9B2 is a future backend/feature-enablement milestone, not part of Phase 9B. Its scheduled status is not authorization to begin.
+1. Quick Clash ruleset (two-token finish): `packages/game-core` variant (`classic` | `quick_clash`), room options, protocol validation, Durable Object enforcement, match result metadata, mobile selector, and tests.
+2. Server-enforced `allowSpectators` room option: `RoomSnapshot`/`LobbyView`/protocol option, Worker `POST /api/rooms` & Durable Object join enforcement (`4403 SPECTATORS_DISABLED`), active spectator kick when disabled in lobby, mobile switch, and tests.
+3. Friends' live-room discovery ("Live in your circle") with friendship/block-aware privacy rules (`live_rooms` table + `sync_live_room`, `remove_live_room`, `get_friends_live_rooms` RPCs).
+4. Friend activity, last seen and mutual friends (`get_friend_social_details`, `touch_my_activity`, `set_my_privacy_settings` with `share_activity` privacy opt-out) and in-app room invitations (`room_invitations` table + `send_room_invitation`, `get_my_room_invitations`, `respond_room_invitation` RPCs, ready for Phase 11 push/deep-link delivery).
+5. UNO "Notify me" and Room Invite Alerts persisted in `notification_preferences` (`get_my_notification_preferences`, `update_my_notification_preferences` RPCs; push delivery wired in Phase 11).
+6. Low-Data Mode (`LowDataModeContext`, persisted in SecureStore; skips remote avatar downloads and throttles background refresh), Verified Player badge (owner-approved Option A: admin-only `profiles.is_verified` column guarded by DB trigger `trg_profiles_guard_is_verified`), curated avatar presets (`profiles.avatar_preset` + `set_my_avatar_preset`), and Friends tab pending-request badge (`get_pending_friend_request_count`).
 
 ## Phase 10 — Voice chat
+
+**Status:** Next in approved sequence after Phase 9B2 merges.
 
 Acceptance criteria:
 - Integrate hosted LiveKit.
@@ -225,6 +248,8 @@ Acceptance criteria:
 - Keep text chat as fallback when voice is unavailable.
 
 ## Phase 11 — Notifications and invites
+
+**Status:** Scheduled after Phase 10 merges.
 
 Acceptance criteria:
 - Add push notifications for invites and turns; friend-online notifications remain optional.

@@ -13,6 +13,7 @@ import {
 } from '@expo-google-fonts/space-grotesk';
 import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { LowDataModeProvider } from '@/context/LowDataModeContext';
 import { Button } from '@/components/Button';
 import { LoadingScreen } from '@/features/auth/LoadingScreen';
 import { useOwnPresence } from '@/features/friends/useOwnPresence';
@@ -115,9 +116,11 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <AppErrorBoundary>
-        <AuthProvider>
-          <Navigation />
-        </AuthProvider>
+        <LowDataModeProvider>
+          <AuthProvider>
+            <Navigation />
+          </AuthProvider>
+        </LowDataModeProvider>
       </AppErrorBoundary>
     </GestureHandlerRootView>
   );

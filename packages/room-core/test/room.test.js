@@ -181,3 +181,16 @@ test('spectators receive a public read-only view and cannot take a seat or act',
     code: 'NOT_ROOM_PLAYER',
   });
 });
+
+test('host can configure quick_clash ruleset and allowSpectators in lobby and startMatch propagates ruleset', () => {
+  let room = readyRoom(2);
+  assert.equal(getLobbyView(room).ruleset, 'classic');
+  assert.equal(getLobbyView(room).allowSpectators, true);
+
+  room = setRoomOptions(room, 'p1', 2, 45, { ruleset: 'quick_clash', allowSpectators: false });
+  assert.equal(getLobbyView(room).ruleset, 'quick_clash');
+  assert.equal(getLobbyView(room).allowSpectators, false);
+
+  const started = startMatch(room, 'p1', 100);
+  assert.equal(started.gameState.ruleset, 'quick_clash');
+});

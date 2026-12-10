@@ -1,13 +1,20 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Share, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { Avatar, Button, Card, ComingSoonControl, Screen } from '@/components';
-import { featureAvailability } from '@/features/featureAvailability';
-import { useAuth } from '@/context/AuthContext';
+import { useFocusEffect, useRouter } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
+import { Avatar, Button, Card, Screen } from '@/components';
+import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
+import { useLowDataMode } from '@/context/LowDataModeContext';
 import { useFriendPresence } from '@/features/friends/useFriendPresence';
 import { normalizeFriendLookup } from '@/lib/friend-validation.js';
 import { supabase } from '@/lib/supabase';
-import type { FriendConnection, FriendSearchResult, FriendsLeaderboardEntry } from '@/lib/database.types';
+import type {
+  FriendConnection,
+  FriendSearchResult,
+  FriendSocialDetail,
+  FriendsLeaderboardEntry,
+  RoomInvitation,
+} from '@/lib/database.types';
 import { colors, radii, spacing, typography } from '@/theme';
 
 function initials(name: string | null | undefined) {
@@ -26,15 +33,42 @@ function avatarUrl(path: string | null | undefined) {
   return supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
 }
 
+function formatLastSeen(iso: string | null | undefined): string {
+  if (!iso) return 'Offline';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diffMs) || diffMs < 60_000) return 'Last seen just now';
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 60) return `Last seen ${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Last seen ${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `Last seen ${days}d ago`;
+}
+
+function describeFriendStatus(online: boolean, detail: FriendSocialDetail | undefined): string {
+  if (online) {
+    if (detail?.activity_status === 'in_match') return 'In match';
+    if (detail?.activity_status === 'in_lobby') return 'In lobby';
+    return 'Online';
+  }
+  return formatLastSeen(detail?.last_seen_at);
+}
+
 export function FriendsScreen() {
-  const { profile } = useAuth();
+  const router = useRouter();
+  const { session, profile } = useAuth();
+  const { lowDataMode } = useLowDataMode();
   const [connections, setConnections] = useState<FriendConnection[]>([]);
+  const [socialDetails, setSocialDetails] = useState<Record<string, FriendSocialDetail>>({});
+  const [invitations, setInvitations] = useState<RoomInvitation[]>([]);
   const [leaderboard, setLeaderboard] = useState<FriendsLeaderboardEntry[]>([]);
   const [lookup, setLookup] = useState('');
   const [searchResult, setSearchResult] = useState<FriendSearchResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [invitingFriendId, setInvitingFriendId] = useState<string | null>(null);
+  const [inviteRoomCode, setInviteRoomCode] = useState('');
   const [friendCode, setFriendCode] = useState(profile?.friend_code ?? '');
   const [error, setError] = useState<string | null>(null);
 
@@ -48,10 +82,12 @@ export function FriendsScreen() {
     setLoading(true);
     setError(null);
     try {
-      const [connectionsResult, codeResult, leaderboardResult] = await Promise.all([
+      const [connectionsResult, codeResult, leaderboardResult, detailsResult, invitesResult] = await Promise.all([
         supabase.rpc('get_friend_connections'),
         supabase.rpc('get_my_friend_code'),
         supabase.rpc('get_friends_leaderboard', { p_limit: 20 }),
+        supabase.rpc('get_friend_social_details'),
+        supabase.rpc('get_my_room_invitations'),
       ]);
       if (connectionsResult.error) throw connectionsResult.error;
       if (codeResult.error) throw codeResult.error;
@@ -59,12 +95,27 @@ export function FriendsScreen() {
       setConnections(Array.isArray(connectionsResult.data) ? connectionsResult.data : []);
       setFriendCode(typeof codeResult.data === 'string' ? codeResult.data : '');
       setLeaderboard(Array.isArray(leaderboardResult.data) ? leaderboardResult.data : []);
+      if (!detailsResult.error && Array.isArray(detailsResult.data)) {
+        const mapped: Record<string, FriendSocialDetail> = {};
+        for (const item of detailsResult.data) mapped[item.friend_id] = item;
+        setSocialDetails(mapped);
+      }
+      if (!invitesResult.error && Array.isArray(invitesResult.data)) {
+        setInvitations(invitesResult.data);
+      }
+      if (session?.user.id) {
+        const stored = await SecureStore.getItemAsync(reconnectionStorageKey(session.user.id)).catch(() => null);
+        if (stored) {
+          const cleanCode = stored.startsWith('spectator:') ? stored.slice('spectator:'.length) : stored;
+          if (/^[0-9a-z]{10}$/.test(cleanCode)) setInviteRoomCode((prev) => prev || cleanCode);
+        }
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load your friends.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [session?.user.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -116,6 +167,46 @@ export function FriendsScreen() {
     }
   };
 
+  const handleSendRoomInvite = async (friend: FriendConnection) => {
+    const normalized = inviteRoomCode.trim().toLowerCase();
+    if (!/^[0-9a-z]{10}$/.test(normalized)) {
+      setError('Enter a valid 10-character room code before sending an invite.');
+      return;
+    }
+    await runAction(
+      friend.user_id,
+      () =>
+        supabase.rpc('send_room_invitation', {
+          p_recipient_id: friend.user_id,
+          p_room_code: normalized,
+          p_ruleset: 'classic',
+        }),
+      `Room invitation sent to @${friend.username}.`,
+    );
+    setInvitingFriendId(null);
+  };
+
+  const handleRespondRoomInvite = async (invite: RoomInvitation, accept: boolean) => {
+    if (busyId !== null) return;
+    setBusyId(invite.id);
+    setError(null);
+    try {
+      const { error: rpcError } = await supabase.rpc('respond_room_invitation', {
+        p_invitation_id: invite.id,
+        p_accept: accept,
+      });
+      if (rpcError) throw rpcError;
+      setInvitations((current) => current.filter((item) => item.id !== invite.id));
+      if (accept) {
+        router.push({ pathname: '/(tabs)/games', params: { mode: 'join', code: invite.room_code } });
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not respond to that invitation.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const shareInvite = async () => {
     if (!friendCode || !profile) return;
     const message = [
@@ -145,25 +236,35 @@ export function FriendsScreen() {
   const personRow = (
     person: Pick<FriendConnection, 'user_id' | 'username' | 'display_name' | 'avatar_path'>,
     status?: string,
+    detail?: FriendSocialDetail,
   ) => {
-    const url = avatarUrl(person.avatar_path);
+    const url = lowDataMode ? null : avatarUrl(person.avatar_path);
     const displayName = person.display_name || person.username || 'Player';
+    const isActiveStatus = status === 'Online' || status === 'In lobby' || status === 'In match';
     return (
       <View style={styles.person} key={person.user_id}>
         {url ? (
           <Image source={{ uri: url }} style={styles.avatar} />
         ) : (
-          <Avatar initials={initials(displayName)} size={46} />
+          <Avatar initials={initials(displayName)} preset={detail?.avatar_preset} size={46} online={isActiveStatus} />
         )}
         <View style={styles.personText}>
-          <Text style={styles.personName}>{displayName}</Text>
-          <Text style={styles.personHandle}>@{person.username ?? 'player'}</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.personName}>{displayName}</Text>
+            {detail?.is_verified === true ? <Text style={styles.verifiedTag}>✓</Text> : null}
+          </View>
+          <Text style={styles.personHandle}>
+            @{person.username ?? 'player'}
+            {detail && detail.mutual_friends_count > 0
+              ? ` · ${detail.mutual_friends_count} mutual ${detail.mutual_friends_count === 1 ? 'friend' : 'friends'}`
+              : ''}
+          </Text>
         </View>
         {status ? (
           <Text
             style={[
               styles.status,
-              status === 'Offline' ? styles.offline : status === 'Online' ? styles.online : styles.neutralStatus,
+              isActiveStatus ? styles.online : status === 'Offline' ? styles.offline : styles.neutralStatus,
             ]}
           >
             {status}
@@ -184,6 +285,40 @@ export function FriendsScreen() {
           Refresh
         </Button>
       </View>
+
+      {invitations.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Room invitations · {invitations.length}</Text>
+          {invitations.map((invite) => (
+            <Card key={invite.id} style={styles.inviteItemCard}>
+              <Text style={styles.personName}>
+                {invite.sender_display_name} (@{invite.sender_username})
+              </Text>
+              <Text style={styles.muted}>
+                Invited you to {invite.ruleset === 'quick_clash' ? 'Quick Clash Ludo' : 'Classic Ludo'} · Room{' '}
+                {invite.room_code}
+              </Text>
+              <View style={styles.actions}>
+                <Button
+                  style={styles.actionButton}
+                  disabled={busyId === invite.id}
+                  onPress={() => void handleRespondRoomInvite(invite, true)}
+                >
+                  Accept &amp; Join
+                </Button>
+                <Button
+                  style={styles.actionButton}
+                  variant="ghost"
+                  disabled={busyId === invite.id}
+                  onPress={() => void handleRespondRoomInvite(invite, false)}
+                >
+                  Decline
+                </Button>
+              </View>
+            </Card>
+          ))}
+        </View>
+      ) : null}
 
       <Card style={styles.inviteCard}>
         <Text style={styles.sectionTitle}>Your friend code</Text>
@@ -385,57 +520,85 @@ export function FriendsScreen() {
             {friends.length === 0 ? (
               <Text style={styles.muted}>Your friends will appear here when they accept your requests.</Text>
             ) : null}
-            {friends.map((item) => (
-              <Card key={item.user_id} style={styles.personCard}>
-                {personRow(item, onlineIds.has(item.user_id) ? 'Online' : 'Offline')}
-                <View style={styles.actions}>
-                  <Button
-                    style={styles.actionButton}
-                    variant="ghost"
-                    disabled={busyId === item.user_id}
-                    onPress={() =>
-                      confirmAction(
-                        'Remove friend?',
-                        `Remove @${item.username} from your friends?`,
-                        () =>
-                          void runAction(
-                            item.user_id,
-                            () => supabase.rpc('remove_friend', { p_other_user_id: item.user_id }),
-                            'Friend removed.',
-                          ),
-                      )
-                    }
-                  >
-                    Remove
-                  </Button>
-                  <Button
-                    style={styles.actionButton}
-                    variant="ghost"
-                    disabled={busyId === item.user_id}
-                    onPress={() =>
-                      confirmAction(
-                        'Block player?',
-                        `Block @${item.username}? This removes the friendship and prevents new requests.`,
-                        () =>
-                          void runAction(
-                            item.user_id,
-                            () => supabase.rpc('block_user', { p_target_user_id: item.user_id }),
-                            'Player blocked.',
-                          ),
-                      )
-                    }
-                  >
-                    Block
-                  </Button>
-                </View>
-                <ComingSoonControl
-                  label="Invite to room"
-                  available={featureAvailability.inviteToRoom}
-                  appearance="chip"
-                  style={styles.inviteStub}
-                />
-              </Card>
-            ))}
+            {friends.map((item) => {
+              const detail = socialDetails[item.user_id];
+              const statusLabel = describeFriendStatus(onlineIds.has(item.user_id), detail);
+              const isInviting = invitingFriendId === item.user_id;
+              return (
+                <Card key={item.user_id} style={styles.personCard}>
+                  {personRow(item, statusLabel, detail)}
+                  <View style={styles.actions}>
+                    <Button
+                      style={styles.actionButton}
+                      variant="secondary"
+                      disabled={busyId === item.user_id}
+                      onPress={() => setInvitingFriendId(isInviting ? null : item.user_id)}
+                    >
+                      {isInviting ? 'Cancel invite' : 'Invite to room'}
+                    </Button>
+                    <Button
+                      style={styles.actionButton}
+                      variant="ghost"
+                      disabled={busyId === item.user_id}
+                      onPress={() =>
+                        confirmAction(
+                          'Remove friend?',
+                          `Remove @${item.username} from your friends?`,
+                          () =>
+                            void runAction(
+                              item.user_id,
+                              () => supabase.rpc('remove_friend', { p_other_user_id: item.user_id }),
+                              'Friend removed.',
+                            ),
+                        )
+                      }
+                    >
+                      Remove
+                    </Button>
+                    <Button
+                      style={styles.actionButton}
+                      variant="ghost"
+                      disabled={busyId === item.user_id}
+                      onPress={() =>
+                        confirmAction(
+                          'Block player?',
+                          `Block @${item.username}? This removes the friendship and prevents new requests.`,
+                          () =>
+                            void runAction(
+                              item.user_id,
+                              () => supabase.rpc('block_user', { p_target_user_id: item.user_id }),
+                              'Player blocked.',
+                            ),
+                        )
+                      }
+                    >
+                      Block
+                    </Button>
+                  </View>
+                  {isInviting ? (
+                    <View style={styles.inviteComposer}>
+                      <TextInput
+                        value={inviteRoomCode}
+                        onChangeText={setInviteRoomCode}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        maxLength={10}
+                        placeholder="10-character room code"
+                        placeholderTextColor={colors.textMuted}
+                        style={styles.input}
+                        accessibilityLabel="Room code for invitation"
+                      />
+                      <Button
+                        disabled={busyId === item.user_id || inviteRoomCode.trim().length !== 10}
+                        onPress={() => void handleSendRoomInvite(item)}
+                      >
+                        Send invite
+                      </Button>
+                    </View>
+                  ) : null}
+                </Card>
+              );
+            })}
           </View>
 
           {blocked.length ? (
@@ -494,6 +657,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontFamily: 'Manrope_800ExtraBold',
   },
+  inviteItemCard: { gap: spacing[2], borderColor: colors.gold },
   inviteCard: { gap: spacing[3] },
   leaderboardCard: { gap: spacing[3] },
   leaderboardRow: {
@@ -530,6 +694,8 @@ const styles = StyleSheet.create({
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing[3], minHeight: 48 },
   avatar: { width: 46, height: 46, borderRadius: 23, borderColor: colors.border, borderWidth: 1 },
   personText: { flex: 1, gap: 2 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  verifiedTag: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_800ExtraBold' },
   personName: {
     color: colors.text,
     fontSize: typography.size.body,
@@ -543,8 +709,8 @@ const styles = StyleSheet.create({
   personCard: { gap: spacing[3], padding: spacing[3] },
   actions: { flexDirection: 'row', gap: spacing[2] },
   actionButton: { flex: 1 },
+  inviteComposer: { gap: spacing[2], paddingTop: spacing[1] },
   online: { color: colors.success },
   offline: { color: colors.textMuted },
   neutralStatus: { color: colors.textMuted },
-  inviteStub: { alignSelf: 'stretch' },
 });

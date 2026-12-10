@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
 import type { LudoPublicView } from '@friendly-clash/game-core';
-import { parseLudoGameView, type ClientMessage, type LobbyView, type ServerPayload } from '@friendly-clash/protocol';
+import {
+  parseLudoGameView,
+  type ClientMessage,
+  type LobbyView,
+  type LudoRuleset,
+  type ServerPayload,
+} from '@friendly-clash/protocol';
 import { Button, Card, Chip, ComingSoonControl, EmptyCollection, Screen } from '@/components';
 import { featureAvailability } from '@/features/featureAvailability';
 import { useAudioPlayer } from 'expo-audio';
@@ -12,6 +18,9 @@ import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
 import { confirmFeedback, tapFeedback } from '@/lib/haptics';
 import { LudoGameScreen } from './LudoGameScreen';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
+import { useLowDataMode } from '@/context/LowDataModeContext';
+import { supabase } from '@/lib/supabase';
+import type { LiveCircleRoom } from '@/lib/database.types';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
 
@@ -21,11 +30,21 @@ type LobbySnapshot = LobbyView;
 
 export function RoomsScreen() {
   const { session, profile } = useAuth();
-  const routeParams = useLocalSearchParams<{ mode?: string }>();
+  const { refreshIntervalMs } = useLowDataMode();
+  const routeParams = useLocalSearchParams<{ mode?: string; code?: string }>();
   const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
+  const [hostRuleset, setHostRuleset] = useState<LudoRuleset>('classic');
+  const [hostAllowSpectators, setHostAllowSpectators] = useState(true);
+  const [hostVisibility, setHostVisibility] = useState<'friends' | 'invite_only'>('friends');
+  const [liveRooms, setLiveRooms] = useState<LiveCircleRoom[]>([]);
+  const [loadingLiveRooms, setLoadingLiveRooms] = useState(false);
   useEffect(() => {
     if (routeParams.mode === 'host' || routeParams.mode === 'join') setGamesMode(routeParams.mode);
-  }, [routeParams.mode]);
+    if (typeof routeParams.code === 'string' && routeParams.code.trim()) {
+      setCode(routeParams.code.trim().toLowerCase());
+      setGamesMode('join');
+    }
+  }, [routeParams.mode, routeParams.code]);
   const client = useMemo(
     () => (runtimeConfig.gameServerUrl ? new CloudflareClient(runtimeConfig.gameServerUrl) : null),
     [],
@@ -222,22 +241,23 @@ export function RoomsScreen() {
     setError(null);
     client.auth.token = session.access_token;
     try {
-      attach(await client.create('ludo'));
+      attach(await client.create('ludo', { ruleset: hostRuleset, allowSpectators: hostAllowSpectators }));
       setNotice('Private room created. Share the code with your friends.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create a room.');
     } finally {
       setBusy(false);
     }
-  }, [attach, client, session?.access_token]);
+  }, [attach, client, hostAllowSpectators, hostRuleset, session?.access_token]);
 
   const joinRoom = useCallback(
-    async (asSpectator = false) => {
+    async (asSpectator = false, explicitCode?: string) => {
       if (!client || !session?.access_token) {
         setError('Sign in and configure the game server first.');
         return;
       }
-      if (!code.trim()) {
+      const targetCode = (explicitCode ?? code).trim().toLowerCase();
+      if (!targetCode) {
         setError('Enter a room code.');
         return;
       }
@@ -245,7 +265,7 @@ export function RoomsScreen() {
       setError(null);
       client.auth.token = session.access_token;
       try {
-        const joined = asSpectator ? await client.joinAsSpectator(code.trim()) : await client.joinById(code.trim());
+        const joined = asSpectator ? await client.joinAsSpectator(targetCode) : await client.joinById(targetCode);
         attach(joined);
         setNotice(joined.role === 'spectator' ? 'You joined as a spectator.' : 'You joined the private room.');
       } catch (cause) {
@@ -265,7 +285,11 @@ export function RoomsScreen() {
     setGame(null);
     setGameScreenVisible(false);
     setSpectator(false);
-    if (active) await active.leave();
+    if (active) {
+      void supabase.rpc('remove_live_room', { p_room_code: active.roomId });
+      await active.leave();
+    }
+    void supabase.rpc('touch_my_activity', { p_activity_status: 'online' });
     if (session?.user.id) await SecureStore.deleteItemAsync(reconnectionStorageKey(session.user.id));
     setNotice('You left the room.');
   }, [session?.user.id]);
@@ -287,6 +311,42 @@ export function RoomsScreen() {
     const timeout = setTimeout(() => setLatestInteraction(null), 2_200);
     return () => clearTimeout(timeout);
   }, [latestInteraction]);
+
+  const refreshLiveRooms = useCallback(async () => {
+    if (!session?.user.id || roomRef.current) return;
+    setLoadingLiveRooms(true);
+    try {
+      const { data, error: rpcError } = await supabase.rpc('get_friends_live_rooms');
+      if (!rpcError && Array.isArray(data)) setLiveRooms(data);
+    } finally {
+      setLoadingLiveRooms(false);
+    }
+  }, [session?.user.id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshLiveRooms();
+      const timer = setInterval(() => void refreshLiveRooms(), refreshIntervalMs);
+      return () => clearInterval(timer);
+    }, [refreshLiveRooms, refreshIntervalMs]),
+  );
+
+  useEffect(() => {
+    if (!room || !lobby || !session?.user.id) return;
+    const activity = lobby.phase === 'playing' ? 'in_match' : 'in_lobby';
+    void supabase.rpc('touch_my_activity', { p_activity_status: activity });
+    if (lobby.hostUserId === session.user.id) {
+      void supabase.rpc('sync_live_room', {
+        p_room_code: room.roomId,
+        p_ruleset: lobby.ruleset,
+        p_visibility: hostVisibility,
+        p_phase: lobby.phase,
+        p_player_count: lobby.players.length,
+        p_max_players: lobby.maxPlayers,
+        p_allow_spectators: lobby.allowSpectators,
+      });
+    }
+  }, [room, lobby, hostVisibility, session?.user.id]);
 
   const send = useCallback((message: ClientMessage) => roomRef.current?.send(message), []);
   const isHost = Boolean(session?.user.id && lobby?.hostUserId === session.user.id);
@@ -356,24 +416,51 @@ export function RoomsScreen() {
                 </View>
                 <Text style={styles.optionLabel}>RULESET</Text>
                 <View style={styles.rulesRow}>
-                  <View style={[styles.ruleTile, styles.ruleTileSelected]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setHostRuleset('classic')}
+                    style={[styles.ruleTile, hostRuleset === 'classic' && styles.ruleTileSelected]}
+                  >
                     <Text style={styles.ruleTileTitle}>Classic</Text>
                     <Text style={styles.muted}>All 4 tokens home</Text>
-                  </View>
-                  <ComingSoonControl
-                    label="Quick Clash"
-                    description="Faster 2-token finish"
-                    available={featureAvailability.quickClash}
-                    appearance="chip"
-                    style={styles.ruleTile}
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setHostRuleset('quick_clash')}
+                    style={[styles.ruleTile, hostRuleset === 'quick_clash' && styles.ruleTileSelected]}
+                  >
+                    <Text style={styles.ruleTileTitle}>Quick Clash</Text>
+                    <Text style={styles.muted}>First 2 tokens home</Text>
+                  </Pressable>
+                </View>
+                <Text style={styles.optionLabel}>VISIBILITY</Text>
+                <View style={styles.chips}>
+                  <Chip
+                    label="Friends circle"
+                    selected={hostVisibility === 'friends'}
+                    onPress={() => setHostVisibility('friends')}
+                  />
+                  <Chip
+                    label="Invite only"
+                    selected={hostVisibility === 'invite_only'}
+                    onPress={() => setHostVisibility('invite_only')}
                   />
                 </View>
-                <ComingSoonControl
-                  label="Allow spectators"
-                  description="Signed-in users with the room code can currently join in read-only spectator mode. Per-room spectator restrictions are coming soon."
-                  available={featureAvailability.roomSpectatorRestrictions}
-                  appearance="switch"
-                />
+                <View style={styles.switchRow}>
+                  <View style={styles.switchCopy}>
+                    <Text style={styles.ruleTileTitle}>Allow spectators</Text>
+                    <Text style={styles.muted}>
+                      When off, only seated players can connect and spectators are blocked.
+                    </Text>
+                  </View>
+                  <Switch
+                    accessibilityLabel="Allow spectators"
+                    value={hostAllowSpectators}
+                    onValueChange={setHostAllowSpectators}
+                    trackColor={{ false: colors.border, true: colors.gold }}
+                    thumbColor={colors.text}
+                  />
+                </View>
                 <Text style={styles.note}>
                   Player limit and turn timer are configured in the room lobby after creation.
                 </Text>
@@ -388,12 +475,55 @@ export function RoomsScreen() {
               <View style={styles.liveSection}>
                 <View style={styles.liveHeader}>
                   <Text style={styles.optionLabel}>LIVE IN YOUR CIRCLE</Text>
-                  <Text style={styles.liveCount}>0 open</Text>
+                  <Text style={styles.liveCount}>{liveRooms.length} open</Text>
                 </View>
-                <EmptyCollection
-                  title="No live rooms to show"
-                  description="Friends' live-room discovery is coming later. You can still join any room with its invite code."
-                />
+                {loadingLiveRooms && liveRooms.length === 0 ? (
+                  <ActivityIndicator color={colors.gold} />
+                ) : liveRooms.length === 0 ? (
+                  <EmptyCollection
+                    title="No live rooms right now"
+                    description="When accepted friends host a Friends circle room, it appears here so you can join in one tap."
+                  />
+                ) : (
+                  liveRooms.map((item) => {
+                    const canJoinAsPlayer = item.phase === 'lobby' && item.player_count < item.max_players;
+                    return (
+                      <Card key={item.room_code} style={styles.liveRoomCard}>
+                        <View style={styles.liveRoomTop}>
+                          <Text style={styles.ruleTileTitle}>{item.host_display_name}'s table</Text>
+                          <Text style={styles.gameTag}>
+                            {item.ruleset === 'quick_clash' ? 'QUICK CLASH' : 'CLASSIC'}
+                          </Text>
+                        </View>
+                        <Text style={styles.muted}>
+                          @{item.host_username} · {item.player_count}/{item.max_players} players ·{' '}
+                          {item.phase === 'lobby' ? 'Waiting in lobby' : 'Match in progress'}
+                        </Text>
+                        <View style={styles.modeSwitch}>
+                          {canJoinAsPlayer ? (
+                            <Button
+                              style={styles.modeButton}
+                              disabled={busy || !client || !session}
+                              onPress={() => void joinRoom(false, item.room_code)}
+                            >
+                              Join Table
+                            </Button>
+                          ) : null}
+                          {item.allow_spectators ? (
+                            <Button
+                              style={styles.modeButton}
+                              variant="secondary"
+                              disabled={busy || !client || !session}
+                              onPress={() => void joinRoom(true, item.room_code)}
+                            >
+                              Watch
+                            </Button>
+                          ) : null}
+                        </View>
+                      </Card>
+                    );
+                  })
+                )}
               </View>
             </>
           ) : (
@@ -454,8 +584,10 @@ export function RoomsScreen() {
             <Card style={styles.card}>
               <Text style={styles.heading}>{lobby.phase === 'lobby' ? 'Waiting room' : 'Match status'}</Text>
               <Text style={styles.muted}>
+                {lobby.ruleset === 'quick_clash' ? 'Quick Clash (2 tokens)' : 'Classic (4 tokens)'} ·{' '}
                 {lobby.players.length} of {lobby.maxPlayers} players ·
-                {lobby.turnTimerSeconds === 0 ? ' No turn timer' : ` ${lobby.turnTimerSeconds}s turns`}
+                {lobby.turnTimerSeconds === 0 ? ' No turn timer' : ` ${lobby.turnTimerSeconds}s turns`} ·{' '}
+                {lobby.allowSpectators ? 'Spectators on' : 'Spectators off'}
               </Text>
               {lobby.players.map((player) => (
                 <View key={player.userId} style={styles.playerRow}>
@@ -507,6 +639,64 @@ export function RoomsScreen() {
                             }
                           />
                         ))}
+                      </View>
+                      <Text style={styles.optionLabel}>Ruleset</Text>
+                      <View style={styles.chips}>
+                        <Chip
+                          label="Classic"
+                          selected={lobby.ruleset === 'classic'}
+                          onPress={() =>
+                            send({
+                              type: 'set_options',
+                              maxPlayers: lobby.maxPlayers,
+                              turnTimerSeconds: lobby.turnTimerSeconds,
+                              ruleset: 'classic',
+                              allowSpectators: lobby.allowSpectators,
+                            })
+                          }
+                        />
+                        <Chip
+                          label="Quick Clash"
+                          selected={lobby.ruleset === 'quick_clash'}
+                          onPress={() =>
+                            send({
+                              type: 'set_options',
+                              maxPlayers: lobby.maxPlayers,
+                              turnTimerSeconds: lobby.turnTimerSeconds,
+                              ruleset: 'quick_clash',
+                              allowSpectators: lobby.allowSpectators,
+                            })
+                          }
+                        />
+                      </View>
+                      <Text style={styles.optionLabel}>Spectators</Text>
+                      <View style={styles.chips}>
+                        <Chip
+                          label="Allowed"
+                          selected={lobby.allowSpectators}
+                          onPress={() =>
+                            send({
+                              type: 'set_options',
+                              maxPlayers: lobby.maxPlayers,
+                              turnTimerSeconds: lobby.turnTimerSeconds,
+                              ruleset: lobby.ruleset,
+                              allowSpectators: true,
+                            })
+                          }
+                        />
+                        <Chip
+                          label="Disabled"
+                          selected={!lobby.allowSpectators}
+                          onPress={() =>
+                            send({
+                              type: 'set_options',
+                              maxPlayers: lobby.maxPlayers,
+                              turnTimerSeconds: lobby.turnTimerSeconds,
+                              ruleset: lobby.ruleset,
+                              allowSpectators: false,
+                            })
+                          }
+                        />
                       </View>
                       <Button onPress={() => send({ type: 'start' })} disabled={!canStart}>
                         Start Ludo
@@ -680,4 +870,8 @@ const styles = StyleSheet.create({
   liveSection: { gap: spacing[2] },
   liveHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   liveCount: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[3] },
+  switchCopy: { flex: 1, gap: 2 },
+  liveRoomCard: { gap: spacing[2] },
+  liveRoomTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
 });

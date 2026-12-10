@@ -8,8 +8,17 @@ export interface LudoPlayer {
   readonly color: LudoPlayerColor;
 }
 
+export type LudoRuleset = 'classic' | 'quick_clash';
+
+export const LUDO_RULESETS: readonly LudoRuleset[] = ['classic', 'quick_clash'] as const;
+
+export function getTokensToWin(ruleset: LudoRuleset = 'classic'): number {
+  return ruleset === 'quick_clash' ? 2 : 4;
+}
+
 export interface LudoOptions {
   readonly players: readonly LudoPlayer[];
+  readonly ruleset?: LudoRuleset;
 }
 
 export type LudoPhase = 'awaiting_roll' | 'awaiting_move' | 'finished';
@@ -21,6 +30,7 @@ export interface LudoPlayerStats {
 }
 
 export interface LudoState {
+  readonly ruleset?: LudoRuleset;
   readonly players: readonly LudoPlayer[];
   /** One four-token array per player. A token position is -1 (yard) through 56 (home). */
   readonly tokens: readonly (readonly number[])[];
@@ -61,6 +71,7 @@ export type LudoEvent =
 
 export interface LudoPublicView {
   readonly gameId: 'ludo';
+  readonly ruleset?: LudoRuleset;
   /** Absent/null in spectator payloads that do not identify a seated viewer. */
   readonly viewerPlayerId?: string | null;
   readonly players: readonly {
@@ -196,7 +207,12 @@ function planMove(state: LudoState, playerIndex: number, tokenIndex: number, rol
     });
   }
 
-  const wouldWin = playerTokens.every((steps, index) => (index === tokenIndex ? toSteps : steps) === 56);
+  const tokensNeeded = getTokensToWin(state.ruleset ?? 'classic');
+  const finishedTokens = playerTokens.reduce(
+    (count, steps, index) => count + ((index === tokenIndex ? toSteps : steps) === 56 ? 1 : 0),
+    0,
+  );
+  const wouldWin = finishedTokens >= tokensNeeded;
 
   return { fromSteps, toSteps, capturedTokens, wouldWin };
 }
@@ -397,7 +413,13 @@ function createInitialState(options: LudoOptions): LudoState {
     throw new LudoRuleError('INVALID_PLAYERS', 'Player IDs and board colors must be valid and unique.');
   }
 
+  const ruleset = options.ruleset ?? 'classic';
+  if (!LUDO_RULESETS.includes(ruleset)) {
+    throw new LudoRuleError('INVALID_ACTION', 'Choose a supported Ludo ruleset.');
+  }
+
   return {
+    ruleset,
     players,
     tokens: players.map(() => Array<number>(TOKEN_COUNT).fill(-1)),
     stats: players.map(() => ({ rolls: 0, sixes: 0, captures: 0 })),
@@ -437,6 +459,7 @@ function getPublicView(state: LudoState, playerId: string): LudoPublicView {
   }
   return {
     gameId: 'ludo',
+    ruleset: state.ruleset ?? 'classic',
     viewerPlayerId: playerId,
     players: state.players.map((player, index) => ({
       id: player.id,
@@ -488,6 +511,7 @@ export const ludoGame: GameModule<LudoOptions, LudoState, LudoAction, LudoPublic
 export function getLudoSpectatorView(state: LudoState, viewerId: string): LudoPublicView {
   return {
     gameId: 'ludo',
+    ruleset: state.ruleset ?? 'classic',
     viewerPlayerId: viewerId,
     players: state.players.map((player, index) => ({
       id: player.id,
