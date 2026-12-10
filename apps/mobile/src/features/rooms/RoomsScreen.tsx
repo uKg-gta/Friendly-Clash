@@ -17,6 +17,7 @@ import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
 import { confirmFeedback, tapFeedback } from '@/lib/haptics';
 import { LudoGameScreen } from './LudoGameScreen';
+import { extractDiceRollFromEvents, type DiceRollRecord } from './diceRollHelper';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { useLowDataMode } from '@/context/LowDataModeContext';
 import { supabase } from '@/lib/supabase';
@@ -56,6 +57,8 @@ export function RoomsScreen() {
   const [game, setGame] = useState<LudoPublicView | null>(null);
   const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
   const [diceRollSequence, setDiceRollSequence] = useState(0);
+  const diceRollSeqRef = useRef(0);
+  const [lastDiceRoll, setLastDiceRoll] = useState<DiceRollRecord | null>(null);
   const [chatMessages, setChatMessages] = useState<import('@friendly-clash/protocol').RoomSocialChatMessage[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [mutedUserIds, setMutedUserIds] = useState<string[]>([]);
@@ -102,6 +105,8 @@ export function RoomsScreen() {
       setGame(null);
       setTurnTimer(null);
       setDiceRollSequence(0);
+      diceRollSeqRef.current = 0;
+      setLastDiceRoll(null);
       setChatMessages([]);
       setUnreadChatCount(0);
       setMutedUserIds([]);
@@ -159,6 +164,11 @@ export function RoomsScreen() {
       joined.onMessage('turn_timed_out', () => setTurnTimer(null));
       joined.onMessage('game_events', ({ events }) => {
         if (events.some((event) => event.type === 'dice_rolled')) setDiceRollSequence((sequence) => sequence + 1);
+        const extractedRoll = extractDiceRollFromEvents(events, diceRollSeqRef.current + 1);
+        if (extractedRoll) {
+          diceRollSeqRef.current = extractedRoll.sequence;
+          setLastDiceRoll(extractedRoll);
+        }
         const hasAction = events.some((event) => event.type === 'dice_rolled' || event.type === 'token_moved');
         const hasMilestone = events.some((event) => event.type === 'token_captured' || event.type === 'game_won');
         if (hasAction || hasMilestone) playSound();
@@ -187,6 +197,7 @@ export function RoomsScreen() {
         setLobby(null);
         setGame(null);
         setTurnTimer(null);
+        setLastDiceRoll(null);
         setGameScreenVisible(false);
         setSpectator(false);
         if (reconnectionKey) void SecureStore.deleteItemAsync(reconnectionKey);
@@ -744,6 +755,7 @@ export function RoomsScreen() {
           lobby={lobby}
           turnTimer={turnTimer}
           diceRollSequence={diceRollSequence}
+          lastDiceRoll={lastDiceRoll}
           currentUserId={session?.user.id ?? ''}
           spectator={spectator}
           chatMessages={chatMessages}
@@ -795,7 +807,14 @@ export function RoomsScreen() {
           hapticsEnabled={hapticsEnabled}
           onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
           onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
-          onRoll={() => send({ type: 'game_action', action: { type: 'roll' } })}
+          onRoll={() => {
+            const sent = send({ type: 'game_action', action: { type: 'roll' } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Tap Roll again in a moment.');
+              return false;
+            }
+            return true;
+          }}
           onMove={(tokenIndex) => send({ type: 'game_action', action: { type: 'move_token', tokenIndex } })}
           onExit={() => void leaveRoom()}
           onBackToRoom={() => setGameScreenVisible(false)}
