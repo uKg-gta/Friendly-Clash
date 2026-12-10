@@ -4,6 +4,7 @@ import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import * as THREE from 'three';
 import { createThreeRenderer } from './createThreeRenderer.js';
 import { createDieFaceDataTexture, createMidnightBackdropDataTexture } from './ludoSceneTextures.js';
+import { getCentralDieDisplay, type DiceRollRecord } from './diceRollHelper';
 
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 import {
@@ -138,6 +139,7 @@ type SceneApi = {
 type Props = {
   game: LudoPublicView;
   diceRollSequence: number;
+  lastDiceRoll?: DiceRollRecord | null;
   cameraPreset: CameraPreset;
   onTokenPress: (tokenIndex: number) => void;
   onError: (error: Error) => void;
@@ -434,7 +436,7 @@ function createScene(
   onGraphicsQualityChange?: (quality: GraphicsQuality) => void,
   onDiagnostics?: (diagnostics: SceneDiagnostics) => void,
 ): SceneApi & {
-  update: (game: LudoPublicView, diceRollSequence: number) => void;
+  update: (game: LudoPublicView, diceRollSequence: number, lastDiceRoll?: DiceRollRecord | null) => void;
   hitTest: (x: number, y: number) => number | null;
   orbit: (dx: number, dy: number) => void;
   zoom: (scale: number) => void;
@@ -937,7 +939,12 @@ function createScene(
     targetBeacon.visible = true;
   };
 
-  const update = (game: LudoPublicView, previousGame: LudoPublicView | null, diceRollSequence: number) => {
+  const update = (
+    game: LudoPublicView,
+    previousGame: LudoPublicView | null,
+    diceRollSequence: number,
+    lastDiceRoll: DiceRollRecord | null = null,
+  ) => {
     const now = Date.now();
     const tokenRecords = game.players.flatMap((player) =>
       player.tokens.map((steps, tokenIndex) => ({
@@ -1053,8 +1060,14 @@ function createScene(
       token.userData.animation = undefined;
     }
 
-    if (diceRollSequence !== lastRollSequence && game.diceValue !== null) {
-      lastRollSequence = diceRollSequence;
+    const centralDie = getCentralDieDisplay({
+      diceValue: game.diceValue,
+      currentPlayerId: game.currentPlayerId,
+      lastDiceRoll,
+    });
+    const activeRollSequence = centralDie.sequence > 0 ? centralDie.sequence : diceRollSequence;
+    if (activeRollSequence !== lastRollSequence && centralDie.value !== null) {
+      lastRollSequence = activeRollSequence;
       const targetEulerByValue: Record<number, THREE.Euler> = {
         1: new THREE.Euler(0, 0, 0),
         2: new THREE.Euler(-Math.PI / 2, 0, 0),
@@ -1063,8 +1076,8 @@ function createScene(
         5: new THREE.Euler(Math.PI / 2, 0, 0),
         6: new THREE.Euler(Math.PI, 0, 0),
       };
-      const targetEuler = targetEulerByValue[game.diceValue] ?? targetEulerByValue[1]!;
-      const activeColor = game.players.find((player) => player.id === game.currentPlayerId)?.color ?? 'blue';
+      const targetEuler = targetEulerByValue[centralDie.value] ?? targetEulerByValue[1]!;
+      const activeColor = game.players.find((player) => player.id === centralDie.playerId)?.color ?? 'blue';
       const startCorners: Record<LudoPlayerColor, readonly [number, number]> = {
         red: [-3.2, -3.2],
         green: [3.2, -3.2],
@@ -1091,7 +1104,7 @@ function createScene(
         targetQuaternion,
         spinAxis: new THREE.Vector3(0.72 + (rollCount % 3) * 0.12, 0.9, 0.46).normalize(),
       };
-      if (game.diceValue === 6) triggerCameraShake(0.075);
+      if (centralDie.value === 6) triggerCameraShake(0.075);
       if (selectedTokenIndex !== null && !game.legalTokenIndices.includes(selectedTokenIndex))
         selectedTokenIndex = null;
     }
@@ -1236,17 +1249,17 @@ function createScene(
   };
   const gameRef: { current: LudoPublicView | null } = { current: null };
   const api: SceneApi & {
-    update: (game: LudoPublicView, diceRollSequence: number) => void;
+    update: (game: LudoPublicView, diceRollSequence: number, lastDiceRoll?: DiceRollRecord | null) => void;
     hitTest: (x: number, y: number) => number | null;
     orbit: (dx: number, dy: number) => void;
     zoom: (scale: number) => void;
   } = {
-    update: (game, diceRollSequence) => {
+    update: (game, diceRollSequence, lastDiceRoll = null) => {
       if (stopped) return;
       try {
         const previousGame = gameRef.current;
         gameRef.current = game;
-        update(game, previousGame, diceRollSequence);
+        update(game, previousGame, diceRollSequence, lastDiceRoll);
       } catch (cause) {
         reportError('LudoScene3D update', cause);
       }
@@ -1490,6 +1503,7 @@ function createScene(
 export function LudoScene3D({
   game,
   diceRollSequence,
+  lastDiceRoll = null,
   cameraPreset,
   onTokenPress,
   onError,
@@ -1500,6 +1514,7 @@ export function LudoScene3D({
   const sceneApi = useRef<ReturnType<typeof createScene> | null>(null);
   const gameRef = useRef(game);
   const diceRollSequenceRef = useRef(diceRollSequence);
+  const lastDiceRollRef = useRef(lastDiceRoll);
   const cameraPresetRef = useRef(cameraPreset);
   const onTokenPressRef = useRef(onTokenPress);
   const graphicsQualityRef = useRef(graphicsQuality);
@@ -1520,13 +1535,14 @@ export function LudoScene3D({
   useEffect(() => {
     gameRef.current = game;
     diceRollSequenceRef.current = diceRollSequence;
+    lastDiceRollRef.current = lastDiceRoll;
     try {
-      sceneApi.current?.update(game, diceRollSequence);
+      sceneApi.current?.update(game, diceRollSequence, lastDiceRoll);
     } catch (cause) {
       const error = cause instanceof Error ? cause : new Error(String(cause));
       onError(new Error(`LudoScene3D update effect: ${error.message}`));
     }
-  }, [game, diceRollSequence, onError]);
+  }, [game, diceRollSequence, lastDiceRoll, onError]);
   useEffect(() => {
     onTokenPressRef.current = onTokenPress;
   }, [onTokenPress]);
@@ -1558,7 +1574,7 @@ export function LudoScene3D({
       sceneApi.current.syncViewport();
     };
     sync();
-    resizeTimers.current = [setTimeout(sync, 60), setTimeout(sync, 180), setTimeout(sync, 380)];
+    resizeTimers.current = [setTimeout(sync, 60), setTimeout(sync, 180), setTimeout(sync, 380), setTimeout(sync, 650)];
   }, []);
   const onContextCreate = useCallback(
     (gl: ExpoWebGLRenderingContext) => {
@@ -1579,7 +1595,7 @@ export function LudoScene3D({
           (diagnostics) => onDiagnosticsRef.current?.(diagnostics),
         );
         sceneApi.current = api;
-        api.update(gameRef.current, diceRollSequenceRef.current);
+        api.update(gameRef.current, diceRollSequenceRef.current, lastDiceRollRef.current);
         api.setOrientation(
           gameRef.current.players.find((p) => p.id === gameRef.current.viewerPlayerId)?.color ?? 'blue',
         );
