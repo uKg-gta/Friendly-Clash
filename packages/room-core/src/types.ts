@@ -48,6 +48,7 @@ export interface RoomSnapshot {
   readonly matchId: string;
   readonly startedAt: number | null;
   readonly endedAt: number | null;
+  readonly resultReason?: 'game_won' | 'turn_timeout_or_auto_play';
   readonly roomCode: string;
   readonly hostUserId: string;
   readonly phase: RoomPhase;
