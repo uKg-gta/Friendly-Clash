@@ -1,18 +1,19 @@
 /**
- * Central availability flags for redesigned UI features that are not enabled yet.
- * Keep false until the matching backend/product phase has been implemented.
+ * Central availability flags for redesigned UI features.
+ * Phase 9B2 features are enabled once backed by authoritative server/database support.
+ * Keep false for future phases (Phase 10 voice chat, Phase 12+ UNO & additional games).
  */
 export const featureAvailability = {
-  quickClash: false,
-  roomSpectatorRestrictions: false,
+  quickClash: true,
+  roomSpectatorRestrictions: true,
   uno: false,
   moreGames: false,
-  liveCircleRooms: false,
-  inviteToRoom: false,
-  unoNotifications: false,
-  avatarPresets: false,
-  roomInviteAlerts: false,
-  lowDataMode: false,
-  friendsTabBadge: false,
+  liveCircleRooms: true,
+  inviteToRoom: true,
+  unoNotifications: true,
+  avatarPresets: true,
+  roomInviteAlerts: true,
+  lowDataMode: true,
+  friendsTabBadge: true,
   voiceChat: false,
 } as const;

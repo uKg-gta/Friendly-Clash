@@ -14,6 +14,7 @@ export function useOwnPresence(userId: string | undefined) {
     const track = async () => {
       if (disposed || !subscribed || !appActive) return;
       await channel.track({ userId, onlineAt: new Date().toISOString() });
+      void supabase.rpc('touch_my_activity', { p_activity_status: 'online' });
     };
 
     channel.subscribe((status) => {
