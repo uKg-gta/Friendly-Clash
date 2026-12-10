@@ -52,6 +52,7 @@ jobs:
         # The deploy pipeline installs it into the Worker; do not expose it to the app.
         env:
           RESULTS_HMAC_SECRET: ${{ secrets.RESULTS_HMAC_SECRET }}
+          ROOM_ADMIN_HMAC_SECRET: ${{ secrets.ROOM_ADMIN_HMAC_SECRET }}
         run: |
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs';
@@ -61,6 +62,7 @@ jobs:
           const supabaseUrl = extra.supabaseUrl;
           const publishableKey = extra.supabasePublishableKey;
           const resultsHmacSecret = process.env.RESULTS_HMAC_SECRET;
+          const roomAdminHmacSecret = process.env.ROOM_ADMIN_HMAC_SECRET;
 
           if (typeof supabaseUrl !== 'string' || !/^https:\/\//.test(supabaseUrl)) {
             throw new Error('apps/mobile/app.json must contain a valid expo.extra.supabaseUrl');
@@ -72,9 +74,16 @@ jobs:
             throw new Error('GitHub Actions secret RESULTS_HMAC_SECRET must contain at least 32 characters.');
           }
 
+          if (typeof roomAdminHmacSecret !== 'string' || roomAdminHmacSecret.length < 32) {
+            throw new Error('GitHub Actions secret ROOM_ADMIN_HMAC_SECRET must contain at least 32 characters.');
+          }
+          if (roomAdminHmacSecret === resultsHmacSecret) {
+            throw new Error('ROOM_ADMIN_HMAC_SECRET must be different from RESULTS_HMAC_SECRET.');
+          }
+
           writeFileSync(
             'apps/cloudflare/.dev.vars',
-            `SUPABASE_URL=${supabaseUrl}\nSUPABASE_PUBLISHABLE_KEY=${publishableKey}\nRESULTS_HMAC_SECRET=${resultsHmacSecret}\n`,
+            `SUPABASE_URL=${supabaseUrl}\nSUPABASE_PUBLISHABLE_KEY=${publishableKey}\nRESULTS_HMAC_SECRET=${resultsHmacSecret}\nROOM_ADMIN_HMAC_SECRET=${roomAdminHmacSecret}\n`,
             { mode: 0o600 },
           );
           NODE

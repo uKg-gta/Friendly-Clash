@@ -132,3 +132,82 @@ test('two authenticated clients join a private room and only receive their own l
   assert.equal(restoredPlayer.connected, true);
   assert.equal(restoredPlayer.color, droppedSnapshot.players.find((player) => player.userId === 'user-b').color);
 });
+
+test('turn timer syncs identical expiresAt across reconnects, transitions, and inactive states', async (t) => {
+  const port = await getFreePort();
+  const server = createGameServer(
+    async (token) => identities.get(token) ?? null,
+    () => 0.1, // rolls 1 (no legal moves from yard -> advances turn)
+  );
+  const rooms = [];
+  await server.listen(port, '127.0.0.1');
+
+  const clientA = new Client(`http://127.0.0.1:${port}`);
+  const clientB = new Client(`http://127.0.0.1:${port}`);
+  clientA.auth.token = 'test-token-a';
+  clientB.auth.token = 'test-token-b';
+
+  t.after(async () => {
+    await Promise.allSettled(rooms.map((room) => room.leave()));
+    await server.gracefullyShutdown(false);
+  });
+
+  const roomA = await clientA.create('ludo');
+  rooms.push(roomA);
+  const roomB = await clientB.joinById(roomA.roomId);
+  rooms.push(roomB);
+
+  // Lobby (inactive timer): sync reports enabled: false, expiresAt: null
+  const lobbyTimerPromise = waitForMessage(roomA, 'turn_timer');
+  roomA.send('sync');
+  const lobbyTimer = await lobbyTimerPromise;
+  assert.deepEqual(lobbyTimer, { enabled: false, playerId: null, expiresAt: null });
+
+  // Configure 30s turn timer and start match
+  const optsLobby = waitForMessage(roomA, 'lobby_state');
+  roomA.send('set_options', { maxPlayers: 2, turnTimerSeconds: 30 });
+  await optsLobby;
+
+  const readyA = waitForMessage(roomA, 'lobby_state');
+  roomA.send('ready', { ready: true });
+  await readyA;
+  const readyB = waitForMessage(roomB, 'lobby_state');
+  roomB.send('ready', { ready: true });
+  await readyB;
+
+  const timerA = waitForMessage(roomA, 'turn_timer');
+  const timerB = waitForMessage(roomB, 'turn_timer');
+  const beforeStart = Date.now();
+  roomA.send('start');
+  const [initialTimerA, initialTimerB] = await Promise.all([timerA, timerB]);
+
+  assert.equal(initialTimerA.enabled, true);
+  assert.equal(initialTimerA.playerId, 'user-a');
+  assert.equal(typeof initialTimerA.expiresAt, 'number');
+  assert.ok(initialTimerA.expiresAt >= beforeStart + 29_000 && initialTimerA.expiresAt <= beforeStart + 32_000);
+  // Both clients receive the exact same authoritative expiry timestamp
+  assert.deepEqual(initialTimerB, initialTimerA);
+
+  // Mid-turn disconnect & reconnect must NOT reset expiresAt
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const oldToken = roomB.reconnectionToken;
+  roomB.reconnection.enabled = false;
+  await roomB.leave(false);
+
+  const rejoinedB = await clientB.reconnect(oldToken);
+  rooms.push(rejoinedB);
+  const syncTimerPromise = waitForMessage(rejoinedB, 'turn_timer');
+  rejoinedB.send('sync');
+  const syncedTimer = await syncTimerPromise;
+  assert.deepEqual(syncedTimer, initialTimerA);
+
+  // Turn transition updates playerId and advances expiresAt
+  const nextTimerA = waitForMessage(roomA, 'turn_timer');
+  const nextTimerB = waitForMessage(rejoinedB, 'turn_timer');
+  roomA.send('game_action', { type: 'roll' });
+  const [transitionedA, transitionedB] = await Promise.all([nextTimerA, nextTimerB]);
+  assert.equal(transitionedA.enabled, true);
+  assert.equal(transitionedA.playerId, 'user-b');
+  assert.ok(transitionedA.expiresAt > initialTimerA.expiresAt);
+  assert.deepEqual(transitionedB, transitionedA);
+});

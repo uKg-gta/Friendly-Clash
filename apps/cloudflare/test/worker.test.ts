@@ -2,21 +2,42 @@ import { exports } from 'cloudflare:workers';
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { RoomSnapshot } from '@friendly-clash/room-core';
 import { verifyResultRequest } from '../../../supabase/functions/record-match-result/signature.ts';
+import { signAdminRequest } from '../src/result-signature.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
 type TestWorkerExports = { LudoRoom: { getByName(name: string): DurableRoomStub } };
+type ResultDeliveryPlan = number | { status: number; retryAfter?: string; body?: string } | { networkError: string };
+
 type TestRoomInternals = {
   initialized: Promise<void>;
   snapshot: RoomSnapshot | null;
   commit(next: RoomSnapshot): void;
   abandonRoom(state: RoomSnapshot): Promise<void>;
+  cleanupFinishedRoom(): Promise<void>;
   ensureMatchResult(state: RoomSnapshot, status: 'finished' | 'abandoned', reason: string, endedAt: number): void;
   flushPendingResults(): Promise<void>;
+  listDeadLetterResults(): Promise<
+    {
+      matchId: string;
+      attempts: number;
+      lastStatus: number | null;
+      failureKind: 'permanent_http_error' | 'retry_exhausted';
+      errorSummary: string;
+      failedAt: number;
+    }[]
+  >;
+  requeueDeadLetterResults(matchId?: string): Promise<number>;
 };
 
-const resultDeliveryStatuses: number[] = [];
-const receivedResults: { body: string; timestamp: string; requestId: string; signature: string }[] = [];
+const resultDeliveryStatuses: ResultDeliveryPlan[] = [];
+const receivedResults: {
+  body: string;
+  timestamp: string;
+  requestId: string;
+  idempotencyKey: string;
+  signature: string;
+}[] = [];
 const testExports = exports as unknown as TestWorkerExports;
 
 type RoomEnvelope = {
@@ -144,12 +165,24 @@ function mockSupabaseUsers(): void {
         body,
         timestamp: request.headers.get('x-fc-timestamp') ?? '',
         requestId: request.headers.get('x-fc-request-id') ?? '',
+        idempotencyKey: request.headers.get('Idempotency-Key') ?? '',
         signature: request.headers.get('x-fc-signature') ?? '',
       });
-      const status = resultDeliveryStatuses.shift() ?? 200;
+      const nextPlan = resultDeliveryStatuses.shift() ?? 200;
+      if (typeof nextPlan === 'object' && 'networkError' in nextPlan) {
+        throw new Error(nextPlan.networkError);
+      }
+      const status = typeof nextPlan === 'number' ? nextPlan : nextPlan.status;
+      const headers = new Headers();
+      if (typeof nextPlan === 'object' && nextPlan.retryAfter) {
+        headers.set('Retry-After', nextPlan.retryAfter);
+      }
       return status >= 200 && status < 300
         ? Response.json({ accepted: true, matchId: request.headers.get('x-fc-request-id') })
-        : new Response('Transient result-writer failure', { status });
+        : new Response(typeof nextPlan === 'object' && nextPlan.body ? nextPlan.body : 'Result-writer failure', {
+            status,
+            headers,
+          });
     }
     if (url.pathname === '/auth/v1/user') {
       return Response.json({ id: user.id });
@@ -874,6 +907,72 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     guest.close(1000, 'Test complete');
   });
 
+  it('preserves the finished match result reason across eviction and room cleanup', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push(200, 200, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const originalTime = Date.now();
+
+    try {
+      await runInDurableObject(stub, async (instance, state) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        const snapshot = room.snapshot;
+        if (!snapshot?.gameState) throw new Error('Expected a started Ludo game.');
+        const gameState = {
+          ...snapshot.gameState,
+          tokens: snapshot.gameState.tokens.map((tokens, index) => (index === 0 ? [56, 56, 56, 55] : tokens)),
+          phase: 'awaiting_move' as const,
+          diceValue: 1,
+          legalTokenIndices: [3],
+        };
+        room.commit({ ...snapshot, gameState, turnDeadlineAt: originalTime - 1 });
+        await state.storage.setAlarm(originalTime - 1);
+      });
+
+      // The alarm completion path records the result with its timeout/auto-play reason.
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(1);
+      const originalPayload = receivedResults[0]!.body;
+      expect(JSON.parse(originalPayload).resultSummary.reason).toBe('turn_timeout_or_auto_play');
+
+      // Durable Object restoration must preserve that exact result payload.
+      await evictDurableObject(stub);
+      const restoredReason = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        return room.snapshot?.resultReason;
+      });
+      expect(restoredReason).toBe('turn_timeout_or_auto_play');
+      expect(receivedResults).toHaveLength(2);
+      expect(receivedResults[1]?.body).toBe(originalPayload);
+
+      // Expiry cleanup may retry the result, but it must keep the original reason and hash.
+      vi.setSystemTime(originalTime + 600_001);
+      await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        await room.cleanupFinishedRoom();
+        await room.flushPendingResults();
+        expect(room.snapshot).toBeNull();
+      });
+      expect(receivedResults).toHaveLength(3);
+      expect(receivedResults[2]?.body).toBe(originalPayload);
+
+      const deadLetters = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        return room.listDeadLetterResults();
+      });
+      expect(deadLetters).toHaveLength(0);
+    } finally {
+      vi.setSystemTime(originalTime);
+      host.close(1000, 'Test complete');
+      guest.close(1000, 'Test complete');
+    }
+  });
+
   it('restores a terminal marker after eviction and completes social cleanup', async () => {
     mockSupabaseUsers();
     const created = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
@@ -1078,6 +1177,417 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     expect(payload.status).toBe('finished');
     expect(payload.resultSummary.winnerId).toBe(payload.players.find((player) => player.won)?.userId);
     expect(payload.players.filter((player) => player.won)).toHaveLength(1);
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('retries temporary network, HTTP 500, and HTTP 429 failures without losing match results', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push({ networkError: 'ECONNRESET' }, 500, { status: 429, retryAfter: '120' }, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const originalTime = Date.now();
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+      await room.abandonRoom(room.snapshot);
+    });
+    expect(receivedResults).toHaveLength(1);
+
+    try {
+      // Attempt 2: HTTP 500 after initial network failure backoff
+      vi.setSystemTime(originalTime + 5_000);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(2);
+
+      // Attempt 3: HTTP 429 with Retry-After: 120
+      vi.setSystemTime(originalTime + 15_000);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(3);
+
+      // Before Retry-After elapses, next_attempt_at must be >= 120s in the future
+      const nextAttemptAt = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as { ctx: DurableObjectState };
+        return (
+          room.ctx.storage.sql
+            .exec<{ next_attempt_at: number }>('SELECT next_attempt_at FROM result_outbox')
+            .toArray()[0]?.next_attempt_at ?? 0
+        );
+      });
+      expect(nextAttemptAt).toBeGreaterThanOrEqual(originalTime + 15_000 + 120_000);
+
+      // Attempt 4: succeeds after Retry-After elapses with stable idempotency key
+      vi.setSystemTime(nextAttemptAt + 1_000);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(4);
+      expect(receivedResults[3]?.idempotencyKey).toBe(receivedResults[0]?.requestId);
+      expect(receivedResults[3]?.requestId).toBe(receivedResults[0]?.requestId);
+    } finally {
+      vi.setSystemTime(originalTime);
+      host.close(1000, 'Test complete');
+      guest.close(1000, 'Test complete');
+    }
+  });
+
+  it('preserves permanent HTTP 4xx failures in dead-letter storage across eviction and supports recovery', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push({ status: 401, body: 'Invalid signature' }, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+      await room.abandonRoom(room.snapshot);
+    });
+
+    // Evict Durable Object to simulate server restart
+    await evictDurableObject(stub);
+
+    const deadLetters = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      return room.listDeadLetterResults();
+    });
+    expect(deadLetters).toHaveLength(1);
+    expect(deadLetters[0]?.failureKind).toBe('permanent_http_error');
+    expect(deadLetters[0]?.lastStatus).toBe(401);
+
+    // Recover from dead-letter queue
+    const requeued = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      return room.requeueDeadLetterResults(deadLetters[0]!.matchId);
+    });
+    expect(requeued).toBe(1);
+    expect(receivedResults).toHaveLength(2);
+    expect(receivedResults[1]?.requestId).toBe(deadLetters[0]?.matchId);
+
+    const remainingDeadLetters = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      return room.listDeadLetterResults();
+    });
+    expect(remainingDeadLetters).toHaveLength(0);
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('moves retry-exhausted results to dead-letter storage instead of deleting them', async () => {
+    mockSupabaseUsers();
+    for (let i = 0; i < 10; i += 1) resultDeliveryStatuses.push(503);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const originalTime = Date.now();
+
+    try {
+      await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+        await room.abandonRoom(room.snapshot);
+      });
+
+      let cursor = originalTime;
+      for (let attempt = 2; attempt <= 10; attempt += 1) {
+        cursor += 4_000_000;
+        vi.setSystemTime(cursor);
+        await runDurableObjectAlarm(stub);
+      }
+
+      const deadLetters = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        return room.listDeadLetterResults();
+      });
+      expect(deadLetters).toHaveLength(1);
+      expect(deadLetters[0]?.failureKind).toBe('retry_exhausted');
+      expect(deadLetters[0]?.attempts).toBe(10);
+    } finally {
+      vi.setSystemTime(originalTime);
+      host.close(1000, 'Test complete');
+      guest.close(1000, 'Test complete');
+    }
+  });
+
+  it('notifies and closes players and spectators on finished-room expiry while preserving results', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push(503, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const spectatorResponse = await exports.default.fetch(
+      `https://friendly-clash.test/api/rooms/${roomCode}/connect?spectator=1`,
+      { headers: { Upgrade: 'websocket', ...bearerHeaders('spectator-token') } },
+    );
+    expect(spectatorResponse.status).toBe(101);
+    const spectator = (spectatorResponse as Response & { webSocket?: WebSocket }).webSocket!;
+    spectator.accept();
+    await waitForMessage(spectator, 'authenticated');
+
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const originalTime = Date.now();
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot?.gameState) throw new Error('Expected a started match.');
+      const winnerId = room.snapshot.players[0]!.userId;
+      const finishedSnapshot: RoomSnapshot = {
+        ...room.snapshot,
+        phase: 'finished',
+        endedAt: originalTime,
+        gameState: { ...room.snapshot.gameState, phase: 'finished', winnerId },
+        social: { ...room.snapshot.social!, lifecycle: 'cleaned' },
+      };
+      room.commit(finishedSnapshot);
+      room.ensureMatchResult(finishedSnapshot, 'finished', 'game_won', originalTime);
+      await room.flushPendingResults();
+    });
+
+    const hostClosedMsg = waitForMessage(host, 'room_closed');
+    const guestClosedMsg = waitForMessage(guest, 'room_closed');
+    const spectatorClosedMsg = waitForMessage(spectator, 'room_closed');
+    const hostCloseEvent = new Promise<CloseEvent>((resolve) =>
+      host.addEventListener('close', resolve, { once: true }),
+    );
+    const guestCloseEvent = new Promise<CloseEvent>((resolve) =>
+      guest.addEventListener('close', resolve, { once: true }),
+    );
+    const spectatorCloseEvent = new Promise<CloseEvent>((resolve) =>
+      spectator.addEventListener('close', resolve, { once: true }),
+    );
+
+    try {
+      vi.setSystemTime(originalTime + 600_001);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+
+      const [hMsg, gMsg, sMsg] = await Promise.all([hostClosedMsg, guestClosedMsg, spectatorClosedMsg]);
+      expect((hMsg.payload as { reason: string }).reason).toBe('finished_expired');
+      expect((gMsg.payload as { reason: string }).reason).toBe('finished_expired');
+      expect((sMsg.payload as { reason: string }).reason).toBe('finished_expired');
+
+      await Promise.all([hostCloseEvent, guestCloseEvent, spectatorCloseEvent]);
+
+      // Repeated cleanup must be idempotent and never corrupt outbox or throw.
+      await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals & { ctx: DurableObjectState };
+        await room.cleanupFinishedRoom();
+        expect(room.snapshot).toBeNull();
+        const outboxCount =
+          room.ctx.storage.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM result_outbox').toArray()[0]
+            ?.count ?? 0;
+        expect(outboxCount).toBe(0); // Flushed on alarm with 200
+      });
+
+      // Reconnecting after expiration is rejected with 404.
+      const afterExpiry = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+        headers: { Upgrade: 'websocket', ...bearerHeaders('host-token') },
+      });
+      expect(afterExpiry.status).toBe(404);
+    } finally {
+      vi.setSystemTime(originalTime);
+    }
+  });
+  it('exposes HMAC-authenticated operator routes with key separation, replay protection, and body limits', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push({ status: 401, body: 'Invalid signature' }, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const resultsSecret = 'friendly-clash-test-results-hmac-secret-32-bytes-min';
+    const adminSecret = 'friendly-clash-test-room-admin-hmac-secret-32-bytes-min';
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+      await room.abandonRoom(room.snapshot);
+    });
+    await evictDurableObject(stub);
+
+    const listPath = `/api/rooms/${roomCode}/dead-letter-results`;
+    const requeuePath = `/api/rooms/${roomCode}/dead-letter-results/requeue`;
+
+    // Unauthenticated requests are rejected with 401 before reading body.
+    const unauthList = await exports.default.fetch(`https://friendly-clash.test${listPath}`);
+    expect(unauthList.status).toBe(401);
+    const unauthRequeue = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      body: 'x'.repeat(2_048),
+    });
+    expect(unauthRequeue.status).toBe(401);
+
+    // Key separation: RESULTS_HMAC_SECRET must NOT authorize operator routes.
+    const wrongKeyTs = String(Math.floor(Date.now() / 1000));
+    const wrongKeyGetSig = await signAdminRequest(resultsSecret, wrongKeyTs, 'req-wrong-get', 'GET', listPath, '');
+    const wrongKeyGetResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': wrongKeyTs,
+        'x-fc-request-id': 'req-wrong-get',
+        'x-fc-signature': wrongKeyGetSig,
+      },
+    });
+    expect(wrongKeyGetResp.status).toBe(401);
+
+    const wrongKeyPostSig = await signAdminRequest(
+      resultsSecret,
+      wrongKeyTs,
+      'req-wrong-post',
+      'POST',
+      requeuePath,
+      '',
+    );
+    const wrongKeyPostResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'x-fc-timestamp': wrongKeyTs,
+        'x-fc-request-id': 'req-wrong-post',
+        'x-fc-signature': wrongKeyPostSig,
+      },
+    });
+    expect(wrongKeyPostResp.status).toBe(401);
+
+    // Expired timestamp is rejected with 401.
+    const expiredTs = String(Math.floor(Date.now() / 1000) - 600);
+    const expiredSig = await signAdminRequest(adminSecret, expiredTs, 'req-expired', 'GET', listPath, '');
+    const expiredResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': expiredTs,
+        'x-fc-request-id': 'req-expired',
+        'x-fc-signature': expiredSig,
+      },
+    });
+    expect(expiredResp.status).toBe(401);
+
+    // Signed GET with ROOM_ADMIN_HMAC_SECRET lists the dead-lettered match result.
+    const listTs = String(Math.floor(Date.now() / 1000));
+    const listSig = await signAdminRequest(adminSecret, listTs, 'req-list-1', 'GET', listPath, '');
+    const listResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': listTs,
+        'x-fc-request-id': 'req-list-1',
+        'x-fc-signature': listSig,
+      },
+    });
+    expect(listResp.status).toBe(200);
+    const listBody = (await listResp.json()) as {
+      roomCode: string;
+      records: { matchId: string; failureKind: string; lastStatus: number | null }[];
+    };
+    expect(listBody.roomCode).toBe(roomCode);
+    expect(listBody.records).toHaveLength(1);
+    expect(listBody.records[0]?.failureKind).toBe('permanent_http_error');
+    expect(listBody.records[0]?.lastStatus).toBe(401);
+
+    // Replaying the exact same signed GET within the 5-minute window is rejected with 401.
+    const replayedGetResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': listTs,
+        'x-fc-request-id': 'req-list-1',
+        'x-fc-signature': listSig,
+      },
+    });
+    expect(replayedGetResp.status).toBe(401);
+
+    // Replaying a GET signature against POST requeue fails with 401.
+    const replayResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'x-fc-timestamp': listTs,
+        'x-fc-request-id': 'req-list-1',
+        'x-fc-signature': listSig,
+      },
+    });
+    expect(replayResp.status).toBe(401);
+
+    // Oversized POST body (> 1,024 bytes) is rejected with 413 even with valid headers.
+    const oversizedBody = JSON.stringify({ matchId: listBody.records[0]!.matchId, padding: 'a'.repeat(1_200) });
+    const oversizedTs = String(Math.floor(Date.now() / 1000));
+    const oversizedSig = await signAdminRequest(
+      adminSecret,
+      oversizedTs,
+      'req-oversized',
+      'POST',
+      requeuePath,
+      oversizedBody,
+    );
+    const oversizedResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-fc-timestamp': oversizedTs,
+        'x-fc-request-id': 'req-oversized',
+        'x-fc-signature': oversizedSig,
+      },
+      body: oversizedBody,
+    });
+    expect(oversizedResp.status).toBe(413);
+
+    // Invalid matchId UUID is rejected with 400.
+    const badBody = JSON.stringify({ matchId: 'not-a-uuid' });
+    const badTs = String(Math.floor(Date.now() / 1000));
+    const badSig = await signAdminRequest(adminSecret, badTs, 'req-bad-id', 'POST', requeuePath, badBody);
+    const badResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-fc-timestamp': badTs,
+        'x-fc-request-id': 'req-bad-id',
+        'x-fc-signature': badSig,
+      },
+      body: badBody,
+    });
+    expect(badResp.status).toBe(400);
+
+    // Valid signed POST requeues and flushes the dead-lettered result.
+    const requeueBody = JSON.stringify({ matchId: listBody.records[0]!.matchId });
+    const requeueTs = String(Math.floor(Date.now() / 1000));
+    const requeueSig = await signAdminRequest(
+      adminSecret,
+      requeueTs,
+      'req-requeue-1',
+      'POST',
+      requeuePath,
+      requeueBody,
+    );
+    const requeueResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-fc-timestamp': requeueTs,
+        'x-fc-request-id': 'req-requeue-1',
+        'x-fc-signature': requeueSig,
+      },
+      body: requeueBody,
+    });
+    expect(requeueResp.status).toBe(200);
+    await expect(requeueResp.json()).resolves.toEqual({ roomCode, requeued: 1 });
+    expect(receivedResults).toHaveLength(2);
+    expect(receivedResults[1]?.requestId).toBe(listBody.records[0]?.matchId);
+
+    // Replaying the exact same signed POST within the 5-minute window is rejected with 401.
+    const replayedPostResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-fc-timestamp': requeueTs,
+        'x-fc-request-id': 'req-requeue-1',
+        'x-fc-signature': requeueSig,
+      },
+      body: requeueBody,
+    });
+    expect(replayedPostResp.status).toBe(401);
+
+    // Follow-up signed GET confirms dead-letter queue is now empty.
+    const verifyTs = String(Math.floor(Date.now() / 1000));
+    const verifySig = await signAdminRequest(adminSecret, verifyTs, 'req-list-2', 'GET', listPath, '');
+    const verifyResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': verifyTs,
+        'x-fc-request-id': 'req-list-2',
+        'x-fc-signature': verifySig,
+      },
+    });
+    expect(verifyResp.status).toBe(200);
+    await expect(verifyResp.json()).resolves.toEqual({ roomCode, records: [] });
+
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
   });

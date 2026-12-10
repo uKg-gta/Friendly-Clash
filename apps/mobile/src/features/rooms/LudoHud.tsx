@@ -4,13 +4,17 @@ import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fon
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
 type DisplayPlayer = LudoPublicView['players'][number] & { name: string; connected: boolean };
+type DockCorner = 'topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft';
 type Props = {
   game: LudoPublicView;
   players: DisplayPlayer[];
   currentUserId: string;
   spectator: boolean;
   turnSecondsRemaining: number | null;
+  turnTimerSeconds?: number;
   showTurnCountdown: boolean;
+  legalMoveDockVisible?: boolean;
+  rotateForViewerSeat?: boolean;
   camera: CameraPreset;
   onCameraChange: (preset: CameraPreset) => void;
   onRoll: () => void;
@@ -23,12 +27,18 @@ const COLORS: Record<LudoPlayerColor, string> = {
   yellow: '#EAB839',
   blue: '#4B7CF0',
 };
-const POSITIONS: Record<LudoPlayerColor, 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'> = {
-  red: 'topLeft',
-  green: 'topRight',
-  blue: 'bottomLeft',
-  yellow: 'bottomRight',
-};
+const CLOCKWISE_COLORS: readonly LudoPlayerColor[] = ['red', 'green', 'yellow', 'blue'];
+const CLOCKWISE_CORNERS: readonly DockCorner[] = ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'];
+
+function getDockCorner(color: LudoPlayerColor, viewerColor: LudoPlayerColor | null, rotate: boolean): DockCorner {
+  const colorIndex = CLOCKWISE_COLORS.indexOf(color);
+  if (!rotate || !viewerColor) return CLOCKWISE_CORNERS[colorIndex] ?? 'bottomRight';
+  const viewerIndex = CLOCKWISE_COLORS.indexOf(viewerColor);
+  // LudoScene3D rotates the board so the viewer's yard always lands at bottomRight (index 2).
+  const offset = (2 - viewerIndex + 4) % 4;
+  return CLOCKWISE_CORNERS[(colorIndex + offset) % 4] ?? 'bottomRight';
+}
+
 const CAMERA_OPTIONS: { key: CameraPreset; label: string }[] = [
   { key: 'isometric', label: '3D Iso' },
   { key: 'cinematic', label: 'Cinematic' },
@@ -40,7 +50,10 @@ export function LudoHud({
   currentUserId,
   spectator,
   turnSecondsRemaining,
+  turnTimerSeconds = 60,
   showTurnCountdown,
+  legalMoveDockVisible = false,
+  rotateForViewerSeat = false,
   camera,
   onCameraChange,
   onRoll,
@@ -55,6 +68,8 @@ export function LudoHud({
     SpaceGrotesk_700Bold,
   });
   const current = players.find((player) => player.id === game.currentPlayerId);
+  const viewerColor = !spectator ? (players.find((player) => player.id === currentUserId)?.color ?? null) : null;
+  const timerDenominator = Math.max(1, turnTimerSeconds);
   const localCanRoll = !spectator && game.currentPlayerId === currentUserId && game.phase === 'awaiting_roll';
   const status =
     game.phase === 'awaiting_move' && current
@@ -93,7 +108,7 @@ export function LudoHud({
         const active = player.id === game.currentPlayerId && game.phase !== 'finished';
         const canRoll = active && localCanRoll && player.id === currentUserId;
         const seconds = active && showTurnCountdown ? turnSecondsRemaining : null;
-        const ratio = seconds === null ? 0 : Math.max(0, Math.min(1, seconds / 15));
+        const ratio = seconds === null ? 0 : Math.max(0, Math.min(1, seconds / timerDenominator));
         const home = player.tokens.filter((step) => step === 56).length;
         const initials =
           player.name
@@ -102,8 +117,18 @@ export function LudoHud({
             .slice(0, 2)
             .map((part) => part[0]?.toUpperCase())
             .join('') || '?';
+        const corner = getDockCorner(player.color, viewerColor, rotateForViewerSeat);
+        const isBottomDock = corner === 'bottomLeft' || corner === 'bottomRight';
         return (
-          <View key={player.id} pointerEvents="box-none" style={[styles.dockPosition, styles[POSITIONS[player.color]]]}>
+          <View
+            key={player.id}
+            pointerEvents="box-none"
+            style={[
+              styles.dockPosition,
+              styles[corner],
+              isBottomDock && legalMoveDockVisible && styles.bottomDockRaised,
+            ]}
+          >
             <View
               style={[
                 styles.dock,
@@ -165,11 +190,13 @@ export function LudoHud({
           </View>
         );
       })}
-      <View pointerEvents="none" style={styles.callout}>
-        <Text numberOfLines={2} style={[styles.calloutText, fontsLoaded && { fontFamily: 'SpaceGrotesk_700Bold' }]}>
-          {status}
-        </Text>
-      </View>
+      {!legalMoveDockVisible ? (
+        <View pointerEvents="none" style={styles.callout}>
+          <Text numberOfLines={2} style={[styles.calloutText, fontsLoaded && { fontFamily: 'SpaceGrotesk_700Bold' }]}>
+            {status}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -194,6 +221,7 @@ const styles = StyleSheet.create({
   topRight: { top: 54, right: 8 },
   bottomLeft: { bottom: 52, left: 8 },
   bottomRight: { bottom: 52, right: 8 },
+  bottomDockRaised: { bottom: 72 },
   dock: {
     minHeight: 58,
     borderRadius: 14,

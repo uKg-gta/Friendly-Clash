@@ -303,17 +303,13 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
   const group = new THREE.Group() as TokenMesh;
   group.userData = { legal: false };
   const colorValue = COLORS[color];
-  const bodyMaterial = sharedMaterial(
-    'pawn-body-material-' + color,
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: colorValue,
-        roughness: 0.22,
-        metalness: 0.28,
-        emissive: YARD_FILL[color],
-        emissiveIntensity: 0.22,
-      }),
-  ) as THREE.MeshStandardMaterial;
+  const bodyMaterial = new THREE.MeshStandardMaterial({
+    color: colorValue,
+    roughness: 0.22,
+    metalness: 0.28,
+    emissive: YARD_FILL[color],
+    emissiveIntensity: 0.22,
+  });
   const profile = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.34, 0.0),
@@ -358,17 +354,13 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
 
   const halo = new THREE.Mesh(
     sharedGeometry('token-halo-geometry', () => new THREE.RingGeometry(0.38, 0.5, 32)),
-    sharedMaterial(
-      'token-halo-material-gold',
-      () =>
-        new THREE.MeshBasicMaterial({
-          color: 0xffe699,
-          transparent: true,
-          opacity: 0,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        }),
-    ),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe699,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
   );
   halo.rotation.x = -Math.PI / 2;
   halo.position.y = 0.025;

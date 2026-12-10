@@ -12,6 +12,12 @@ import {
 
 const RECONNECT_GRACE_SECONDS = 120;
 
+export type TurnTimerPayload = {
+  enabled: boolean;
+  playerId: string | null;
+  expiresAt: number | null;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -40,7 +46,11 @@ function parseAction(value: unknown): ClientLudoAction {
   throw new RoomRuleError('INVALID_ACTION', 'Send a supported Ludo action.');
 }
 
-export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: RandomSource = secureRandom) {
+export function createLudoRoomClass(
+  authenticate: PlayerAuthenticator,
+  rng: RandomSource = secureRandom,
+  now: () => number = Date.now,
+) {
   return class LudoRoom extends Room {
     override maxClients = 4;
     override maxMessagesPerSecond = 12;
@@ -48,6 +58,8 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: Rand
     private readonly authBySession = new Map<string, AuthenticatedPlayer>();
     private roomCode = '';
     private turnTimer: NodeJS.Timeout | null = null;
+    private turnExpiresAt: number | null = null;
+    private turnTimerPlayerId: string | null = null;
 
     override async onCreate(): Promise<void> {
       await this.setPrivate();
@@ -59,6 +71,7 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: Rand
           client.send('lobby_state', this.controller.getLobbySnapshot(this.roomCode));
           const gameState = this.controller.getGameView(player.userId);
           if (gameState) client.send('game_state', gameState);
+          client.send('turn_timer', this.getTurnTimerSnapshot());
         });
       });
 
@@ -129,7 +142,7 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: Rand
         this.controller.setConnected(player.userId, false);
         this.publishLobby();
       }
-      this.allowReconnection(client, RECONNECT_GRACE_SECONDS);
+      void this.allowReconnection(client, RECONNECT_GRACE_SECONDS).catch(() => undefined);
     }
 
     override onReconnect(client: Client): void {
@@ -138,6 +151,8 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: Rand
         this.controller.setConnected(player.userId, true);
         this.publishLobby();
         this.publishGameStates();
+        // Send the existing authoritative turn timer snapshot without resetting the active timer.
+        client.send('turn_timer', this.getTurnTimerSnapshot());
       }
     }
 
@@ -193,6 +208,25 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: Rand
       }
     }
 
+    private getTurnTimerSnapshot(): TurnTimerPayload {
+      const isPlaying = this.controller.getPhase() === 'playing' && !this.controller.isFinished();
+      const currentPlayerId = this.controller.getCurrentPlayerId();
+      if (
+        !isPlaying ||
+        this.turnTimer === null ||
+        this.turnExpiresAt === null ||
+        !this.turnTimerPlayerId ||
+        this.turnTimerPlayerId !== currentPlayerId
+      ) {
+        return { enabled: false, playerId: null, expiresAt: null };
+      }
+      return {
+        enabled: true,
+        playerId: this.turnTimerPlayerId,
+        expiresAt: this.turnExpiresAt,
+      };
+    }
+
     private applyPlayerAction(client: Client, payload: unknown): void {
       const player = this.playerFor(client);
       const action = parseAction(payload);
@@ -202,30 +236,37 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: Rand
       this.broadcast('game_events', { events });
       this.publishGameStates();
 
-      if (this.controller.isFinished()) this.clearTurnTimer();
-      else if (
+      if (this.controller.isFinished()) {
+        this.clearTurnTimer();
+        this.broadcast('turn_timer', { enabled: false, playerId: null, expiresAt: null });
+      } else if (
         this.controller.getCurrentPlayerId() !== previousPlayerId ||
         previousPhase === 'awaiting_move' ||
         events.some((event: LudoEvent) => event.type === 'extra_turn')
-      )
+      ) {
         this.startTurnTimer();
+      }
     }
 
     private startTurnTimer(): void {
       this.clearTurnTimer();
       const seconds = this.controller.getTurnTimerSeconds();
       const playerId = this.controller.getCurrentPlayerId();
-      if (!playerId || seconds === 0 || this.controller.getPhase() !== 'playing') {
+      if (!playerId || seconds === 0 || this.controller.getPhase() !== 'playing' || this.controller.isFinished()) {
         this.broadcast('turn_timer', { enabled: false, playerId: null, expiresAt: null });
         return;
       }
 
-      this.turnTimer = setTimeout(() => this.expireTurn(playerId), seconds * 1000);
-      this.broadcast('turn_timer', { enabled: true, playerId, expiresAt: Date.now() + seconds * 1000 });
+      const durationMs = seconds * 1000;
+      const expiresAt = now() + durationMs;
+      this.turnExpiresAt = expiresAt;
+      this.turnTimerPlayerId = playerId;
+      this.turnTimer = setTimeout(() => this.expireTurn(playerId), durationMs);
+      this.broadcast('turn_timer', this.getTurnTimerSnapshot());
     }
 
     private expireTurn(expectedPlayerId: string): void {
-      this.turnTimer = null;
+      this.clearTurnTimer();
       if (this.controller.getPhase() !== 'playing' || this.controller.getCurrentPlayerId() !== expectedPlayerId) return;
 
       try {
@@ -242,13 +283,19 @@ export function createLudoRoomClass(authenticate: PlayerAuthenticator, rng: Rand
         });
       }
 
-      if (this.controller.isFinished()) this.clearTurnTimer();
-      else this.startTurnTimer();
+      if (this.controller.isFinished()) {
+        this.clearTurnTimer();
+        this.broadcast('turn_timer', { enabled: false, playerId: null, expiresAt: null });
+      } else {
+        this.startTurnTimer();
+      }
     }
 
     private clearTurnTimer(): void {
       if (this.turnTimer) clearTimeout(this.turnTimer);
       this.turnTimer = null;
+      this.turnExpiresAt = null;
+      this.turnTimerPlayerId = null;
     }
   };
 }

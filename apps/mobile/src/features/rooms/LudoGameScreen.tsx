@@ -98,6 +98,17 @@ function LudoGameScreenContent({
   const [fullReactionTrayVisible, setFullReactionTrayVisible] = useState(false);
   const [actionTargetId, setActionTargetId] = useState<string | null>(null);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  const [checkingBlockUserId, setCheckingBlockUserId] = useState<string | null>(null);
+  const blockCheckSeqRef = useRef(0);
+  useEffect(() => {
+    blockCheckSeqRef.current += 1;
+    setBlockedUserIds([]);
+    setActionTargetId(null);
+    setCheckingBlockUserId(null);
+    return () => {
+      blockCheckSeqRef.current += 1;
+    };
+  }, [lobby?.roomCode]);
   const [sceneError, setSceneError] = useState<{ message: string; stack?: string } | null>(null);
   const [sceneErrorDismissed, setSceneErrorDismissed] = useState(false);
   const [board3dEnabled, setBoard3dEnabled] = useState(false);
@@ -244,16 +255,23 @@ function LudoGameScreenContent({
   }, [chatVisible, chatMessages, onChatRead]);
 
   const openPlayerActions = (playerId: string) => {
+    const seq = ++blockCheckSeqRef.current;
     setActionTargetId(playerId);
+    setCheckingBlockUserId(playerId);
     void onCheckBlockedUser(playerId)
       .then((blocked) => {
+        if (blockCheckSeqRef.current !== seq) return;
         setBlockedUserIds((current) =>
           blocked ? [...new Set([...current, playerId])] : current.filter((id) => id !== playerId),
         );
       })
-      .catch((error) =>
-        Alert.alert('Privacy status unavailable', error instanceof Error ? error.message : 'Try again.'),
-      );
+      .catch((error) => {
+        if (blockCheckSeqRef.current !== seq) return;
+        Alert.alert('Privacy status unavailable', error instanceof Error ? error.message : 'Try again.');
+      })
+      .finally(() => {
+        if (blockCheckSeqRef.current === seq) setCheckingBlockUserId(null);
+      });
   };
 
   const updateChatDraft = (value: string) =>
@@ -336,7 +354,7 @@ function LudoGameScreenContent({
                     game={game}
                     currentUserId={currentUserId}
                     spectator={spectator}
-                    reducedMotion={false}
+                    reducedMotion={reducedMotion}
                     onTokenPress={onMove}
                   />
                 </View>
@@ -407,7 +425,10 @@ function LudoGameScreenContent({
               currentUserId={currentUserId}
               spectator={spectator}
               turnSecondsRemaining={turnSecondsRemaining}
+              turnTimerSeconds={lobby?.turnTimerSeconds ?? 60}
               showTurnCountdown={showTurnCountdown}
+              legalMoveDockVisible={game.phase === 'awaiting_move' && isMyTurn}
+              rotateForViewerSeat={getLudoBoardMode(sceneError, board3dEnabled) === '3d'}
               camera={camera}
               onCameraChange={setCamera}
               onRoll={onRoll}
@@ -546,9 +567,10 @@ function LudoGameScreenContent({
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                style={styles.playerActionButton}
+                disabled={checkingBlockUserId === actionTargetId}
+                style={[styles.playerActionButton, checkingBlockUserId === actionTargetId && { opacity: 0.5 }]}
                 onPress={() => {
-                  if (!actionTargetId) return;
+                  if (!actionTargetId || checkingBlockUserId === actionTargetId) return;
                   const blocked = !blockedUserIds.includes(actionTargetId);
                   void onBlockUser(actionTargetId, blocked)
                     .then(() => {
@@ -562,7 +584,11 @@ function LudoGameScreenContent({
                 }}
               >
                 <Text style={styles.playerActionText}>
-                  {blockedUserIds.includes(actionTargetId ?? '') ? 'UNBLOCK' : 'BLOCK'}
+                  {checkingBlockUserId === actionTargetId
+                    ? 'CHECKING…'
+                    : blockedUserIds.includes(actionTargetId ?? '')
+                      ? 'UNBLOCK'
+                      : 'BLOCK'}
                 </Text>
               </Pressable>
               <Pressable

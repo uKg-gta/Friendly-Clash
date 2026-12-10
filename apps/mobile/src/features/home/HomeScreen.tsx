@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Avatar, Button, Card, ComingSoonControl, EmptyCollection, Screen } from '@/components';
 import { useAuth } from '@/context/AuthContext';
@@ -9,15 +9,20 @@ import { supabase } from '@/lib/supabase';
 import type { FriendConnection } from '@/lib/database.types';
 import { colors, radii, spacing, typography } from '@/theme';
 
-function initials(name: string) {
+function initials(name: string | null | undefined) {
   return (
-    name
+    String(name ?? '')
       .trim()
       .split(/\s+/)
       .slice(0, 2)
       .map((part) => part[0]?.toUpperCase() ?? '')
       .join('') || 'P'
   );
+}
+
+function avatarUrl(path: string | null | undefined) {
+  if (!path) return null;
+  return supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
 }
 
 export default function HomeScreen() {
@@ -35,7 +40,7 @@ export default function HomeScreen() {
           const { data, error } = await supabase.rpc('get_friend_connections');
           if (error) throw error;
           if (active) {
-            setFriends((data ?? []).filter((item) => item.status === 'accepted'));
+            setFriends((Array.isArray(data) ? data : []).filter((item) => item.status === 'accepted'));
             setFriendsLoadError(false);
           }
         } catch {
@@ -56,7 +61,8 @@ export default function HomeScreen() {
 
   const friendIds = useMemo(() => friends.map((friend) => friend.user_id), [friends]);
   const onlineIds = useFriendPresence(friendIds);
-  const firstName = profile?.display_name.trim().split(/\s+/)[0] || 'Player';
+  const firstName = profile?.display_name?.trim().split(/\s+/)[0] || 'Player';
+  const selfAvatarUrl = avatarUrl(profile?.avatar_path);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
@@ -70,7 +76,11 @@ export default function HomeScreen() {
           </Text>
           <Text style={styles.sub}>Your people. Your games. Your moment.</Text>
         </View>
-        <Avatar initials={initials(profile?.display_name ?? 'Player')} size={54} />
+        {selfAvatarUrl ? (
+          <Image source={{ uri: selfAvatarUrl }} style={styles.selfAvatar} />
+        ) : (
+          <Avatar initials={initials(profile?.display_name ?? 'Player')} size={54} />
+        )}
       </View>
 
       <Card style={styles.hero}>
@@ -87,7 +97,10 @@ export default function HomeScreen() {
         <Text style={styles.heroTitle}>Game night{'\n'}starts here.</Text>
         <Text style={styles.heroBody}>Create a private room for your circle or join a table with a code.</Text>
         <View style={styles.heroActions}>
-          <Button style={styles.createButton} onPress={() => router.push('/(tabs)/games')}>
+          <Button
+            style={styles.createButton}
+            onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'host' } })}
+          >
             Create a room
           </Button>
           <Button
@@ -115,7 +128,10 @@ export default function HomeScreen() {
           <Text style={styles.gameTitle}>3D Ludo</Text>
           <Text style={styles.muted}>3D board · 2–4 players</Text>
           <Text style={styles.ready}>● READY TO PLAY</Text>
-          <Button variant="secondary" onPress={() => router.push('/(tabs)/games')}>
+          <Button
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'host' } })}
+          >
             Open game rooms
           </Button>
         </Card>
@@ -162,9 +178,17 @@ export default function HomeScreen() {
         <Card style={styles.circleCard}>
           {friends.slice(0, 3).map((friend) => {
             const online = onlineIds.has(friend.user_id);
+            const friendAvatar = avatarUrl(friend.avatar_path);
             return (
               <View key={friend.user_id} style={styles.friendRow}>
-                <Avatar initials={initials(friend.display_name)} size={40} online={online} />
+                {friendAvatar ? (
+                  <View style={styles.friendAvatarWrap}>
+                    <Image source={{ uri: friendAvatar }} style={styles.friendAvatar} />
+                    {online ? <View style={styles.friendOnlineDot} /> : null}
+                  </View>
+                ) : (
+                  <Avatar initials={initials(friend.display_name)} size={40} online={online} />
+                )}
                 <View style={styles.friendCopy}>
                   <Text style={styles.friendName}>{friend.display_name}</Text>
                   <Text style={[styles.friendStatus, online ? styles.online : styles.offline]}>
@@ -186,6 +210,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[3] },
   topCopy: { flex: 1, gap: 3 },
+  selfAvatar: { width: 54, height: 54, borderRadius: 27, borderColor: colors.gold, borderWidth: 1 },
   eyebrow: { color: colors.gold, fontSize: 11, letterSpacing: 2, fontFamily: 'Manrope_800ExtraBold' },
   heading: { color: colors.text, fontSize: typography.size.heading, fontFamily: 'Manrope_800ExtraBold', marginTop: 5 },
   sub: { color: colors.textMuted, fontSize: typography.size.sm, fontFamily: 'Manrope_400Regular' },
@@ -254,6 +279,19 @@ const styles = StyleSheet.create({
   circleCard: { gap: spacing[3] },
   loadingCard: { minHeight: 96, justifyContent: 'center', alignItems: 'center' },
   friendRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  friendAvatarWrap: { width: 40, height: 40 },
+  friendAvatar: { width: 40, height: 40, borderRadius: 20, borderColor: colors.gold, borderWidth: 1 },
+  friendOnlineDot: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.success,
+    borderWidth: 2,
+    borderColor: colors.background,
+  },
   friendCopy: { flex: 1, gap: 3 },
   friendName: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
   friendStatus: { fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },

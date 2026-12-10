@@ -55,6 +55,14 @@ export type ServerMessage =
     }
   | { readonly type: 'social_closed'; readonly payload: { readonly reason: 'match_finished' } }
   | {
+      readonly type: 'room_closed';
+      readonly payload: {
+        readonly reason: 'finished_expired' | 'room_abandoned';
+        readonly roomCode: string;
+        readonly message: string;
+      };
+    }
+  | {
       readonly type: 'room_error';
       readonly payload: { readonly code: string; readonly message: string; readonly retryAfterMs?: number };
     };

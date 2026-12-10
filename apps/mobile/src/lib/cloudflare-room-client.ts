@@ -4,6 +4,17 @@ type LeaveCallback = () => void;
 
 const RECONNECT_GRACE_MS = 120_000;
 
+async function readJsonSafe<T extends Record<string, unknown>>(response: Response): Promise<T> {
+  const text = await response.text();
+  if (!text) return {} as T;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === 'object' && parsed !== null ? (parsed as T) : ({} as T);
+  } catch {
+    return {} as T;
+  }
+}
+
 export class CloudflareRoom {
   readonly roomId: string;
   private currentRole: 'player' | 'spectator' = 'player';
@@ -65,9 +76,9 @@ export class CloudflareRoom {
       `${this.serverUrl.replace(/\/$/, '')}/api/rooms/${encodeURIComponent(this.roomId)}/block?targetUserId=${encodeURIComponent(targetUserId)}`,
       { headers: { Authorization: `Bearer ${this.accessToken()}` } },
     );
-    const result = (await response.json()) as { blocked?: boolean; error?: string };
+    const result = await readJsonSafe<{ blocked?: boolean; error?: string }>(response);
     if (!response.ok || typeof result.blocked !== 'boolean') {
-      throw new Error(result.error ?? 'Could not verify this block setting.');
+      throw new Error(result.error ?? `Could not verify this block setting (HTTP ${response.status}).`);
     }
     return result.blocked;
   }
@@ -84,22 +95,31 @@ export class CloudflareRoom {
         body: JSON.stringify({ targetUserId, blocked }),
       },
     );
-    const result = (await response.json()) as { error?: string };
-    if (!response.ok) throw new Error(result.error ?? 'Could not update this block setting.');
+    const result = await readJsonSafe<{ error?: string }>(response);
+    if (!response.ok) throw new Error(result.error ?? `Could not update this block setting (HTTP ${response.status}).`);
   }
 
   async leave(): Promise<void> {
     this.intentionalLeave = true;
     this.reconnecting = false;
-    if (this.socket?.readyState === WebSocket.OPEN) {
-      try {
-        this.socket.send(JSON.stringify({ type: 'leave_room' } satisfies ClientMessage));
-      } catch {
-        // Closing the transport is still sufficient for a disconnect.
-      }
-      this.socket.close(1000, 'Left room');
-    }
+    const activeSocket = this.socket;
     this.socket = null;
+    if (activeSocket) {
+      if (activeSocket.readyState === WebSocket.OPEN) {
+        try {
+          activeSocket.send(JSON.stringify({ type: 'leave_room' } satisfies ClientMessage));
+        } catch {
+          // Closing the transport is still sufficient for a disconnect.
+        }
+      }
+      if (activeSocket.readyState === WebSocket.OPEN || activeSocket.readyState === WebSocket.CONNECTING) {
+        try {
+          activeSocket.close(1000, 'Left room');
+        } catch {
+          // Ignore close errors on partially initialized sockets.
+        }
+      }
+    }
     this.notify(this.leaveListeners);
   }
 
@@ -159,6 +179,28 @@ export class CloudflareRoom {
           for (const listener of listeners) listener(envelope.payload);
         }
 
+        if (envelope.type === 'room_closed') {
+          const payload =
+            typeof envelope.payload === 'object' && envelope.payload !== null
+              ? (envelope.payload as { message?: unknown })
+              : {};
+          this.intentionalLeave = true;
+          this.reconnecting = false;
+          if (!settled) {
+            settled = true;
+            reject(new Error(typeof payload.message === 'string' ? payload.message : 'This room has closed.'));
+          }
+          const activeSocket = this.socket;
+          this.socket = null;
+          try {
+            activeSocket?.close(1000, 'Room closed');
+          } catch {
+            // Ignore close errors if the server already closed the socket.
+          }
+          this.notify(this.leaveListeners);
+          return;
+        }
+
         if (envelope.type === 'room_error' && this.hasConnected) {
           const payload =
             typeof envelope.payload === 'object' && envelope.payload !== null
@@ -168,6 +210,7 @@ export class CloudflareRoom {
           if (
             code === 'RECONNECT_EXPIRED' ||
             code === 'ROOM_NOT_FOUND' ||
+            code === 'ROOM_EXPIRED' ||
             code === 'MATCH_ALREADY_STARTED' ||
             code === 'AUTH_FAILED' ||
             code === 'PLAYER_ALREADY_CONNECTED'
@@ -260,8 +303,10 @@ export class CloudflareClient {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + this.auth.token },
     });
-    const result = (await response.json()) as { roomCode?: string; error?: string };
-    if (!response.ok || !result.roomCode) throw new Error(result.error ?? 'Could not create a private room.');
+    const result = await readJsonSafe<{ roomCode?: string; error?: string }>(response);
+    if (!response.ok || !result.roomCode) {
+      throw new Error(result.error ?? `Could not create a private room (HTTP ${response.status}).`);
+    }
     const room = new CloudflareRoom(this.serverUrl, result.roomCode, () => this.auth.token);
     await room.ready;
     return room;

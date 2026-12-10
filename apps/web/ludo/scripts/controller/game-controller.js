@@ -129,9 +129,9 @@ export function createGameController(deps) {
     if (resolution.forfeited) {
       sound.playForfeit();
       showToast(PLAYERS[pIdx].name + ' rolled three 6s — turn forfeited!');
-      triggerAvatarReaction(pIdx, '😮');
       logGameEvent('FORFEIT', PLAYERS[pIdx].name + ' hit 3 consecutive 6s. No move allowed; turn forfeited.', 'forfeit');
       updateUI();
+      triggerAvatarReaction(pIdx, '😮');
       scheduleTurnAdvance(950, onLandCallback);
       return;
     }
@@ -274,12 +274,12 @@ export function createGameController(deps) {
     state.phase = 'victory';
     sound.playVictory();
     spawnVictoryConfetti();
-    PLAYERS.forEach((_, idx) => {
-      triggerAvatarReaction(idx, idx === pIdx ? '🎉' : '👏');
-    });
     logGameEvent('VICTORY', `${PLAYERS[pIdx].name} won the match!`, 'win');
     showToast(`${PLAYERS[pIdx].name} wins the match!`);
     updateUI();
+    PLAYERS.forEach((_, idx) => {
+      triggerAvatarReaction(idx, idx === pIdx ? '🎉' : '👏');
+    });
 
     const victoryGeneration = generation;
     victoryModalTimer = setTimeout(() => {
