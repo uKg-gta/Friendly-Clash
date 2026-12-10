@@ -920,18 +920,15 @@ describe('Friendly Clash Cloudflare room Worker', () => {
         await room.initialized;
         const snapshot = room.snapshot;
         if (!snapshot?.gameState) throw new Error('Expected a started Ludo game.');
-        const winnerId = snapshot.players[0]!.userId;
-        const finishedSnapshot: RoomSnapshot = {
-          ...snapshot,
-          phase: 'finished',
-          endedAt: originalTime,
-          turnDeadlineAt: null,
-          resultReason: 'turn_timeout_or_auto_play',
-          gameState: { ...snapshot.gameState, phase: 'finished', winnerId },
-          social: { ...snapshot.social!, lifecycle: 'terminal' },
+        const gameState = {
+          ...snapshot.gameState,
+          tokens: snapshot.gameState.tokens.map((tokens, index) => (index === 0 ? [56, 56, 56, 55] : tokens)),
+          phase: 'awaiting_move' as const,
+          diceValue: 1,
+          legalTokenIndices: [3],
         };
-        room.commit(finishedSnapshot);
-        await state.storage.setAlarm(originalTime);
+        room.commit({ ...snapshot, gameState, turnDeadlineAt: originalTime - 1 });
+        await state.storage.setAlarm(originalTime - 1);
       });
 
       // The alarm completion path records the result with its timeout/auto-play reason.
