@@ -907,12 +907,9 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     guest.close(1000, 'Test complete');
   });
 
-  it('does not re-enqueue a conflicting match result during finished-room cleanup', async () => {
+  it('preserves the finished match result reason across eviction and room cleanup', async () => {
     mockSupabaseUsers();
-    resultDeliveryStatuses.push(
-      200,
-      { status: 409, body: 'The match identifier was already recorded with a different result.' },
-    );
+    resultDeliveryStatuses.push(200, 200, 200);
     const { roomCode, host, guest } = await createStartedRoom();
     const stub = testExports.LudoRoom.getByName(roomCode);
     const originalTime = Date.now();
@@ -929,6 +926,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
           phase: 'finished',
           endedAt: originalTime,
           turnDeadlineAt: null,
+          resultReason: 'turn_timeout_or_auto_play',
           gameState: { ...snapshot.gameState, phase: 'finished', winnerId },
           social: { ...snapshot.social!, lifecycle: 'terminal' },
         };
@@ -939,16 +937,25 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       // The alarm completion path records the result with its timeout/auto-play reason.
       expect(await runDurableObjectAlarm(stub)).toBe(true);
       expect(receivedResults).toHaveLength(1);
-      const firstPayload = JSON.parse(receivedResults[0]!.body) as {
-        resultSummary: { reason: string };
-      };
-      expect(firstPayload.resultSummary.reason).toBe('turn_timeout_or_auto_play');
+      const originalPayload = receivedResults[0]!.body;
+      expect(JSON.parse(originalPayload).resultSummary.reason).toBe('turn_timeout_or_auto_play');
 
-      // After the finished-room TTL, cleanup must not rebuild the same match with
-      // a different reason and provoke a permanent idempotency conflict in Supabase.
+      // Durable Object restoration must preserve that exact result payload.
+      await evictDurableObject(stub);
+      const restoredReason = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        return room.snapshot?.resultReason;
+      });
+      expect(restoredReason).toBe('turn_timeout_or_auto_play');
+      expect(receivedResults).toHaveLength(2);
+      expect(receivedResults[1]?.body).toBe(originalPayload);
+
+      // Expiry cleanup may retry the result, but it must keep the original reason and hash.
       vi.setSystemTime(originalTime + 600_001);
       expect(await runDurableObjectAlarm(stub)).toBe(true);
-      expect(receivedResults).toHaveLength(1);
+      expect(receivedResults).toHaveLength(3);
+      expect(receivedResults[2]?.body).toBe(originalPayload);
 
       const deadLetters = await runInDurableObject(stub, async (instance) => {
         const room = instance as unknown as TestRoomInternals;
