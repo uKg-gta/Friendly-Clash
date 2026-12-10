@@ -274,3 +274,42 @@ test('generated legal play preserves invariants and terminates for two, three, a
     }
   }
 });
+
+test('Quick Clash ruleset wins when two tokens reach home while Classic requires four', () => {
+  const players = [
+    { id: 'p1', color: 'red' },
+    { id: 'p2', color: 'green' },
+  ];
+  const classicBase = ludoGame.createInitialState({ players, ruleset: 'classic' });
+  const quickBase = ludoGame.createInitialState({ players, ruleset: 'quick_clash' });
+  assert.equal(classicBase.ruleset, 'classic');
+  assert.equal(quickBase.ruleset, 'quick_clash');
+
+  const nearTwoHome = {
+    tokens: [
+      [56, 55, -1, -1],
+      [-1, -1, -1, -1],
+    ],
+    phase: 'awaiting_move',
+    diceValue: 1,
+    legalTokenIndices: [1],
+  };
+
+  const classicMove = ludoGame.applyAction(
+    { ...classicBase, ...nearTwoHome },
+    { type: 'move_token', playerId: 'p1', tokenIndex: 1 },
+    () => 0,
+  );
+  assert.equal(ludoGame.isFinished(classicMove.state), false);
+  assert.equal(classicMove.state.winnerId, null);
+
+  const quickMove = ludoGame.applyAction(
+    { ...quickBase, ...nearTwoHome },
+    { type: 'move_token', playerId: 'p1', tokenIndex: 1 },
+    () => 0,
+  );
+  assert.equal(ludoGame.isFinished(quickMove.state), true);
+  assert.equal(quickMove.state.winnerId, 'p1');
+  assert.ok(quickMove.events.some((event) => event.type === 'game_won' && event.playerId === 'p1'));
+  assert.equal(ludoGame.getPublicView(quickMove.state, 'p1').ruleset, 'quick_clash');
+});

@@ -8,6 +8,7 @@ test('accepts every supported client message shape', () => {
     { type: 'sync' },
     { type: 'ready', ready: true },
     { type: 'set_options', maxPlayers: 4, turnTimerSeconds: 60 },
+    { type: 'set_options', maxPlayers: 2, turnTimerSeconds: 30, ruleset: 'quick_clash', allowSpectators: false },
     { type: 'start' },
     { type: 'game_action', action: { type: 'roll' } },
     { type: 'game_action', action: { type: 'move_token', tokenIndex: 3 } },
@@ -34,6 +35,8 @@ test('rejects unsupported room option values at the protocol boundary', () => {
     { type: 'set_options', maxPlayers: 2, turnTimerSeconds: 15 },
     { type: 'set_options', maxPlayers: Number.NaN, turnTimerSeconds: 30 },
     { type: 'set_options', maxPlayers: 2.5, turnTimerSeconds: 30 },
+    { type: 'set_options', maxPlayers: 4, turnTimerSeconds: 60, ruleset: 'blitz' },
+    { type: 'set_options', maxPlayers: 4, turnTimerSeconds: 60, allowSpectators: 'no' },
   ]) {
     assert.equal(parseClientMessage(message), null);
   }

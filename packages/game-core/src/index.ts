@@ -7,7 +7,7 @@ export {
   getTrackIndex,
   isSafeTrackIndex,
 } from './ludo/board.js';
-export { LudoRuleError, ludoGame } from './ludo/ludo.js';
+export { LUDO_RULESETS, LudoRuleError, getTokensToWin, ludoGame } from './ludo/ludo.js';
 export type {
   LudoAction,
   LudoErrorCode,
@@ -18,6 +18,7 @@ export type {
   LudoPlayerStats,
   LudoPublicView,
   LudoResult,
+  LudoRuleset,
   LudoState,
 } from './ludo/ludo.js';
 export {

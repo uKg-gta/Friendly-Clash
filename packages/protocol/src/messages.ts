@@ -1,11 +1,18 @@
-import type { LudoEvent, LudoPublicView } from '@friendly-clash/game-core';
+import type { LudoEvent, LudoPublicView, LudoRuleset } from '@friendly-clash/game-core';
+export type { LudoRuleset } from '@friendly-clash/game-core';
 import type { LobbyView, RoomSocialChatMessage, RoomSocialInteraction } from '@friendly-clash/room-core';
 export type { LobbyView, LobbyPlayer, RoomSocialChatMessage, RoomSocialInteraction } from '@friendly-clash/room-core';
 
 export type ClientMessage =
   | { readonly type: 'sync' }
   | { readonly type: 'ready'; readonly ready: boolean }
-  | { readonly type: 'set_options'; readonly maxPlayers: 2 | 3 | 4; readonly turnTimerSeconds: 0 | 30 | 45 | 60 | 90 }
+  | {
+      readonly type: 'set_options';
+      readonly maxPlayers: 2 | 3 | 4;
+      readonly turnTimerSeconds: 0 | 30 | 45 | 60 | 90;
+      readonly ruleset?: LudoRuleset;
+      readonly allowSpectators?: boolean;
+    }
   | { readonly type: 'start' }
   | {
       readonly type: 'game_action';
@@ -90,12 +97,16 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
           value.turnTimerSeconds === 30 ||
           value.turnTimerSeconds === 45 ||
           value.turnTimerSeconds === 60 ||
-          value.turnTimerSeconds === 90)
+          value.turnTimerSeconds === 90) &&
+        (value.ruleset === undefined || value.ruleset === 'classic' || value.ruleset === 'quick_clash') &&
+        (value.allowSpectators === undefined || typeof value.allowSpectators === 'boolean')
       ) {
         return {
           type: 'set_options',
           maxPlayers: value.maxPlayers,
           turnTimerSeconds: value.turnTimerSeconds,
+          ...(value.ruleset !== undefined ? { ruleset: value.ruleset } : {}),
+          ...(value.allowSpectators !== undefined ? { allowSpectators: value.allowSpectators } : {}),
         };
       }
       return null;
@@ -210,6 +221,9 @@ export function parseLudoGameView(value: unknown): LudoGameViewParseResult {
       issues.push('viewerPlayerId: expected a string or null');
     }
 
+    if (hasField('ruleset') && record.ruleset !== 'classic' && record.ruleset !== 'quick_clash') {
+      issues.push('ruleset: expected classic or quick_clash');
+    }
     if (typeof record.currentPlayerId !== 'string') issues.push('currentPlayerId: expected a string');
     if (typeof record.phase !== 'string') issues.push('phase: expected a string');
   }
