@@ -1,7 +1,7 @@
 import type { PlayerIdentity } from './types.js';
 import { authenticateSupabaseToken } from './auth.js';
 import type { DeadLetterResultRecord } from './result-outbox.js';
-import { verifyAdminRequest } from './result-signature.js';
+import { parseAdminRequestHeaders, verifyAdminRequest } from './result-signature.js';
 
 type RoomStub = {
   initialize(input: { roomCode: string; matchId: string; host: PlayerIdentity }): Promise<void>;
@@ -14,6 +14,7 @@ type RoomStub = {
     updatedAt: number;
     privacyRevision: number;
   }): Promise<void>;
+  consumeAdminRequestId(requestId: string, expiresAt: number): Promise<boolean>;
   listDeadLetterResults(): Promise<DeadLetterResultRecord[]>;
   requeueDeadLetterResults(matchId?: string): Promise<number>;
   fetch(request: Request): Promise<Response>;
@@ -25,6 +26,7 @@ type RequestContext = ExecutionContext & {
 const ROOM_CODE_LENGTH = 10;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BLOCK_LIST_SIZE = 100;
+const MAX_ADMIN_BODY_BYTES = 1_024;
 const ROOM_CODE_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
 
 function json(data: unknown, status = 200): Response {
@@ -38,6 +40,59 @@ function json(data: unknown, status = 200): Response {
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     },
   });
+}
+
+async function readBoundedBody(
+  request: Request,
+  maxBytes: number,
+): Promise<{ ok: true; rawBody: string } | { ok: false; status: 400 | 413; error: string }> {
+  const contentLengthHeader = request.headers.get('Content-Length');
+  if (contentLengthHeader !== null) {
+    const trimmed = contentLengthHeader.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      return { ok: false, status: 400, error: 'Invalid Content-Length header.' };
+    }
+    if (Number(trimmed) > maxBytes) {
+      return { ok: false, status: 413, error: 'Request body exceeds the maximum allowed size.' };
+    }
+  }
+
+  if (!request.body) {
+    return { ok: true, rawBody: '' };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        return { ok: false, status: 413, error: 'Request body exceeds the maximum allowed size.' };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, status: 400, error: 'Could not read request body.' };
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    return { ok: true, rawBody: new TextDecoder('utf-8', { fatal: true }).decode(combined) };
+  } catch {
+    return { ok: false, status: 400, error: 'Request body must be valid UTF-8.' };
+  }
 }
 
 function createRoomCode(): string {
@@ -161,19 +216,36 @@ export default {
 
     const deadLetterListMatch = /^\/api\/rooms\/([0-9a-z]{10})\/dead-letter-results$/.exec(url.pathname);
     if (deadLetterListMatch && request.method === 'GET') {
-      const authorized = await verifyAdminRequest(env.RESULTS_HMAC_SECRET, request, url.pathname, '');
-      if (!authorized) return json({ error: 'Unauthorized.' }, 401);
+      const auth = await verifyAdminRequest(env.ROOM_ADMIN_HMAC_SECRET, request, url.pathname, '');
+      if (!auth) return json({ error: 'Unauthorized.' }, 401);
       const roomCode = deadLetterListMatch[1]!;
       const room = context.exports.LudoRoom.getByName(roomCode);
+      if (!(await room.consumeAdminRequestId(auth.requestId, auth.expiresAt))) {
+        return json({ error: 'Unauthorized.' }, 401);
+      }
       const records = await room.listDeadLetterResults();
       return json({ roomCode, records });
     }
 
     const deadLetterRequeueMatch = /^\/api\/rooms\/([0-9a-z]{10})\/dead-letter-results\/requeue$/.exec(url.pathname);
     if (deadLetterRequeueMatch && request.method === 'POST') {
-      const rawBody = await request.text();
-      const authorized = await verifyAdminRequest(env.RESULTS_HMAC_SECRET, request, url.pathname, rawBody);
-      if (!authorized) return json({ error: 'Unauthorized.' }, 401);
+      if (!parseAdminRequestHeaders(env.ROOM_ADMIN_HMAC_SECRET, request)) {
+        return json({ error: 'Unauthorized.' }, 401);
+      }
+      const bodyResult = await readBoundedBody(request, MAX_ADMIN_BODY_BYTES);
+      if (!bodyResult.ok) {
+        return json({ error: bodyResult.error }, bodyResult.status);
+      }
+      const rawBody = bodyResult.rawBody;
+      const auth = await verifyAdminRequest(env.ROOM_ADMIN_HMAC_SECRET, request, url.pathname, rawBody);
+      if (!auth) return json({ error: 'Unauthorized.' }, 401);
+
+      const roomCode = deadLetterRequeueMatch[1]!;
+      const room = context.exports.LudoRoom.getByName(roomCode);
+      if (!(await room.consumeAdminRequestId(auth.requestId, auth.expiresAt))) {
+        return json({ error: 'Unauthorized.' }, 401);
+      }
+
       let matchId: string | undefined;
       if (rawBody.trim().length > 0) {
         let parsed: unknown;
@@ -193,8 +265,6 @@ export default {
           matchId = candidate;
         }
       }
-      const roomCode = deadLetterRequeueMatch[1]!;
-      const room = context.exports.LudoRoom.getByName(roomCode);
       const requeued = await room.requeueDeadLetterResults(matchId);
       return json({ roomCode, requeued });
     }

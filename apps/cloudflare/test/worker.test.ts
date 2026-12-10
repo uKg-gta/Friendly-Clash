@@ -1320,12 +1320,13 @@ describe('Friendly Clash Cloudflare room Worker', () => {
       vi.setSystemTime(originalTime);
     }
   });
-  it('exposes HMAC-authenticated operator routes for dead-letter inspection and recovery', async () => {
+  it('exposes HMAC-authenticated operator routes with key separation, replay protection, and body limits', async () => {
     mockSupabaseUsers();
     resultDeliveryStatuses.push({ status: 401, body: 'Invalid signature' }, 200);
     const { roomCode, host, guest } = await createStartedRoom();
     const stub = testExports.LudoRoom.getByName(roomCode);
-    const secret = 'friendly-clash-test-results-hmac-secret-32-bytes-min';
+    const resultsSecret = 'friendly-clash-test-results-hmac-secret-32-bytes-min';
+    const adminSecret = 'friendly-clash-test-room-admin-hmac-secret-32-bytes-min';
 
     await runInDurableObject(stub, async (instance) => {
       const room = instance as unknown as TestRoomInternals;
@@ -1338,17 +1339,48 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     const listPath = `/api/rooms/${roomCode}/dead-letter-results`;
     const requeuePath = `/api/rooms/${roomCode}/dead-letter-results/requeue`;
 
-    // Unauthenticated requests are rejected with 401.
+    // Unauthenticated requests are rejected with 401 before reading body.
     const unauthList = await exports.default.fetch(`https://friendly-clash.test${listPath}`);
     expect(unauthList.status).toBe(401);
     const unauthRequeue = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
       method: 'POST',
+      body: 'x'.repeat(2_048),
     });
     expect(unauthRequeue.status).toBe(401);
 
+    // Key separation: RESULTS_HMAC_SECRET must NOT authorize operator routes.
+    const wrongKeyTs = String(Math.floor(Date.now() / 1000));
+    const wrongKeyGetSig = await signAdminRequest(resultsSecret, wrongKeyTs, 'req-wrong-get', 'GET', listPath, '');
+    const wrongKeyGetResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': wrongKeyTs,
+        'x-fc-request-id': 'req-wrong-get',
+        'x-fc-signature': wrongKeyGetSig,
+      },
+    });
+    expect(wrongKeyGetResp.status).toBe(401);
+
+    const wrongKeyPostSig = await signAdminRequest(
+      resultsSecret,
+      wrongKeyTs,
+      'req-wrong-post',
+      'POST',
+      requeuePath,
+      '',
+    );
+    const wrongKeyPostResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'x-fc-timestamp': wrongKeyTs,
+        'x-fc-request-id': 'req-wrong-post',
+        'x-fc-signature': wrongKeyPostSig,
+      },
+    });
+    expect(wrongKeyPostResp.status).toBe(401);
+
     // Expired timestamp is rejected with 401.
     const expiredTs = String(Math.floor(Date.now() / 1000) - 600);
-    const expiredSig = await signAdminRequest(secret, expiredTs, 'req-expired', 'GET', listPath, '');
+    const expiredSig = await signAdminRequest(adminSecret, expiredTs, 'req-expired', 'GET', listPath, '');
     const expiredResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
       headers: {
         'x-fc-timestamp': expiredTs,
@@ -1358,9 +1390,9 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     });
     expect(expiredResp.status).toBe(401);
 
-    // Signed GET lists the dead-lettered match result.
+    // Signed GET with ROOM_ADMIN_HMAC_SECRET lists the dead-lettered match result.
     const listTs = String(Math.floor(Date.now() / 1000));
-    const listSig = await signAdminRequest(secret, listTs, 'req-list-1', 'GET', listPath, '');
+    const listSig = await signAdminRequest(adminSecret, listTs, 'req-list-1', 'GET', listPath, '');
     const listResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
       headers: {
         'x-fc-timestamp': listTs,
@@ -1378,6 +1410,16 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     expect(listBody.records[0]?.failureKind).toBe('permanent_http_error');
     expect(listBody.records[0]?.lastStatus).toBe(401);
 
+    // Replaying the exact same signed GET within the 5-minute window is rejected with 401.
+    const replayedGetResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
+      headers: {
+        'x-fc-timestamp': listTs,
+        'x-fc-request-id': 'req-list-1',
+        'x-fc-signature': listSig,
+      },
+    });
+    expect(replayedGetResp.status).toBe(401);
+
     // Replaying a GET signature against POST requeue fails with 401.
     const replayResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
       method: 'POST',
@@ -1389,10 +1431,33 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     });
     expect(replayResp.status).toBe(401);
 
+    // Oversized POST body (> 1,024 bytes) is rejected with 413 even with valid headers.
+    const oversizedBody = JSON.stringify({ matchId: listBody.records[0]!.matchId, padding: 'a'.repeat(1_200) });
+    const oversizedTs = String(Math.floor(Date.now() / 1000));
+    const oversizedSig = await signAdminRequest(
+      adminSecret,
+      oversizedTs,
+      'req-oversized',
+      'POST',
+      requeuePath,
+      oversizedBody,
+    );
+    const oversizedResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-fc-timestamp': oversizedTs,
+        'x-fc-request-id': 'req-oversized',
+        'x-fc-signature': oversizedSig,
+      },
+      body: oversizedBody,
+    });
+    expect(oversizedResp.status).toBe(413);
+
     // Invalid matchId UUID is rejected with 400.
     const badBody = JSON.stringify({ matchId: 'not-a-uuid' });
     const badTs = String(Math.floor(Date.now() / 1000));
-    const badSig = await signAdminRequest(secret, badTs, 'req-bad-id', 'POST', requeuePath, badBody);
+    const badSig = await signAdminRequest(adminSecret, badTs, 'req-bad-id', 'POST', requeuePath, badBody);
     const badResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
       method: 'POST',
       headers: {
@@ -1408,7 +1473,14 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     // Valid signed POST requeues and flushes the dead-lettered result.
     const requeueBody = JSON.stringify({ matchId: listBody.records[0]!.matchId });
     const requeueTs = String(Math.floor(Date.now() / 1000));
-    const requeueSig = await signAdminRequest(secret, requeueTs, 'req-requeue-1', 'POST', requeuePath, requeueBody);
+    const requeueSig = await signAdminRequest(
+      adminSecret,
+      requeueTs,
+      'req-requeue-1',
+      'POST',
+      requeuePath,
+      requeueBody,
+    );
     const requeueResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
       method: 'POST',
       headers: {
@@ -1424,9 +1496,22 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     expect(receivedResults).toHaveLength(2);
     expect(receivedResults[1]?.requestId).toBe(listBody.records[0]?.matchId);
 
+    // Replaying the exact same signed POST within the 5-minute window is rejected with 401.
+    const replayedPostResp = await exports.default.fetch(`https://friendly-clash.test${requeuePath}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-fc-timestamp': requeueTs,
+        'x-fc-request-id': 'req-requeue-1',
+        'x-fc-signature': requeueSig,
+      },
+      body: requeueBody,
+    });
+    expect(replayedPostResp.status).toBe(401);
+
     // Follow-up signed GET confirms dead-letter queue is now empty.
     const verifyTs = String(Math.floor(Date.now() / 1000));
-    const verifySig = await signAdminRequest(secret, verifyTs, 'req-list-2', 'GET', listPath, '');
+    const verifySig = await signAdminRequest(adminSecret, verifyTs, 'req-list-2', 'GET', listPath, '');
     const verifyResp = await exports.default.fetch(`https://friendly-clash.test${listPath}`, {
       headers: {
         'x-fc-timestamp': verifyTs,

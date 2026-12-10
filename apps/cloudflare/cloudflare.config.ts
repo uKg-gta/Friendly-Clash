@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => ({
       SUPABASE_PUBLISHABLE_KEY: mode === 'test' ? bindings.text('test-publishable-key') : bindings.secret(),
       RESULTS_HMAC_SECRET:
         mode === 'test' ? bindings.text('friendly-clash-test-results-hmac-secret-32-bytes-min') : bindings.secret(),
+      ROOM_ADMIN_HMAC_SECRET:
+        mode === 'test' ? bindings.text('friendly-clash-test-room-admin-hmac-secret-32-bytes-min') : bindings.secret(),
       GIT_COMMIT_SHA: bindings.text(gitCommitSha),
     },
     observability: {

@@ -111,6 +111,9 @@ export class LudoRoom extends DurableObject<Env> {
       this.ctx.storage.sql.exec(
         'CREATE TABLE IF NOT EXISTS result_dead_letter (match_id TEXT PRIMARY KEY, payload TEXT NOT NULL, attempts INTEGER NOT NULL, last_status INTEGER, failure_kind TEXT NOT NULL, error_summary TEXT NOT NULL, failed_at INTEGER NOT NULL)',
       );
+      this.ctx.storage.sql.exec(
+        'CREATE TABLE IF NOT EXISTS admin_request_nonces (request_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)',
+      );
       const rows = this.ctx.storage.sql.exec<{ data: string }>('SELECT data FROM room_state WHERE id = 1').toArray();
       if (rows[0]) this.snapshot = JSON.parse(rows[0].data) as RoomSnapshot;
       for (const socket of this.ctx.getWebSockets()) {
@@ -1035,6 +1038,22 @@ export class LudoRoom extends DurableObject<Env> {
     socket.serializeAttachment(attachment);
     if (attachment.messageCount <= MAX_MESSAGES_PER_SECOND) return false;
     this.sendError(socket, 'RATE_LIMITED', 'Too many messages. Slow down.');
+    return true;
+  }
+
+  async consumeAdminRequestId(requestId: string, expiresAt: number): Promise<boolean> {
+    await this.initialized;
+    const now = Date.now();
+    this.ctx.storage.sql.exec('DELETE FROM admin_request_nonces WHERE expires_at <= ?', now);
+    const existing = this.ctx.storage.sql
+      .exec<{ request_id: string }>('SELECT request_id FROM admin_request_nonces WHERE request_id = ?', requestId)
+      .toArray();
+    if (existing.length > 0) return false;
+    this.ctx.storage.sql.exec(
+      'INSERT INTO admin_request_nonces (request_id, expires_at) VALUES (?, ?)',
+      requestId,
+      expiresAt,
+    );
     return true;
   }
 
