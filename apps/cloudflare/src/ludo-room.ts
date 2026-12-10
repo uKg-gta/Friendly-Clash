@@ -339,7 +339,7 @@ export class LudoRoom extends DurableObject<Env> {
               ? {
                   ...transition.snapshot,
                   social: markSocialLifecycle(this.socialState(), 'terminal'),
-                  resultReason: 'game_won',
+                  resultReason: 'game_won' as const,
                 }
               : transition.snapshot;
           this.commit(next);
@@ -525,7 +525,7 @@ export class LudoRoom extends DurableObject<Env> {
               ...result.snapshot,
               endedAt: result.snapshot.endedAt ?? now,
               social: markSocialLifecycle(this.socialState(), 'terminal'),
-              resultReason: 'turn_timeout_or_auto_play',
+              resultReason: 'turn_timeout_or_auto_play' as const,
             }
           : result.snapshot;
       this.commit(next);
