@@ -6,17 +6,37 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type DurableRoomStub = Parameters<typeof evictDurableObject>[0];
 type TestWorkerExports = { LudoRoom: { getByName(name: string): DurableRoomStub } };
+type ResultDeliveryPlan = number | { status: number; retryAfter?: string; body?: string } | { networkError: string };
+
 type TestRoomInternals = {
   initialized: Promise<void>;
   snapshot: RoomSnapshot | null;
   commit(next: RoomSnapshot): void;
   abandonRoom(state: RoomSnapshot): Promise<void>;
+  cleanupFinishedRoom(): Promise<void>;
   ensureMatchResult(state: RoomSnapshot, status: 'finished' | 'abandoned', reason: string, endedAt: number): void;
   flushPendingResults(): Promise<void>;
+  listDeadLetterResults(): Promise<
+    {
+      matchId: string;
+      attempts: number;
+      lastStatus: number | null;
+      failureKind: 'permanent_http_error' | 'retry_exhausted';
+      errorSummary: string;
+      failedAt: number;
+    }[]
+  >;
+  requeueDeadLetterResults(matchId?: string): Promise<number>;
 };
 
-const resultDeliveryStatuses: number[] = [];
-const receivedResults: { body: string; timestamp: string; requestId: string; signature: string }[] = [];
+const resultDeliveryStatuses: ResultDeliveryPlan[] = [];
+const receivedResults: {
+  body: string;
+  timestamp: string;
+  requestId: string;
+  idempotencyKey: string;
+  signature: string;
+}[] = [];
 const testExports = exports as unknown as TestWorkerExports;
 
 type RoomEnvelope = {
@@ -144,12 +164,24 @@ function mockSupabaseUsers(): void {
         body,
         timestamp: request.headers.get('x-fc-timestamp') ?? '',
         requestId: request.headers.get('x-fc-request-id') ?? '',
+        idempotencyKey: request.headers.get('Idempotency-Key') ?? '',
         signature: request.headers.get('x-fc-signature') ?? '',
       });
-      const status = resultDeliveryStatuses.shift() ?? 200;
+      const nextPlan = resultDeliveryStatuses.shift() ?? 200;
+      if (typeof nextPlan === 'object' && 'networkError' in nextPlan) {
+        throw new Error(nextPlan.networkError);
+      }
+      const status = typeof nextPlan === 'number' ? nextPlan : nextPlan.status;
+      const headers = new Headers();
+      if (typeof nextPlan === 'object' && nextPlan.retryAfter) {
+        headers.set('Retry-After', nextPlan.retryAfter);
+      }
       return status >= 200 && status < 300
         ? Response.json({ accepted: true, matchId: request.headers.get('x-fc-request-id') })
-        : new Response('Transient result-writer failure', { status });
+        : new Response(typeof nextPlan === 'object' && nextPlan.body ? nextPlan.body : 'Result-writer failure', {
+            status,
+            headers,
+          });
     }
     if (url.pathname === '/auth/v1/user') {
       return Response.json({ id: user.id });
@@ -1080,5 +1112,211 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     expect(payload.players.filter((player) => player.won)).toHaveLength(1);
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
+  });
+
+  it('retries temporary network, HTTP 500, and HTTP 429 failures without losing match results', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push({ networkError: 'ECONNRESET' }, 500, { status: 429, retryAfter: '120' }, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const originalTime = Date.now();
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+      await room.abandonRoom(room.snapshot);
+    });
+    expect(receivedResults).toHaveLength(1);
+
+    try {
+      // Attempt 2: HTTP 500 after initial network failure backoff
+      vi.setSystemTime(originalTime + 5_000);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(2);
+
+      // Attempt 3: HTTP 429 with Retry-After: 120
+      vi.setSystemTime(originalTime + 15_000);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(3);
+
+      // Before Retry-After elapses, next_attempt_at must be >= 120s in the future
+      const nextAttemptAt = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as { ctx: DurableObjectState };
+        return (
+          room.ctx.storage.sql
+            .exec<{ next_attempt_at: number }>('SELECT next_attempt_at FROM result_outbox')
+            .toArray()[0]?.next_attempt_at ?? 0
+        );
+      });
+      expect(nextAttemptAt).toBeGreaterThanOrEqual(originalTime + 15_000 + 120_000);
+
+      // Attempt 4: succeeds after Retry-After elapses with stable idempotency key
+      vi.setSystemTime(nextAttemptAt + 1_000);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(4);
+      expect(receivedResults[3]?.idempotencyKey).toBe(receivedResults[0]?.requestId);
+      expect(receivedResults[3]?.requestId).toBe(receivedResults[0]?.requestId);
+    } finally {
+      vi.setSystemTime(originalTime);
+      host.close(1000, 'Test complete');
+      guest.close(1000, 'Test complete');
+    }
+  });
+
+  it('preserves permanent HTTP 4xx failures in dead-letter storage across eviction and supports recovery', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push({ status: 401, body: 'Invalid signature' }, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+      await room.abandonRoom(room.snapshot);
+    });
+
+    // Evict Durable Object to simulate server restart
+    await evictDurableObject(stub);
+
+    const deadLetters = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      return room.listDeadLetterResults();
+    });
+    expect(deadLetters).toHaveLength(1);
+    expect(deadLetters[0]?.failureKind).toBe('permanent_http_error');
+    expect(deadLetters[0]?.lastStatus).toBe(401);
+
+    // Recover from dead-letter queue
+    const requeued = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      return room.requeueDeadLetterResults(deadLetters[0]!.matchId);
+    });
+    expect(requeued).toBe(1);
+    expect(receivedResults).toHaveLength(2);
+    expect(receivedResults[1]?.requestId).toBe(deadLetters[0]?.matchId);
+
+    const remainingDeadLetters = await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      return room.listDeadLetterResults();
+    });
+    expect(remainingDeadLetters).toHaveLength(0);
+    host.close(1000, 'Test complete');
+    guest.close(1000, 'Test complete');
+  });
+
+  it('moves retry-exhausted results to dead-letter storage instead of deleting them', async () => {
+    mockSupabaseUsers();
+    for (let i = 0; i < 10; i += 1) resultDeliveryStatuses.push(503);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const originalTime = Date.now();
+
+    try {
+      await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        if (!room.snapshot) throw new Error('Expected a started match snapshot.');
+        await room.abandonRoom(room.snapshot);
+      });
+
+      let cursor = originalTime;
+      for (let attempt = 2; attempt <= 10; attempt += 1) {
+        cursor += 4_000_000;
+        vi.setSystemTime(cursor);
+        await runDurableObjectAlarm(stub);
+      }
+
+      const deadLetters = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        return room.listDeadLetterResults();
+      });
+      expect(deadLetters).toHaveLength(1);
+      expect(deadLetters[0]?.failureKind).toBe('retry_exhausted');
+      expect(deadLetters[0]?.attempts).toBe(10);
+    } finally {
+      vi.setSystemTime(originalTime);
+      host.close(1000, 'Test complete');
+      guest.close(1000, 'Test complete');
+    }
+  });
+
+  it('notifies and closes players and spectators on finished-room expiry while preserving results', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push(503, 200);
+    const { roomCode, host, guest } = await createStartedRoom();
+    const spectatorResponse = await exports.default.fetch(
+      `https://friendly-clash.test/api/rooms/${roomCode}/connect?spectator=1`,
+      { headers: { Upgrade: 'websocket', ...bearerHeaders('spectator-token') } },
+    );
+    expect(spectatorResponse.status).toBe(101);
+    const spectator = (spectatorResponse as Response & { webSocket?: WebSocket }).webSocket!;
+    spectator.accept();
+    await waitForMessage(spectator, 'authenticated');
+
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const originalTime = Date.now();
+
+    await runInDurableObject(stub, async (instance) => {
+      const room = instance as unknown as TestRoomInternals;
+      await room.initialized;
+      if (!room.snapshot?.gameState) throw new Error('Expected a started match.');
+      const winnerId = room.snapshot.players[0]!.userId;
+      const finishedSnapshot: RoomSnapshot = {
+        ...room.snapshot,
+        phase: 'finished',
+        endedAt: originalTime,
+        gameState: { ...room.snapshot.gameState, phase: 'finished', winnerId },
+        social: { ...room.snapshot.social!, lifecycle: 'cleaned' },
+      };
+      room.commit(finishedSnapshot);
+      room.ensureMatchResult(finishedSnapshot, 'finished', 'game_won', originalTime);
+      await room.flushPendingResults();
+    });
+
+    const hostClosedMsg = waitForMessage(host, 'room_closed');
+    const guestClosedMsg = waitForMessage(guest, 'room_closed');
+    const spectatorClosedMsg = waitForMessage(spectator, 'room_closed');
+    const hostCloseEvent = new Promise<CloseEvent>((resolve) =>
+      host.addEventListener('close', resolve, { once: true }),
+    );
+    const guestCloseEvent = new Promise<CloseEvent>((resolve) =>
+      guest.addEventListener('close', resolve, { once: true }),
+    );
+    const spectatorCloseEvent = new Promise<CloseEvent>((resolve) =>
+      spectator.addEventListener('close', resolve, { once: true }),
+    );
+
+    try {
+      vi.setSystemTime(originalTime + 600_001);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+
+      const [hMsg, gMsg, sMsg] = await Promise.all([hostClosedMsg, guestClosedMsg, spectatorClosedMsg]);
+      expect((hMsg.payload as { reason: string }).reason).toBe('finished_expired');
+      expect((gMsg.payload as { reason: string }).reason).toBe('finished_expired');
+      expect((sMsg.payload as { reason: string }).reason).toBe('finished_expired');
+
+      await Promise.all([hostCloseEvent, guestCloseEvent, spectatorCloseEvent]);
+
+      // Repeated cleanup must be idempotent and never corrupt outbox or throw.
+      await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals & { ctx: DurableObjectState };
+        await room.cleanupFinishedRoom();
+        expect(room.snapshot).toBeNull();
+        const outboxCount =
+          room.ctx.storage.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM result_outbox').toArray()[0]
+            ?.count ?? 0;
+        expect(outboxCount).toBe(0); // Flushed on alarm with 200
+      });
+
+      // Reconnecting after expiration is rejected with 404.
+      const afterExpiry = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+        headers: { Upgrade: 'websocket', ...bearerHeaders('host-token') },
+      });
+      expect(afterExpiry.status).toBe(404);
+    } finally {
+      vi.setSystemTime(originalTime);
+    }
   });
 });
