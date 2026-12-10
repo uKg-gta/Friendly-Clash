@@ -11,14 +11,13 @@ import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
 import { confirmFeedback, tapFeedback } from '@/lib/haptics';
 import { LudoGameScreen } from './LudoGameScreen';
-import { useAuth } from '@/context/AuthContext';
+import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
 
 let loggedFirstGameViewShape = false;
 
 type LobbySnapshot = LobbyView;
-const RECONNECTION_KEY = 'friendlyclash.room.reconnection-token';
 
 export function RoomsScreen() {
   const { session, profile } = useAuth();
@@ -90,8 +89,9 @@ export function RoomsScreen() {
       setSpectator(joined.role === 'spectator');
       setError(null);
       setCode(joined.roomId);
+      const reconnectionKey = session?.user.id ? reconnectionStorageKey(session.user.id) : null;
       const saveToken = () => {
-        void SecureStore.setItemAsync(RECONNECTION_KEY, joined.reconnectionToken);
+        if (reconnectionKey) void SecureStore.setItemAsync(reconnectionKey, joined.reconnectionToken);
       };
       saveToken();
 
@@ -167,7 +167,7 @@ export function RoomsScreen() {
         setTurnTimer(null);
         setGameScreenVisible(false);
         setSpectator(false);
-        void SecureStore.deleteItemAsync(RECONNECTION_KEY);
+        if (reconnectionKey) void SecureStore.deleteItemAsync(reconnectionKey);
       });
       // The server's onJoin broadcast may arrive before these listeners are registered.
       // Request a fresh per-player snapshot after all listeners are attached.
@@ -178,14 +178,20 @@ export function RoomsScreen() {
 
   useEffect(() => {
     let active = true;
-    if (!client || !session?.access_token || roomRef.current) {
+    if (!client || !session?.access_token) {
       return () => {
         active = false;
       };
     }
     client.auth.token = session.access_token;
+    if (roomRef.current || !session.user.id) {
+      return () => {
+        active = false;
+      };
+    }
+    const reconnectionKey = reconnectionStorageKey(session.user.id);
     void (async () => {
-      const token = await SecureStore.getItemAsync(RECONNECTION_KEY);
+      const token = await SecureStore.getItemAsync(reconnectionKey);
       if (!active || !token) return;
       setBusy(true);
       try {
@@ -197,7 +203,7 @@ export function RoomsScreen() {
         attach(resumed);
         setNotice('Your previous room was restored.');
       } catch {
-        await SecureStore.deleteItemAsync(RECONNECTION_KEY);
+        await SecureStore.deleteItemAsync(reconnectionKey);
       } finally {
         if (active) setBusy(false);
       }
@@ -205,7 +211,7 @@ export function RoomsScreen() {
     return () => {
       active = false;
     };
-  }, [client, session?.access_token, attach]);
+  }, [client, session?.access_token, session?.user.id, attach]);
 
   const createRoom = useCallback(async () => {
     if (!client || !session?.access_token) {
@@ -260,9 +266,9 @@ export function RoomsScreen() {
     setGameScreenVisible(false);
     setSpectator(false);
     if (active) await active.leave();
-    await SecureStore.deleteItemAsync(RECONNECTION_KEY);
+    if (session?.user.id) await SecureStore.deleteItemAsync(reconnectionStorageKey(session.user.id));
     setNotice('You left the room.');
-  }, []);
+  }, [session?.user.id]);
 
   useEffect(() => {
     if (!latestReaction) return;
@@ -299,6 +305,22 @@ export function RoomsScreen() {
 
       {!room ? (
         <>
+          <View style={styles.modeSwitch}>
+            <Button
+              style={styles.modeButton}
+              variant={gamesMode === 'host' ? 'primary' : 'secondary'}
+              onPress={() => setGamesMode('host')}
+            >
+              Host a Room
+            </Button>
+            <Button
+              style={styles.modeButton}
+              variant={gamesMode === 'join' ? 'primary' : 'secondary'}
+              onPress={() => setGamesMode('join')}
+            >
+              Join by Code
+            </Button>
+          </View>
           {gamesMode === 'host' ? (
             <>
               <Card style={styles.hostCard}>
