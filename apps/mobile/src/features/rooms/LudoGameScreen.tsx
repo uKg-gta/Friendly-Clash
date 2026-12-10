@@ -4,7 +4,7 @@ import type { ErrorInfo, ReactNode } from 'react';
 import {
   Alert,
   Animated,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import type { LudoPublicView } from '@friendly-clash/game-core';
 import type { LobbyView, RoomSocialChatMessage, RoomSocialInteraction, ServerPayload } from '@friendly-clash/protocol';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
 import { LudoScene3D } from './LudoScene3D';
@@ -46,7 +46,7 @@ type Props = {
   socialError: string | null;
   onChatRead: () => void;
   onRequestVoiceToken?: () => Promise<VoiceTokenPayload>;
-  onSendChat: (text: string) => void;
+  onSendChat: (text: string) => boolean;
   onSendReaction: (emoji: string) => void;
   onSendInteraction: (targetPlayerId: string, interaction: RoomSocialInteraction) => void;
   onMuteUser: (targetUserId: string, muted: boolean) => void;
@@ -113,6 +113,9 @@ function LudoGameScreenContent({
     },
   });
   const [chatDraft, setChatDraft] = useState('');
+  const [chatKeyboardHeight, setChatKeyboardHeight] = useState(0);
+  const chatScrollRef = useRef<ScrollView | null>(null);
+  const insets = useSafeAreaInsets();
   const [quickReactionsVisible, setQuickReactionsVisible] = useState(false);
   const [fullReactionTrayVisible, setFullReactionTrayVisible] = useState(false);
   const [actionTargetId, setActionTargetId] = useState<string | null>(null);
@@ -270,8 +273,31 @@ function LudoGameScreenContent({
   };
 
   useEffect(() => {
-    if (chatVisible) onChatRead();
+    if (chatVisible) {
+      onChatRead();
+      requestAnimationFrame(() => chatScrollRef.current?.scrollToEnd({ animated: true }));
+    }
   }, [chatVisible, chatMessages, onChatRead]);
+
+  useEffect(() => {
+    if (!chatVisible) {
+      setChatKeyboardHeight(0);
+      return;
+    }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      const nextHeight = Math.max(0, Math.round(event.endCoordinates?.height ?? 0));
+      setChatKeyboardHeight(nextHeight);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setChatKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [chatVisible]);
 
   const openPlayerActions = (playerId: string) => {
     const seq = ++blockCheckSeqRef.current;
@@ -301,8 +327,9 @@ function LudoGameScreenContent({
   const sendChatDraft = () => {
     const text = chatDraft.trim();
     if (!text) return;
-    onSendChat(text);
-    setChatDraft('');
+    if (onSendChat(text)) {
+      setChatDraft('');
+    }
   };
 
   const quickReactions = ['👍', '❤️', '😂', '🔥', '👏'];
@@ -773,11 +800,17 @@ function LudoGameScreenContent({
           visible={chatVisible && game.phase !== 'finished'}
           animationType="slide"
           transparent
+          statusBarTranslucent
           onRequestClose={() => setChatVisible(false)}
         >
-          <KeyboardAvoidingView style={styles.chatBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <View style={[styles.chatBackdrop, { paddingBottom: chatKeyboardHeight }]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setChatVisible(false)} />
-            <View style={styles.chatPanel}>
+            <View
+              style={[
+                styles.chatPanel,
+                { paddingBottom: chatKeyboardHeight > 0 ? 14 : Math.max(24, insets.bottom + 12) },
+              ]}
+            >
               <View style={styles.settingsHandle} />
               <View style={styles.settingsHeader}>
                 <Text style={styles.settingsTitle}>Room chat</Text>
@@ -796,6 +829,7 @@ function LudoGameScreenContent({
                 </Text>
               ) : null}
               <ScrollView
+                ref={chatScrollRef}
                 style={styles.chatHistory}
                 contentContainerStyle={styles.chatHistoryContent}
                 keyboardShouldPersistTaps="handled"
@@ -818,7 +852,9 @@ function LudoGameScreenContent({
                     onChangeText={updateChatDraft}
                     placeholder="Message your room…"
                     placeholderTextColor="#8490a6"
-                    multiline
+                    returnKeyType="send"
+                    blurOnSubmit={false}
+                    onSubmitEditing={sendChatDraft}
                     style={styles.chatInput}
                     accessibilityLabel="Chat message"
                   />
@@ -833,7 +869,7 @@ function LudoGameScreenContent({
                 </View>
               ) : null}
             </View>
-          </KeyboardAvoidingView>
+          </View>
         </Modal>
 
         {game.phase === 'finished' ? (
