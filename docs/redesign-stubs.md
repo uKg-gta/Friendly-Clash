@@ -2,7 +2,7 @@
 
 This register is the source-of-truth inventory for UI elements retained from the redesigned prototype. Availability is controlled centrally in `apps/mobile/src/features/featureAvailability.ts`.
 
-**Updated 2026-12-10:** Under the owner-approved sequence (**Phase 9B2 → Phase 10 → Phase 11**), all nine Phase 9B2 backend-backed items are now implemented and enabled. Three future-phase items remain intentionally stubbed (`uno`, `moreGames` for Phase 12+; `voiceChat` for Phase 10).
+**Updated 2026-12-10:** Under the owner-approved sequence (**Phase 9B2 → Phase 10 → Phase 11**), all nine Phase 9B2 backend-backed items are now implemented and enabled. Phase 10 Voice Chat is now implemented and enabled (`voiceChat = true`). Only two Phase 12+ game catalogue items remain intentionally stubbed (`uno`, `moreGames`).
 
 | Screen | Element | Current state (Phase 9B2) | Implemented / intended behaviour | Backend / platform backing | Depends on |
 |---|---|---|---|---|---|
@@ -18,4 +18,4 @@ This register is the source-of-truth inventory for UI elements retained from the
 | Profile | Verified Player chip | **Enabled — admin-gated** (Option A) | Hidden by default; displayed only when `profiles.is_verified === true` (server-side/admin grant only). | `public.profiles.is_verified` + `trg_profiles_guard_is_verified` trigger blocking client modification. | Phase 9B2 (done) |
 | Settings | Room Invite Alerts | **Enabled** (`roomInviteAlerts = true`) | Persists opt-in/out preference for room invitation notifications (push delivery wired in Phase 11). | `public.notification_preferences.room_invite_alerts` + `get_my_notification_preferences` / `update_my_notification_preferences` RPCs. | Phase 9B2 (preference done); Phase 11 (push delivery) |
 | Settings | Low-Data Mode | **Enabled** (`lowDataMode = true`) | Persisted local preference (`LowDataModeContext` in SecureStore) that disables remote avatar image fetches and slows background refresh polling from 20s to 60s. | Client-side `LowDataModeContext` + `Avatar` / screen polling integration. | Phase 9B2 (done) |
-| Match | Voice control | **Stubbed** (`voiceChat = false`, `Soon`) | Enable voice chat without disrupting text chat when unavailable. | Hosted LiveKit integration, server-issued room tokens, microphone permissions, reconnect/mute/speaking state and privacy tests. | Phase 10 |
+| Match | Voice control | **Enabled** (`voiceChat = true`) | Push-to-talk & open-mic voice chat, mute toggle, speaking indicators, microphone permissions, reconnect, and text-chat fallback when LiveKit is unconfigured/unavailable. | Cloudflare Worker `POST /api/rooms/:code/voice-token` (server-only LiveKit HS256 JWT issuance for active room participants), `LudoRoom.getVoiceParticipant`, `voice-chat-controller`, `useVoiceChat`, and `LudoGameScreen`/`LudoHud` UI. | Phase 10 (done; owner sets LiveKit Worker secrets for live audio) |

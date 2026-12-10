@@ -1,7 +1,7 @@
 /**
  * Central availability flags for redesigned UI features.
- * Phase 9B2 features are enabled once backed by authoritative server/database support.
- * Keep false for future phases (Phase 10 voice chat, Phase 12+ UNO & additional games).
+ * Phase 9B2 features are now backed by Supabase + Cloudflare Worker implementations.
+ * Keep false for future phases (Phase 12+ UNO & additional games). Phase 10 voiceChat is now enabled.
  */
 export const featureAvailability = {
   quickClash: true,
@@ -15,5 +15,7 @@ export const featureAvailability = {
   roomInviteAlerts: true,
   lowDataMode: true,
   friendsTabBadge: true,
-  voiceChat: false,
+  voiceChat: true,
 } as const;
+
+export type FeatureKey = keyof typeof featureAvailability;

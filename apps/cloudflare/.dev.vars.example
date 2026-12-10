@@ -1,3 +1,7 @@
 # Copy to .dev.vars for local Cloudflare development.
 SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+# Optional Phase 10 LiveKit voice secrets (configure in Cloudflare Worker Secrets for production)
+# LIVEKIT_URL=wss://your-project.livekit.cloud
+# LIVEKIT_API_KEY=APIxxxxxxxxxxxxxxxx
+# LIVEKIT_API_SECRET=your-livekit-api-secret

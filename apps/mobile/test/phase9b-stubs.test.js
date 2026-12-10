@@ -26,11 +26,12 @@ test('Phase 9B2 enabled features are active while future Phase 10/12+ features s
     'roomInviteAlerts',
     'lowDataMode',
     'friendsTabBadge',
+    'voiceChat',
   ]) {
     assert.match(flags, new RegExp(`\\b${key}: true\\b`));
   }
 
-  for (const key of ['uno', 'moreGames', 'voiceChat']) {
+  for (const key of ['uno', 'moreGames']) {
     assert.match(flags, new RegExp(`\\b${key}: false\\b`));
   }
 });
@@ -94,13 +95,15 @@ test('Avatar presets registry defines all 8 curated preset IDs', () => {
   }
 });
 
-test('Settings persists Room Invite Alerts, Share Activity, and Low-Data Mode while Voice stays stubbed until Phase 10', () => {
+test('Settings persists Room Invite Alerts, Share Activity, and Low-Data Mode while Match wires live Phase 10 Voice Chat', () => {
   assert.match(settings, /Room Invite Alerts/);
   assert.match(settings, /Low-Data Mode/);
   assert.match(settings, /update_my_notification_preferences/);
   assert.match(settings, /set_my_privacy_settings/);
-  assert.match(match, /accessibilityLabel="Voice chat, coming soon"/);
-  assert.match(match, /voiceSoon/);
+  assert.match(match, /Room Voice Chat/);
+  assert.match(match, /useVoiceChat/);
+  assert.match(match, /PUSH TO TALK/);
+  assert.match(match, /OPEN MIC/);
 });
 
 test('Home create/join entry points route to the real room flow, live presence, UNO notify preference, and room invites', () => {
