@@ -950,7 +950,13 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
       // Expiry cleanup may retry the result, but it must keep the original reason and hash.
       vi.setSystemTime(originalTime + 600_001);
-      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        await room.cleanupFinishedRoom();
+        await room.flushPendingResults();
+        expect(room.snapshot).toBeNull();
+      });
       expect(receivedResults).toHaveLength(3);
       expect(receivedResults[2]?.body).toBe(originalPayload);
 
