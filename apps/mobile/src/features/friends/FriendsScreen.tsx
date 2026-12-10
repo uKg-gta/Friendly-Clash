@@ -175,12 +175,21 @@ export function FriendsScreen() {
     }
     await runAction(
       friend.user_id,
-      () =>
-        supabase.rpc('send_room_invitation', {
+      async () => {
+        const result = await supabase.rpc('send_room_invitation', {
           p_recipient_id: friend.user_id,
           p_room_code: normalized,
           p_ruleset: 'classic',
-        }),
+        });
+        if (!result.error) {
+          void supabase.functions
+            .invoke('send-push-notification', {
+              body: { recipientUserId: friend.user_id, type: 'room_invite', roomCode: normalized },
+            })
+            .catch(() => undefined);
+        }
+        return result;
+      },
       `Room invitation sent to @${friend.username}.`,
     );
     setInvitingFriendId(null);
