@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { useAuth } from '@/context/AuthContext';
@@ -7,7 +7,7 @@ import { validateDisplayName, validateUsername } from '@/lib/profile-validation.
 import { colors, radii, spacing, typography } from '@/theme';
 
 export default function OnboardingScreen() {
-  const { session, saveProfile } = useAuth();
+  const { session, saveProfile, signOut } = useAuth();
   const metadata = session?.user.user_metadata;
   const suggestedName =
     typeof metadata?.full_name === 'string'
@@ -27,6 +27,7 @@ export default function OnboardingScreen() {
   const [displayName, setDisplayName] = useState(suggestedName);
   const [username, setUsername] = useState(suggestedUsername);
   const [saving, setSaving] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleContinue = async () => {
@@ -51,58 +52,80 @@ export default function OnboardingScreen() {
     }
   };
 
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setError(null);
+    try {
+      await signOut();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not sign out right now.');
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safe}>
-      <View style={styles.content}>
-        <Text style={styles.eyebrow}>FIRST, YOUR PLAYER CARD</Text>
-        <Text style={styles.title}>What should friends call you?</Text>
-        <Text style={styles.description}>Pick a display name and a unique username. You can change both later.</Text>
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>DISPLAY NAME</Text>
-          <TextInput
-            accessibilityLabel="Display name"
-            value={displayName}
-            onChangeText={setDisplayName}
-            placeholder="Your name"
-            placeholderTextColor={colors.textMuted}
-            maxLength={40}
-            autoCapitalize="words"
-            returnKeyType="next"
-            style={styles.input}
-          />
-        </View>
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>USERNAME</Text>
-          <TextInput
-            accessibilityLabel="Username"
-            value={username}
-            onChangeText={setUsername}
-            placeholder="your_username"
-            placeholderTextColor={colors.textMuted}
-            maxLength={20}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="username"
-            returnKeyType="done"
-            style={styles.input}
-          />
-          <Text style={styles.hint}>3–20 characters · letters, numbers and underscores</Text>
-        </View>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <View style={styles.bottom}>
-          <Button onPress={() => void handleContinue()} disabled={saving}>
-            {saving ? 'Saving player card…' : "Let's go"}
-          </Button>
-          <Text style={styles.email}>{session?.user.email ?? ''}</Text>
-        </View>
-      </View>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={styles.eyebrow}>FIRST, YOUR PLAYER CARD</Text>
+          <Text style={styles.title}>What should friends call you?</Text>
+          <Text style={styles.description}>Pick a display name and a unique username. You can change both later.</Text>
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>DISPLAY NAME</Text>
+            <TextInput
+              accessibilityLabel="Display name"
+              value={displayName}
+              onChangeText={setDisplayName}
+              placeholder="Your name"
+              placeholderTextColor={colors.textMuted}
+              maxLength={40}
+              autoCapitalize="words"
+              returnKeyType="next"
+              style={styles.input}
+            />
+          </View>
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>USERNAME</Text>
+            <TextInput
+              accessibilityLabel="Username"
+              value={username}
+              onChangeText={setUsername}
+              placeholder="your_username"
+              placeholderTextColor={colors.textMuted}
+              maxLength={20}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+              returnKeyType="done"
+              style={styles.input}
+            />
+            <Text style={styles.hint}>3–20 characters · letters, numbers and underscores</Text>
+          </View>
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+          <View style={styles.bottom}>
+            <Button onPress={() => void handleContinue()} disabled={saving || signingOut}>
+              {saving ? 'Saving player card…' : "Let's go"}
+            </Button>
+            <Button variant="ghost" onPress={() => void handleSignOut()} disabled={saving || signingOut}>
+              {signingOut ? 'Signing out…' : 'Use a different account'}
+            </Button>
+            <Text style={styles.email}>{session?.user.email ?? ''}</Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { flex: 1, padding: spacing[6], paddingTop: spacing[8] },
+  flex: { flex: 1 },
+  content: { flexGrow: 1, padding: spacing[6], paddingTop: spacing[8] },
   eyebrow: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 1.8, fontSize: typography.size.xs },
   title: {
     color: colors.text,
@@ -139,7 +162,7 @@ const styles = StyleSheet.create({
   },
   hint: { color: colors.textMuted, fontFamily: 'Manrope_400Regular', fontSize: typography.size.xs },
   error: { color: colors.danger, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
-  bottom: { marginTop: 'auto', gap: spacing[3], paddingBottom: spacing[3] },
+  bottom: { marginTop: 'auto', gap: spacing[3], paddingTop: spacing[5], paddingBottom: spacing[3] },
   email: {
     color: colors.textMuted,
     fontFamily: 'Manrope_400Regular',

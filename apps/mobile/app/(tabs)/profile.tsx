@@ -172,6 +172,9 @@ export default function ProfileScreen() {
       const response = await fetch(asset.uri);
       if (!response.ok) throw new Error('The selected image could not be read.');
       const imageData = await response.arrayBuffer();
+      if (imageData.byteLength > 5 * 1024 * 1024) {
+        throw new Error('Choose an image smaller than 5 MB.');
+      }
       const suffix = Math.random().toString(36).slice(2, 8);
       newPath = `${session?.user.id}/${Date.now()}-${suffix}.${extension}`;
 
@@ -360,7 +363,16 @@ export default function ProfileScreen() {
           </View>
         ) : (
           <>
-            <Button variant="secondary" onPress={() => void signOut()} disabled={saving || uploading}>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setError(null);
+                void signOut().catch((cause) => {
+                  setError(cause instanceof Error ? cause.message : 'Could not sign out right now.');
+                });
+              }}
+              disabled={saving || uploading}
+            >
               Sign out
             </Button>
             <Button variant="ghost" onPress={handleDelete} disabled={saving || uploading}>

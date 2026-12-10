@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Avatar, Button, Card, ComingSoonControl, Screen } from '@/components';
 import { featureAvailability } from '@/features/featureAvailability';
 import { useAuth } from '@/context/AuthContext';
@@ -9,9 +10,9 @@ import { supabase } from '@/lib/supabase';
 import type { FriendConnection, FriendSearchResult, FriendsLeaderboardEntry } from '@/lib/database.types';
 import { colors, radii, spacing, typography } from '@/theme';
 
-function initials(name: string) {
+function initials(name: string | null | undefined) {
   return (
-    name
+    String(name ?? '')
       .trim()
       .split(/\s+/)
       .slice(0, 2)
@@ -20,7 +21,7 @@ function initials(name: string) {
   );
 }
 
-function avatarUrl(path: string | null) {
+function avatarUrl(path: string | null | undefined) {
   if (!path) return null;
   return supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
 }
@@ -55,9 +56,9 @@ export function FriendsScreen() {
       if (connectionsResult.error) throw connectionsResult.error;
       if (codeResult.error) throw codeResult.error;
       if (leaderboardResult.error) throw leaderboardResult.error;
-      setConnections(connectionsResult.data ?? []);
-      setFriendCode(codeResult.data ?? '');
-      setLeaderboard(leaderboardResult.data ?? []);
+      setConnections(Array.isArray(connectionsResult.data) ? connectionsResult.data : []);
+      setFriendCode(typeof codeResult.data === 'string' ? codeResult.data : '');
+      setLeaderboard(Array.isArray(leaderboardResult.data) ? leaderboardResult.data : []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load your friends.');
     } finally {
@@ -65,9 +66,11 @@ export function FriendsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
 
   const runLookup = async () => {
     const validated = normalizeFriendLookup(lookup);
@@ -82,8 +85,9 @@ export function FriendsScreen() {
     try {
       const { data, error: rpcError } = await supabase.rpc('search_friend_profiles', { p_query: validated.value });
       if (rpcError) throw rpcError;
-      setSearchResult(data?.[0] ?? null);
-      if (!data?.length) setError('No player found. Check the username or share code.');
+      const results = Array.isArray(data) ? data : [];
+      setSearchResult(results[0] ?? null);
+      if (!results.length) setError('No player found. Check the username or share code.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Search failed. Please try again.');
     } finally {
@@ -96,6 +100,7 @@ export function FriendsScreen() {
     action: () => PromiseLike<{ error: { message: string } | null }>,
     successMessage: string,
   ) => {
+    if (busyId !== null) return;
     setBusyId(id);
     setError(null);
     try {
@@ -142,16 +147,17 @@ export function FriendsScreen() {
     status?: string,
   ) => {
     const url = avatarUrl(person.avatar_path);
+    const displayName = person.display_name || person.username || 'Player';
     return (
       <View style={styles.person} key={person.user_id}>
         {url ? (
           <Image source={{ uri: url }} style={styles.avatar} />
         ) : (
-          <Avatar initials={initials(person.display_name)} size={46} />
+          <Avatar initials={initials(displayName)} size={46} />
         )}
         <View style={styles.personText}>
-          <Text style={styles.personName}>{person.display_name}</Text>
-          <Text style={styles.personHandle}>@{person.username}</Text>
+          <Text style={styles.personName}>{displayName}</Text>
+          <Text style={styles.personHandle}>@{person.username ?? 'player'}</Text>
         </View>
         {status ? (
           <Text
@@ -197,12 +203,12 @@ export function FriendsScreen() {
             <View style={styles.leaderboardRow} key={player.user_id}>
               <Text style={styles.leaderboardRank}>{index + 1}</Text>
               <View style={styles.leaderboardCopy}>
-                <Text style={styles.personName}>{player.display_name}</Text>
+                <Text style={styles.personName}>{player.display_name || player.username || 'Player'}</Text>
                 <Text style={styles.muted}>
-                  {player.won} wins · {Number(player.win_rate).toFixed(1)}% · {player.played} played
+                  {player.won ?? 0} wins · {Number(player.win_rate ?? 0).toFixed(1)}% · {player.played ?? 0} played
                 </Text>
               </View>
-              <Text style={styles.leaderboardStreak}>🔥 {player.current_streak}</Text>
+              <Text style={styles.leaderboardStreak}>🔥 {player.current_streak ?? 0}</Text>
             </View>
           ))
         )}
@@ -255,6 +261,7 @@ export function FriendsScreen() {
                 <Button
                   style={styles.actionButton}
                   variant="ghost"
+                  disabled={busyId === searchResult.user_id}
                   onPress={() =>
                     confirmAction(
                       'Block player?',
@@ -296,6 +303,7 @@ export function FriendsScreen() {
                 <View style={styles.actions}>
                   <Button
                     style={styles.actionButton}
+                    disabled={busyId === item.user_id}
                     onPress={() =>
                       void runAction(
                         item.user_id,
@@ -310,6 +318,7 @@ export function FriendsScreen() {
                   <Button
                     style={styles.actionButton}
                     variant="ghost"
+                    disabled={busyId === item.user_id}
                     onPress={() =>
                       void runAction(
                         item.user_id,
@@ -327,6 +336,7 @@ export function FriendsScreen() {
                   <Button
                     style={styles.actionButton}
                     variant="ghost"
+                    disabled={busyId === item.user_id}
                     onPress={() =>
                       confirmAction(
                         'Block player?',
@@ -350,6 +360,7 @@ export function FriendsScreen() {
                 {personRow(item, 'Request sent')}
                 <Button
                   variant="ghost"
+                  disabled={busyId === item.user_id}
                   onPress={() =>
                     confirmAction(
                       'Cancel request?',
@@ -381,6 +392,7 @@ export function FriendsScreen() {
                   <Button
                     style={styles.actionButton}
                     variant="ghost"
+                    disabled={busyId === item.user_id}
                     onPress={() =>
                       confirmAction(
                         'Remove friend?',
@@ -399,6 +411,7 @@ export function FriendsScreen() {
                   <Button
                     style={styles.actionButton}
                     variant="ghost"
+                    disabled={busyId === item.user_id}
                     onPress={() =>
                       confirmAction(
                         'Block player?',
@@ -433,6 +446,7 @@ export function FriendsScreen() {
                   {personRow(item, 'Blocked')}
                   <Button
                     variant="ghost"
+                    disabled={busyId === item.user_id}
                     onPress={() =>
                       confirmAction(
                         'Unblock player?',
