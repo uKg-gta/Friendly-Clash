@@ -21,6 +21,7 @@ import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { useLowDataMode } from '@/context/LowDataModeContext';
 import { supabase } from '@/lib/supabase';
 import type { LiveCircleRoom } from '@/lib/database.types';
+import { buildRoomShareMessage } from '@/lib/notifications-helper';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
 
@@ -569,7 +570,7 @@ export function RoomsScreen() {
               variant="secondary"
               onPress={() =>
                 void Share.share({
-                  message: `Join my Friendly Clash Ludo room: ${room.roomId}`,
+                  message: buildRoomShareMessage(room.roomId),
                 })
               }
             >
