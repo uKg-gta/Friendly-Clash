@@ -15,6 +15,7 @@ type TestRoomInternals = {
   commit(next: RoomSnapshot): void;
   abandonRoom(state: RoomSnapshot): Promise<void>;
   cleanupFinishedRoom(): Promise<void>;
+  scheduleNextAlarm(): Promise<void>;
   ensureMatchResult(state: RoomSnapshot, status: 'finished' | 'abandoned', reason: string, endedAt: number): void;
   flushPendingResults(): Promise<void>;
   listDeadLetterResults(): Promise<
@@ -905,6 +906,59 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     expect(persisted).toMatchObject({ lifecycle: 'cleaned', chatHistory: [] });
     host.close(1000, 'Test complete');
     guest.close(1000, 'Test complete');
+  });
+
+  it('does not re-enqueue a conflicting match result during finished-room cleanup', async () => {
+    mockSupabaseUsers();
+    resultDeliveryStatuses.push(200, { status: 409, body: 'The match identifier was already recorded with a different result.' });
+    const { roomCode, host, guest } = await createStartedRoom();
+    const stub = testExports.LudoRoom.getByName(roomCode);
+    const originalTime = Date.now();
+
+    try {
+      await runInDurableObject(stub, async (instance, state) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        const snapshot = room.snapshot;
+        if (!snapshot?.gameState) throw new Error('Expected a started Ludo game.');
+        const winnerId = snapshot.players[0]!.userId;
+        const finishedSnapshot: RoomSnapshot = {
+          ...snapshot,
+          phase: 'finished',
+          endedAt: originalTime,
+          turnDeadlineAt: null,
+          gameState: { ...snapshot.gameState, phase: 'finished', winnerId },
+          social: { ...snapshot.social!, lifecycle: 'terminal' },
+        };
+        room.commit(finishedSnapshot);
+        await state.storage.setAlarm(originalTime);
+      });
+
+      // The alarm completion path records the result with its timeout/auto-play reason.
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(1);
+      const firstPayload = JSON.parse(receivedResults[0]!.body) as {
+        resultSummary: { reason: string };
+      };
+      expect(firstPayload.resultSummary.reason).toBe('turn_timeout_or_auto_play');
+
+      // After the finished-room TTL, cleanup must not rebuild the same match with
+      // a different reason and provoke a permanent idempotency conflict in Supabase.
+      vi.setSystemTime(originalTime + 600_001);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(receivedResults).toHaveLength(1);
+
+      const deadLetters = await runInDurableObject(stub, async (instance) => {
+        const room = instance as unknown as TestRoomInternals;
+        await room.initialized;
+        return room.listDeadLetterResults();
+      });
+      expect(deadLetters).toHaveLength(0);
+    } finally {
+      vi.setSystemTime(originalTime);
+      host.close(1000, 'Test complete');
+      guest.close(1000, 'Test complete');
+    }
   });
 
   it('restores a terminal marker after eviction and completes social cleanup', async () => {
