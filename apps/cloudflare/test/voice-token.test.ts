@@ -73,7 +73,11 @@ describe('Phase 10 LiveKit voice token endpoint', () => {
   it('issues server-only LiveKit voice tokens to active participants and enforces auth and spectator roles', async () => {
     expect(parseLiveKitConfig({})).toBeNull();
     expect(
-      parseLiveKitConfig({ LIVEKIT_URL: 'ftp://bad', LIVEKIT_API_KEY: 'key', LIVEKIT_API_SECRET: '12345678901234567890' }),
+      parseLiveKitConfig({
+        LIVEKIT_URL: 'ftp://bad',
+        LIVEKIT_API_KEY: 'key',
+        LIVEKIT_API_SECRET: '12345678901234567890',
+      }),
     ).toBeNull();
     expect(
       parseLiveKitConfig({ LIVEKIT_URL: 'wss://lk.test', LIVEKIT_API_KEY: 'key', LIVEKIT_API_SECRET: 'short' }),
@@ -151,10 +155,10 @@ describe('Phase 10 LiveKit voice token endpoint', () => {
     expect((verifiedPlayer.payload?.video as { canPublish?: boolean })?.canPublish).toBe(true);
 
     // 4. Spectator -> canPublish: false, canSubscribe: true
-    const specTokenResp = await exports.default.fetch(
-      `https://friendly-clash.test/api/rooms/${roomCode}/voice-token`,
-      { method: 'POST', headers: bearerHeaders('guest-token') },
-    );
+    const specTokenResp = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/voice-token`, {
+      method: 'POST',
+      headers: bearerHeaders('guest-token'),
+    });
     expect(specTokenResp.status).toBe(200);
     const specVoice = (await specTokenResp.json()) as { role: string; canPublish: boolean; token: string };
     expect(specVoice.role).toBe('spectator');

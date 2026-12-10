@@ -16,7 +16,9 @@ type RoomInitOptions = {
 
 type RoomStub = {
   initialize(input: RoomInitOptions): Promise<void>;
-  getVoiceParticipant(userId: string): Promise<{ userId: string; displayName: string; role: 'player' | 'spectator' } | null>;
+  getVoiceParticipant(
+    userId: string,
+  ): Promise<{ userId: string; displayName: string; role: 'player' | 'spectator' } | null>;
   isActiveParticipantPair(input: { userId: string; targetUserId: string }): Promise<boolean>;
   preparePrivacyChange(input: { userId: string; targetUserId: string }): Promise<number>;
   applyPrivacyBlockList(input: {
