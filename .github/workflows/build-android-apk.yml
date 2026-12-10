@@ -48,7 +48,12 @@ jobs:
             exit 1
           fi
 
+          # sdkmanager may close stdin after accepting all licences.
+          # Disable pipefail for this pipeline so `yes` receiving SIGPIPE
+          # does not fail the step; sdkmanager’s exit status still controls it.
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-36" \
