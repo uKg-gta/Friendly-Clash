@@ -62,7 +62,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
     let mounted = true;
     let receivedAuthEvent = false;
 
+    const syncRealtimeAuth = (accessToken: string | null | undefined) => {
+      try {
+        void supabase.realtime.setAuth(accessToken ?? null);
+      } catch {
+        // Ignore if realtime client is not initialized yet.
+      }
+    };
+
     const applySession = (nextSession: Session | null) => {
+      syncRealtimeAuth(nextSession?.access_token);
       const nextUserId = nextSession?.user.id ?? null;
       const userChanged = nextUserId !== activeUserIdRef.current;
       activeUserIdRef.current = nextUserId;
@@ -90,6 +99,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const appStateSubscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         void supabase.auth.startAutoRefresh();
+        void supabase.auth.getSession().then(({ data: current }) => {
+          if (mounted && current.session?.access_token) {
+            syncRealtimeAuth(current.session.access_token);
+          }
+        });
       } else {
         void supabase.auth.stopAutoRefresh();
       }

@@ -1,6 +1,7 @@
 import '@/lib/hermes-polyfills';
 import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
 import '@/lib/install-crash-handler';
+import { registerGlobals } from '@livekit/react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
@@ -21,6 +22,12 @@ import { useOwnPresence } from '@/features/friends/useOwnPresence';
 import { saveCrashRecord } from '@/lib/diagnostics';
 import { normalizeRoomCode, PENDING_ROOM_LINK_KEY } from '@/lib/notifications-helper';
 import { colors, spacing, typography } from '@/theme';
+
+try {
+  registerGlobals();
+} catch {
+  // WebRTC native modules may be absent in non-native environments; voice chat falls back cleanly.
+}
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -61,7 +68,7 @@ function Navigation() {
   const router = useRouter();
   const segments = useSegments();
 
-  useOwnPresence(session?.user.id);
+  useOwnPresence(session?.user.id, session?.access_token);
 
   useEffect(() => {
     if (isLoading || profileLoading || profileError) return;
