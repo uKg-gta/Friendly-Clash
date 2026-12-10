@@ -78,7 +78,7 @@ test('Settings and Voice are inert while their dependencies are unavailable', ()
 });
 
 test('Home create/join entry points route to the real room flow and presence is live', () => {
-  assert.match(home, /router\.push\('\/\(tabs\)\/games'\)/);
+  assert.match(home, /pathname: '\/\(tabs\)\/games', params: \{ mode: 'host' \}/);
   assert.match(home, /params: \{ mode: 'join' \}/);
   assert.match(home, /useFriendPresence/);
   assert.match(home, /onlineIds\.size/);

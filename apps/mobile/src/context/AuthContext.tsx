@@ -1,10 +1,31 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PropsWithChildren,
+} from 'react';
 import { AppState } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
 import type { Session } from '@supabase/supabase-js';
 import type { Database } from '@/lib/database.types';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { supabase } from '@/lib/supabase';
+
+const LEGACY_RECONNECTION_KEY = 'friendlyclash.room.reconnection-token';
+
+export function reconnectionStorageKey(userId: string) {
+  return `${LEGACY_RECONNECTION_KEY}.${userId}`;
+}
+
+async function clearStoredReconnectionTokens(userId?: string) {
+  const keys = userId ? [LEGACY_RECONNECTION_KEY, reconnectionStorageKey(userId)] : [LEGACY_RECONNECTION_KEY];
+  await Promise.all(keys.map((key) => SecureStore.deleteItemAsync(key).catch(() => undefined)));
+}
 
 export type Profile = Database['public']['Tables']['profiles']['Row'];
 type ProfileInput = Pick<Profile, 'username' | 'display_name'> & Partial<Pick<Profile, 'avatar_path'>>;
@@ -35,27 +56,35 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [isLoading, setIsLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const activeUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
     let receivedAuthEvent = false;
 
+    const applySession = (nextSession: Session | null) => {
+      const nextUserId = nextSession?.user.id ?? null;
+      const userChanged = nextUserId !== activeUserIdRef.current;
+      activeUserIdRef.current = nextUserId;
+      setSession(nextSession);
+      if (userChanged) {
+        setProfile(null);
+        setProfileError(null);
+        setProfileLoading(Boolean(nextUserId));
+      }
+      setIsLoading(false);
+    };
+
     const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       receivedAuthEvent = true;
       if (!mounted) return;
-      setSession(nextSession);
-      setProfile(null);
-      setProfileError(null);
-      setProfileLoading(Boolean(nextSession));
-      setIsLoading(false);
+      applySession(nextSession);
     });
 
     void supabase.auth.getSession().then(({ data: sessionData, error }) => {
       if (!mounted || receivedAuthEvent) return;
       if (error) setProfileError(error.message);
-      setSession(sessionData.session);
-      setProfileLoading(Boolean(sessionData.session));
-      setIsLoading(false);
+      applySession(sessionData.session);
     });
 
     const appStateSubscription = AppState.addEventListener('change', (state) => {
@@ -120,8 +149,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
 
   const signOut = useCallback(async () => {
+    const currentUserId = activeUserIdRef.current ?? undefined;
     const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) throw error;
+    await clearStoredReconnectionTokens(currentUserId);
     try {
       await GoogleSignin.signOut();
     } catch {
@@ -159,10 +190,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [userId, loadProfile]);
 
   const deleteAccount = useCallback(async () => {
+    const currentUserId = activeUserIdRef.current ?? undefined;
     const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
     if (error) throw error;
     // The Auth user deletion removes refresh tokens; already-issued JWTs last until expiry.
     await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    await clearStoredReconnectionTokens(currentUserId);
     try {
       await GoogleSignin.signOut();
     } catch {

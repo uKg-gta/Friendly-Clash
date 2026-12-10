@@ -1,20 +1,20 @@
 import * as SecureStore from 'expo-secure-store';
+import {
+  MAX_SECURE_STORE_BYTES,
+  fitRecordWithinByteLimit,
+  utf8ByteLength,
+  type CrashRecord,
+} from './diagnostics-format.js';
 
 export const LAST_CRASH_STORAGE_KEY = 'friendlyclash.diagnostics.last-crash';
-
-export type CrashRecord = {
-  message: string;
-  stack: string | null;
-  timestamp: string;
-  isFatal: boolean;
-};
+export { MAX_SECURE_STORE_BYTES, fitRecordWithinByteLimit, utf8ByteLength, type CrashRecord };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export async function saveCrashRecord(record: CrashRecord): Promise<void> {
-  await SecureStore.setItemAsync(LAST_CRASH_STORAGE_KEY, JSON.stringify(record));
+  await SecureStore.setItemAsync(LAST_CRASH_STORAGE_KEY, fitRecordWithinByteLimit(record));
 }
 
 export async function readCrashRecord(): Promise<CrashRecord | null> {

@@ -1,5 +1,5 @@
 import '@/lib/hermes-polyfills';
-import { useEffect } from 'react';
+import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
 import '@/lib/install-crash-handler';
 import { StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
@@ -16,9 +16,42 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/Button';
 import { LoadingScreen } from '@/features/auth/LoadingScreen';
 import { useOwnPresence } from '@/features/friends/useOwnPresence';
+import { saveCrashRecord } from '@/lib/diagnostics';
 import { colors, spacing, typography } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
+
+type ErrorBoundaryState = { error: Error | null };
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    void saveCrashRecord({
+      message: error?.message ?? String(error),
+      stack: [error?.stack, info.componentStack].filter(Boolean).join('\n') || null,
+      timestamp: new Date().toISOString(),
+      isFatal: true,
+    }).catch(() => undefined);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <View style={styles.errorScreen}>
+          <Text style={styles.errorTitle}>Something went wrong.</Text>
+          <Text style={styles.errorBody}>{this.state.error.message || 'An unexpected error occurred.'}</Text>
+          <Button onPress={() => this.setState({ error: null })}>Try again</Button>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function Navigation() {
   const { session, profile, isLoading, profileLoading, profileError, reloadProfile } = useAuth();
@@ -81,9 +114,11 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <AuthProvider>
-        <Navigation />
-      </AuthProvider>
+      <AppErrorBoundary>
+        <AuthProvider>
+          <Navigation />
+        </AuthProvider>
+      </AppErrorBoundary>
     </GestureHandlerRootView>
   );
 }
