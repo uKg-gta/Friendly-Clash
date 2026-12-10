@@ -5,7 +5,8 @@ import * as SecureStore from 'expo-secure-store';
 import { Avatar, Button, Card, Screen } from '@/components';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { useLowDataMode } from '@/context/LowDataModeContext';
-import { useFriendPresence } from '@/features/friends/useFriendPresence';
+import { retryFriendPresence, useFriendPresence } from '@/features/friends/useFriendPresence';
+import { isFriendEffectivelyOnline } from '@/lib/presence-helper.js';
 import { normalizeFriendLookup } from '@/lib/friend-validation.js';
 import { supabase } from '@/lib/supabase';
 import type {
@@ -46,7 +47,7 @@ function formatLastSeen(iso: string | null | undefined): string {
 }
 
 function describeFriendStatus(online: boolean, detail: FriendSocialDetail | undefined): string {
-  if (online) {
+  if (isFriendEffectivelyOnline(online, detail?.last_seen_at)) {
     if (detail?.activity_status === 'in_match') return 'In match';
     if (detail?.activity_status === 'in_lobby') return 'In lobby';
     return 'Online';
@@ -81,6 +82,7 @@ export function FriendsScreen() {
   const refresh = useCallback(async () => {
     setLoading(true);
     setError(null);
+    void retryFriendPresence();
     try {
       const [connectionsResult, codeResult, leaderboardResult, detailsResult, invitesResult] = await Promise.all([
         supabase.rpc('get_friend_connections'),
