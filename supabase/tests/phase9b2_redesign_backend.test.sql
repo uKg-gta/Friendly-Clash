@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(15);
+select plan(17);
 
 -- Seed three users: A, B (friends), C (mutual friend of A and B), and D (stranger)
 insert into auth.users (id, aud, role, email, raw_app_meta_data, raw_user_meta_data) values
@@ -26,6 +26,12 @@ insert into public.friendships (user_low, user_high, requested_by, status) value
 -- Act as User B
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '9b200000-0000-4000-8000-000000000002', true);
+
+-- 0. Client can still update allowed profile fields
+select lives_ok(
+  $$update public.profiles set display_name = 'User B Updated' where id = '9b200000-0000-4000-8000-000000000002'$$,
+  'authenticated user can still update own display_name'
+);
 
 -- 1. Client cannot self-verify
 select throws_ok(
