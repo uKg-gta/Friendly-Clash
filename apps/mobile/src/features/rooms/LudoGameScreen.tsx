@@ -23,6 +23,7 @@ import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
 import { LudoScene3D } from './LudoScene3D';
 import { LudoHud } from './LudoHud';
+import type { DiceRollRecord } from './diceRollHelper';
 import { useVoiceChat } from './useVoiceChat';
 import type { VoiceTokenPayload } from '../../lib/voice-chat-controller';
 import { useReducedMotion } from '@/lib/motion';
@@ -36,6 +37,7 @@ type Props = {
   lobby: LobbyView | null;
   turnTimer: ServerPayload<'turn_timer'> | null;
   diceRollSequence: number;
+  lastDiceRoll?: DiceRollRecord | null;
   currentUserId: string;
   spectator: boolean;
   chatMessages: readonly RoomSocialChatMessage[];
@@ -56,7 +58,7 @@ type Props = {
   hapticsEnabled: boolean;
   onToggleSound: () => void;
   onToggleHaptics: () => void;
-  onRoll: () => void;
+  onRoll: () => boolean | void;
   onMove: (tokenIndex: number) => void;
   onExit: () => void;
   onBackToRoom: () => void;
@@ -68,6 +70,7 @@ function LudoGameScreenContent({
   lobby,
   turnTimer,
   diceRollSequence,
+  lastDiceRoll = null,
   currentUserId,
   spectator,
   chatMessages,
@@ -234,6 +237,62 @@ function LudoGameScreenContent({
     turnTimer?.enabled && turnTimer.playerId === game.currentPlayerId && turnSecondsRemaining !== null,
   );
   const isMyTurn = !spectator && game.currentPlayerId === currentUserId;
+  const [rollPending, setRollPending] = useState(false);
+  const rollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [rollRevealActive, setRollRevealActive] = useState(false);
+  const rollRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setRollPending(false);
+    if (rollTimeoutRef.current) {
+      clearTimeout(rollTimeoutRef.current);
+      rollTimeoutRef.current = null;
+    }
+  }, [lastDiceRoll?.sequence, diceRollSequence, game.phase, game.currentPlayerId]);
+
+  useEffect(() => {
+    if (!lastDiceRoll || (!lastDiceRoll.noLegalMove && !lastDiceRoll.threeSixes)) {
+      setRollRevealActive(false);
+      if (rollRevealTimerRef.current) {
+        clearTimeout(rollRevealTimerRef.current);
+        rollRevealTimerRef.current = null;
+      }
+      return;
+    }
+    setRollRevealActive(true);
+    if (rollRevealTimerRef.current) clearTimeout(rollRevealTimerRef.current);
+    rollRevealTimerRef.current = setTimeout(() => {
+      setRollRevealActive(false);
+      rollRevealTimerRef.current = null;
+    }, 1_400);
+    return () => {
+      if (rollRevealTimerRef.current) {
+        clearTimeout(rollRevealTimerRef.current);
+        rollRevealTimerRef.current = null;
+      }
+    };
+  }, [lastDiceRoll]);
+
+  useEffect(
+    () => () => {
+      if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current);
+      if (rollRevealTimerRef.current) clearTimeout(rollRevealTimerRef.current);
+    },
+    [],
+  );
+
+  const handleRoll = useCallback(() => {
+    if (rollPending || !isMyTurn || game.phase !== 'awaiting_roll') return;
+    const sent = onRoll();
+    if (sent === false) return;
+    setRollPending(true);
+    if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current);
+    rollTimeoutRef.current = setTimeout(() => {
+      setRollPending(false);
+      rollTimeoutRef.current = null;
+    }, 4_000);
+  }, [game.phase, isMyTurn, onRoll, rollPending]);
+
   useEffect(() => {
     if (
       !autoMoveSingle ||
@@ -250,7 +309,8 @@ function LudoGameScreenContent({
     const key = `${game.gameId}:${game.currentPlayerId}:${game.diceValue}:${tokenIndex}`;
     if (autoMoveHandled.current === key) return;
     autoMoveHandled.current = key;
-    onMove(tokenIndex);
+    const timer = setTimeout(() => onMove(tokenIndex), reducedMotion ? 120 : 650);
+    return () => clearTimeout(timer);
   }, [
     autoMoveSingle,
     spectator,
@@ -261,6 +321,7 @@ function LudoGameScreenContent({
     game.legalTokenIndices,
     game.diceValue,
     onMove,
+    reducedMotion,
   ]);
 
   const winners = game.phase === 'finished' ? players.filter((player) => player.id === game.winnerId) : [];
@@ -361,9 +422,23 @@ function LudoGameScreenContent({
   ];
 
   return (
-    <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" onRequestClose={confirmExit}>
+    <Modal
+      visible={visible}
+      animationType="fade"
+      presentationStyle="fullScreen"
+      statusBarTranslucent
+      onRequestClose={confirmExit}
+    >
       <StatusBar hidden />
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <View
+        style={[
+          styles.safe,
+          {
+            paddingTop: Math.max(8, insets.top),
+            paddingBottom: Math.max(8, insets.bottom),
+          },
+        ]}
+      >
         <View style={styles.screenContent}>
           <View style={styles.header}>
             <View style={styles.statusPill}>
@@ -373,14 +448,6 @@ function LudoGameScreenContent({
               </Text>
             </View>
             <View style={styles.headerActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open game settings"
-                onPress={() => setSettingsVisible(true)}
-                style={styles.headerIconButton}
-              >
-                <Text style={styles.headerIcon}>⚙</Text>
-              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Leave match"
@@ -401,6 +468,8 @@ function LudoGameScreenContent({
                     currentUserId={currentUserId}
                     spectator={spectator}
                     reducedMotion={reducedMotion}
+                    lastDiceRoll={lastDiceRoll}
+                    rollPending={rollPending}
                     onTokenPress={onMove}
                   />
                 </View>
@@ -432,6 +501,7 @@ function LudoGameScreenContent({
               <LudoScene3D
                 game={game}
                 diceRollSequence={diceRollSequence}
+                lastDiceRoll={lastDiceRoll}
                 cameraPreset={camera}
                 onTokenPress={onMove}
                 onError={handleSceneError}
@@ -477,7 +547,10 @@ function LudoGameScreenContent({
               rotateForViewerSeat={getLudoBoardMode(sceneError, board3dEnabled) === '3d'}
               camera={camera}
               onCameraChange={setCamera}
-              onRoll={onRoll}
+              lastDiceRoll={lastDiceRoll}
+              rollRevealActive={rollRevealActive}
+              rollPending={rollPending}
+              onRoll={handleRoll}
               onPlayerLongPress={openPlayerActions}
               socialEnabled={game.phase !== 'finished'}
             />
@@ -700,16 +773,6 @@ function LudoGameScreenContent({
                     .join(', ')}
                 </Text>
               ) : null}
-              <Pressable
-                accessibilityRole="button"
-                style={styles.playerActionButton}
-                onPress={() => {
-                  setVoiceVisible(false);
-                  setChatVisible(true);
-                }}
-              >
-                <Text style={styles.playerActionText}>OPEN TEXT CHAT</Text>
-              </Pressable>
             </View>
           </View>
         </Modal>
@@ -1027,7 +1090,7 @@ function LudoGameScreenContent({
             </View>
           </View>
         ) : null}
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }
@@ -1130,7 +1193,7 @@ const styles = StyleSheet.create({
     borderColor: '#1d293b',
     backgroundColor: '#05070E',
   },
-  fallbackBoard: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  fallbackBoard: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center' },
   sceneErrorBanner: {
     position: 'absolute',
     top: 7,
