@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFonts, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
 import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
+import { formatDiceStatusBanner, getDockDieValue, type DiceRollRecord } from './diceRollHelper';
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
 type DisplayPlayer = LudoPublicView['players'][number] & { name: string; connected: boolean };
 type DockCorner = 'topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft';
@@ -17,6 +18,9 @@ type Props = {
   rotateForViewerSeat?: boolean;
   camera: CameraPreset;
   onCameraChange: (preset: CameraPreset) => void;
+  lastDiceRoll?: DiceRollRecord | null;
+  rollRevealActive?: boolean;
+  rollPending?: boolean;
   onRoll: () => void;
   onPlayerLongPress: (playerId: string) => void;
   socialEnabled: boolean;
@@ -57,6 +61,9 @@ export function LudoHud({
   rotateForViewerSeat = false,
   camera,
   onCameraChange,
+  lastDiceRoll = null,
+  rollRevealActive = false,
+  rollPending = false,
   onRoll,
   onPlayerLongPress,
   socialEnabled,
@@ -73,14 +80,23 @@ export function LudoHud({
   const viewerColor = !spectator ? (players.find((player) => player.id === currentUserId)?.color ?? null) : null;
   const timerDenominator = Math.max(1, turnTimerSeconds);
   const localCanRoll = !spectator && game.currentPlayerId === currentUserId && game.phase === 'awaiting_roll';
+  const lastRollerName = lastDiceRoll
+    ? (players.find((player) => player.id === lastDiceRoll.playerId)?.name ?? null)
+    : null;
   const status =
-    game.phase === 'awaiting_move' && current
+    game.phase === 'awaiting_move' && current && !(rollRevealActive && lastDiceRoll?.noLegalMove)
       ? `${current.id === currentUserId ? 'You' : current.name} rolled ${game.diceValue ?? ''} — tap a glowing pawn to hop.`
-      : game.phase === 'finished'
-        ? 'Match complete'
-        : current
-          ? `${current.id === currentUserId ? 'Your' : current.name + "'s"} turn — roll the dice.`
-          : 'Waiting for players';
+      : formatDiceStatusBanner({
+          phase: game.phase,
+          currentPlayerId: game.currentPlayerId,
+          currentPlayerName: current?.name ?? null,
+          currentUserId,
+          diceValue: game.diceValue,
+          lastDiceRoll,
+          lastRollerName,
+          rollRevealActive,
+          rollPending,
+        });
   return (
     <View pointerEvents="box-none" style={styles.layer}>
       <View style={styles.cameraRow} pointerEvents="box-none">
@@ -174,17 +190,38 @@ export function LudoHud({
                 {speaking ? <Text style={styles.speaking}>🎙 Speaking</Text> : null}
                 {!player.connected ? <Text style={styles.offline}>Offline</Text> : null}
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Roll dice for ${player.name}`}
-                disabled={!canRoll}
-                onPress={onRoll}
-                style={[styles.die, canRoll && styles.dieReady]}
-              >
-                <Text style={[styles.dieText, canRoll && styles.dieReadyText]}>
-                  {active && game.diceValue !== null ? game.diceValue : '⚄'}
-                </Text>
-              </Pressable>
+              {(() => {
+                const dockDieValue = getDockDieValue({
+                  playerId: player.id,
+                  currentPlayerId: game.currentPlayerId,
+                  phase: game.phase,
+                  diceValue: game.diceValue,
+                  lastDiceRoll,
+                  rollRevealActive,
+                });
+                const rollingSelf = canRoll && rollPending;
+                const showingReveal =
+                  rollRevealActive && lastDiceRoll !== null && lastDiceRoll.playerId === player.id && !active;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Roll dice for ${player.name}`}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    disabled={!canRoll || rollPending}
+                    onPress={onRoll}
+                    style={[
+                      styles.die,
+                      canRoll && styles.dieReady,
+                      rollingSelf && styles.dieRolling,
+                      showingReveal && styles.dieReveal,
+                    ]}
+                  >
+                    <Text style={[styles.dieText, canRoll && styles.dieReadyText]}>
+                      {rollingSelf ? '…' : (dockDieValue ?? '⚄')}
+                    </Text>
+                  </Pressable>
+                );
+              })()}
               {seconds !== null ? (
                 <View
                   style={[styles.timerTrack, { width: `${ratio * 100}%`, backgroundColor: COLORS[player.color] }]}
@@ -258,10 +295,10 @@ const styles = StyleSheet.create({
   speaking: { color: '#3CD08C', fontSize: 10, fontWeight: '800' },
   offline: { color: '#F18C95', fontSize: 9, fontWeight: '800' },
   die: {
-    width: 31,
-    height: 31,
-    borderRadius: 9,
-    borderWidth: 1,
+    width: 44,
+    height: 44,
+    borderRadius: 11,
+    borderWidth: 1.5,
     borderColor: '#59627A',
     backgroundColor: '#202B49',
     alignItems: 'center',
@@ -269,7 +306,9 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   dieReady: { borderColor: '#F2C14E', backgroundColor: '#F2C14E' },
-  dieText: { color: '#F2C14E', fontSize: 17, fontWeight: '900' },
+  dieRolling: { opacity: 0.72 },
+  dieReveal: { borderColor: '#F2C14E', backgroundColor: '#2C2616' },
+  dieText: { color: '#F2C14E', fontSize: 20, fontWeight: '900' },
   dieReadyText: { color: '#17130A' },
   timerTrack: { position: 'absolute', bottom: 0, left: 0, height: 2, opacity: 0.9 },
   callout: {

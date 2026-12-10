@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Canvas, Circle, Rect, RoundedRect } from '@shopify/react-native-skia';
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
+import { getCentralDieDisplay, type DiceRollRecord } from './diceRollHelper';
 import {
   getLudoBoardPosition,
   LUDO_HOME_LANES,
@@ -54,6 +55,8 @@ type Props = {
   currentUserId: string;
   spectator: boolean;
   reducedMotion: boolean;
+  lastDiceRoll?: DiceRollRecord | null;
+  rollPending?: boolean;
   onTokenPress: (tokenIndex: number) => void;
 };
 
@@ -140,16 +143,73 @@ function TokenMarker({
   );
 }
 
-export function LudoBoard({ game, currentUserId, spectator, reducedMotion, onTokenPress }: Props) {
+export function LudoBoard({
+  game,
+  currentUserId,
+  spectator,
+  reducedMotion,
+  lastDiceRoll = null,
+  rollPending = false,
+  onTokenPress,
+}: Props) {
   const { width } = useWindowDimensions();
-  const size = Math.min(420, Math.max(260, width - 56));
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
+  const availableWidth = stageSize ? stageSize.width - 12 : width - 32;
+  const availableHeight = stageSize ? stageSize.height - 32 : width - 32;
+  const size = Math.min(460, Math.max(240, Math.min(availableWidth, availableHeight)));
   const cell = size / 15;
   const inset = Math.max(1, cell * 0.045);
   const canMove = !spectator && game.currentPlayerId === currentUserId && game.viewerPlayerId === currentUserId;
   const boardLabel = `Ludo board. Current turn: ${game.currentPlayerId === currentUserId ? 'you' : (game.players.find((p) => p.id === game.currentPlayerId)?.color ?? 'opponent')}. ${game.phase === 'awaiting_move' && canMove ? 'Choose a highlighted token.' : 'Token positions are shown.'}`;
 
+  const centralDie = getCentralDieDisplay({
+    diceValue: game.diceValue,
+    currentPlayerId: game.currentPlayerId,
+    lastDiceRoll,
+  });
+  const dieSpin = useRef(new Animated.Value(0)).current;
+  const dieScale = useRef(new Animated.Value(1)).current;
+  const lastAnimatedSeq = useRef(0);
+  useEffect(() => {
+    if (centralDie.sequence <= 0 || centralDie.sequence === lastAnimatedSeq.current) return;
+    lastAnimatedSeq.current = centralDie.sequence;
+    if (reducedMotion) {
+      dieSpin.setValue(0);
+      dieScale.setValue(1);
+      return;
+    }
+    dieSpin.setValue(0);
+    dieScale.setValue(0.82);
+    const anim = Animated.parallel([
+      Animated.timing(dieSpin, { toValue: 1, duration: 520, useNativeDriver: true }),
+      Animated.sequence([
+        Animated.timing(dieScale, { toValue: 1.24, duration: 220, useNativeDriver: true }),
+        Animated.timing(dieScale, { toValue: 1, duration: 300, useNativeDriver: true }),
+      ]),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [centralDie.sequence, dieScale, dieSpin, reducedMotion]);
+
+  const dieSize = Math.max(32, Math.round(cell * 1.95));
+  const rollerColor = game.players.find((p) => p.id === centralDie.playerId)?.color ?? 'yellow';
+  const dieRotate = dieSpin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '720deg'] });
+
   return (
-    <View style={styles.boardFrame} accessible accessibilityLabel={boardLabel}>
+    <View
+      style={styles.boardFrame}
+      onLayout={(event) => {
+        const nextW = Math.round(event.nativeEvent.layout.width);
+        const nextH = Math.round(event.nativeEvent.layout.height);
+        if (nextW > 0 && nextH > 0) {
+          setStageSize((current) =>
+            current && current.width === nextW && current.height === nextH ? current : { width: nextW, height: nextH },
+          );
+        }
+      }}
+      accessible
+      accessibilityLabel={boardLabel}
+    >
       <View style={{ width: size, height: size }}>
         <Canvas style={{ width: size, height: size }}>
           <RoundedRect x={0} y={0} width={size} height={size} r={cell * 0.38} color="#0B1220" />
@@ -223,6 +283,25 @@ export function LudoBoard({ game, currentUserId, spectator, reducedMotion, onTok
             );
           }),
         )}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.centralDie,
+            {
+              width: dieSize,
+              height: dieSize,
+              left: 7.5 * cell - dieSize / 2,
+              top: 7.5 * cell - dieSize / 2,
+              borderRadius: Math.round(dieSize * 0.24),
+              borderColor: centralDie.value !== null ? PLAYER_COLORS[rollerColor] : '#D6B35D',
+              transform: [{ scale: dieScale }, { rotate: dieRotate }],
+            },
+          ]}
+        >
+          <Text style={[styles.centralDieText, { fontSize: Math.max(16, Math.round(dieSize * 0.52)) }]}>
+            {rollPending ? '…' : (centralDie.value ?? '⚄')}
+          </Text>
+        </Animated.View>
         {game.players.map((player) =>
           player.tokens.map((steps, tokenIndex) => {
             const legal =
@@ -258,7 +337,21 @@ export function LudoBoard({ game, currentUserId, spectator, reducedMotion, onTok
 }
 
 const styles = StyleSheet.create({
-  boardFrame: { alignItems: 'center', gap: 8, paddingVertical: 4 },
+  boardFrame: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 4 },
+  centralDie: {
+    position: 'absolute',
+    zIndex: 4,
+    backgroundColor: '#10182C',
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.45,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 6,
+  },
+  centralDieText: { color: '#F8E5B0', fontWeight: '900' },
   tokenPosition: { position: 'absolute', left: 0, top: 0, zIndex: 3 },
   tokenHitTarget: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   token: {

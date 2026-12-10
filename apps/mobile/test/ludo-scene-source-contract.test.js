@@ -44,14 +44,14 @@ test('native centre wedges match the reference colour directions and bevelled ex
 
 test('the native die launches from the active seat and settles on the server value', async () => {
   const scene = await readFile(scenePath, 'utf8');
-  assert.match(scene, /game\.players\.find\(\(player\) => player\.id === game\.currentPlayerId\)\?\.color/);
+  assert.match(scene, /game\.players\.find\(\(player\) => player\.id === centralDie\.playerId\)\?\.color/);
   assert.match(
     scene,
     /red: \[-3\.2, -3\.2\],\s*green: \[3\.2, -3\.2\],\s*yellow: \[3\.2, 3\.2\],\s*blue: \[-3\.2, 3\.2\]/,
   );
   assert.match(scene, /duration: 620,/);
   assert.match(scene, /targetQuaternion,/);
-  assert.match(scene, /targetEulerByValue\[game\.diceValue\]/);
+  assert.match(scene, /targetEulerByValue\[centralDie\.value\]/);
   assert.match(scene, /die\.position\.copy\(startPosition\)/);
   assert.match(scene, /die\.position\.copy\(rollAnimation\.endPosition\)/);
   assert.match(scene, /record\.steps === -1 \? 0\.18 : 0\.12/);
