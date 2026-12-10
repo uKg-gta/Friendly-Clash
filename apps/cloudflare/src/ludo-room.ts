@@ -164,7 +164,12 @@ export class LudoRoom extends DurableObject<Env> {
       }
       if (this.snapshot.social?.lifecycle === 'terminal' || this.snapshot.social?.lifecycle === 'cleaned') {
         if (this.snapshot.phase === 'finished') {
-          this.ensureMatchResult(this.snapshot, 'finished', 'game_won', this.snapshot.endedAt ?? Date.now());
+          this.ensureMatchResult(
+            this.snapshot,
+            'finished',
+            this.snapshot.resultReason ?? 'game_won',
+            this.snapshot.endedAt ?? Date.now(),
+          );
         }
         this.finishTerminalSocialCleanup();
       }
@@ -331,7 +336,11 @@ export class LudoRoom extends DurableObject<Env> {
           const transition = applyPlayerAction(state, attachment.userId, command.action, Date.now(), secureRandom);
           const next =
             transition.snapshot.phase === 'finished'
-              ? { ...transition.snapshot, social: markSocialLifecycle(this.socialState(), 'terminal') }
+              ? {
+                  ...transition.snapshot,
+                  social: markSocialLifecycle(this.socialState(), 'terminal'),
+                  resultReason: 'game_won',
+                }
               : transition.snapshot;
           this.commit(next);
           this.broadcast({ type: 'game_events', payload: { events: transition.events } });
@@ -516,6 +525,7 @@ export class LudoRoom extends DurableObject<Env> {
               ...result.snapshot,
               endedAt: result.snapshot.endedAt ?? now,
               social: markSocialLifecycle(this.socialState(), 'terminal'),
+              resultReason: 'turn_timeout_or_auto_play',
             }
           : result.snapshot;
       this.commit(next);
@@ -525,7 +535,12 @@ export class LudoRoom extends DurableObject<Env> {
       else this.publishTurnTimer(result.snapshot);
     }
     if (this.snapshot?.phase === 'finished' && this.socialState().lifecycle === 'terminal') {
-      this.ensureMatchResult(this.snapshot, 'finished', 'turn_timeout_or_auto_play', this.snapshot.endedAt ?? now);
+      this.ensureMatchResult(
+        this.snapshot,
+        'finished',
+        this.snapshot.resultReason ?? 'turn_timeout_or_auto_play',
+        this.snapshot.endedAt ?? now,
+      );
       this.finishTerminalSocialCleanup();
       await this.flushPendingResults();
       await this.scheduleNextAlarm();
@@ -910,8 +925,9 @@ export class LudoRoom extends DurableObject<Env> {
       return;
     }
 
-    // Match-result delivery is enqueued by the completion path. Do not rebuild it here:
-    // timeout/auto-play completions have a distinct reason that must remain idempotent.
+    if (state.phase === 'finished') {
+      this.ensureMatchResult(state, 'finished', state.resultReason ?? 'game_won', state.endedAt ?? Date.now());
+    }
 
     this.closeAllSockets(1000, 'Room expired', {
       type: 'room_closed',
