@@ -15,7 +15,6 @@ type TestRoomInternals = {
   commit(next: RoomSnapshot): void;
   abandonRoom(state: RoomSnapshot): Promise<void>;
   cleanupFinishedRoom(): Promise<void>;
-  scheduleNextAlarm(): Promise<void>;
   ensureMatchResult(state: RoomSnapshot, status: 'finished' | 'abandoned', reason: string, endedAt: number): void;
   flushPendingResults(): Promise<void>;
   listDeadLetterResults(): Promise<
@@ -910,7 +909,10 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
   it('does not re-enqueue a conflicting match result during finished-room cleanup', async () => {
     mockSupabaseUsers();
-    resultDeliveryStatuses.push(200, { status: 409, body: 'The match identifier was already recorded with a different result.' });
+    resultDeliveryStatuses.push(
+      200,
+      { status: 409, body: 'The match identifier was already recorded with a different result.' },
+    );
     const { roomCode, host, guest } = await createStartedRoom();
     const stub = testExports.LudoRoom.getByName(roomCode);
     const originalTime = Date.now();
