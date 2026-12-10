@@ -78,7 +78,7 @@ export function setSocialPrivacy(
   userId: string,
   verified: boolean,
   blockedUserIds: readonly string[],
-  updatedAt = 0,
+  updatedAt: number = Date.now(),
   pending = false,
   allowPendingOverwrite = false,
 ): RoomSocialState {
