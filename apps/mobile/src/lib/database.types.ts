@@ -5,6 +5,11 @@ type ProfileRow = {
   username: string;
   display_name: string;
   avatar_path: string | null;
+  avatar_preset: string | null;
+  is_verified: boolean;
+  last_seen_at: string | null;
+  activity_status: string | null;
+  share_activity: boolean;
   friend_code: string;
   created_at: string;
   updated_at: string;
@@ -27,6 +32,54 @@ export type FriendSearchResult = {
   avatar_path: string | null;
   friendship_status: string;
   request_direction: string | null;
+};
+
+export type FriendSocialDetail = {
+  friend_id: string;
+  is_verified: boolean;
+  avatar_preset: string | null;
+  last_seen_at: string | null;
+  activity_status: string | null;
+  mutual_friends_count: number;
+};
+
+export type LiveCircleRoom = {
+  room_code: string;
+  host_user_id: string;
+  host_username: string;
+  host_display_name: string;
+  host_avatar_path: string | null;
+  host_avatar_preset: string | null;
+  host_is_verified: boolean;
+  game: string;
+  ruleset: 'classic' | 'quick_clash';
+  phase: 'lobby' | 'playing' | 'finished';
+  player_count: number;
+  max_players: number;
+  allow_spectators: boolean;
+  updated_at: string;
+};
+
+export type RoomInvitation = {
+  id: string;
+  room_code: string;
+  game: string;
+  ruleset: 'classic' | 'quick_clash';
+  sender_id: string;
+  sender_username: string;
+  sender_display_name: string;
+  sender_avatar_path: string | null;
+  sender_avatar_preset: string | null;
+  sender_is_verified: boolean;
+  created_at: string;
+  expires_at: string;
+};
+
+export type NotificationPreferences = {
+  room_invite_alerts: boolean;
+  uno_launch_notify: boolean;
+  friend_request_alerts: boolean;
+  updated_at: string;
 };
 
 export type MatchStats = {
@@ -74,6 +127,8 @@ export type Database = {
           username: string;
           display_name: string;
           avatar_path?: string | null;
+          avatar_preset?: string | null;
+          share_activity?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -82,6 +137,8 @@ export type Database = {
           username?: string;
           display_name?: string;
           avatar_path?: string | null;
+          avatar_preset?: string | null;
+          share_activity?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -167,6 +224,40 @@ export type Database = {
         Returns: MatchHistoryEntry[];
       };
       get_friends_leaderboard: { Args: { p_limit?: number }; Returns: FriendsLeaderboardEntry[] };
+      touch_my_activity: { Args: { p_activity_status?: string }; Returns: undefined };
+      set_my_privacy_settings: { Args: { p_share_activity: boolean }; Returns: boolean };
+      set_my_avatar_preset: { Args: { p_preset: string | null }; Returns: string | null };
+      get_pending_friend_request_count: { Args: Record<PropertyKey, never>; Returns: number };
+      get_friend_social_details: { Args: Record<PropertyKey, never>; Returns: FriendSocialDetail[] };
+      sync_live_room: {
+        Args: {
+          p_room_code: string;
+          p_ruleset?: string;
+          p_visibility?: string;
+          p_phase?: string;
+          p_player_count?: number;
+          p_max_players?: number;
+          p_allow_spectators?: boolean;
+        };
+        Returns: undefined;
+      };
+      remove_live_room: { Args: { p_room_code: string }; Returns: undefined };
+      get_friends_live_rooms: { Args: Record<PropertyKey, never>; Returns: LiveCircleRoom[] };
+      send_room_invitation: {
+        Args: { p_recipient_id: string; p_room_code: string; p_ruleset?: string };
+        Returns: string;
+      };
+      get_my_room_invitations: { Args: Record<PropertyKey, never>; Returns: RoomInvitation[] };
+      respond_room_invitation: { Args: { p_invitation_id: string; p_accept: boolean }; Returns: string };
+      get_my_notification_preferences: { Args: Record<PropertyKey, never>; Returns: NotificationPreferences[] };
+      update_my_notification_preferences: {
+        Args: {
+          p_room_invite_alerts?: boolean | null;
+          p_uno_launch_notify?: boolean | null;
+          p_friend_request_alerts?: boolean | null;
+        };
+        Returns: NotificationPreferences[];
+      };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
