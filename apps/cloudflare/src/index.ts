@@ -1,5 +1,7 @@
 import type { PlayerIdentity } from './types.js';
 import { authenticateSupabaseToken } from './auth.js';
+import type { DeadLetterResultRecord } from './result-outbox.js';
+import { verifyAdminRequest } from './result-signature.js';
 
 type RoomStub = {
   initialize(input: { roomCode: string; matchId: string; host: PlayerIdentity }): Promise<void>;
@@ -12,6 +14,8 @@ type RoomStub = {
     updatedAt: number;
     privacyRevision: number;
   }): Promise<void>;
+  listDeadLetterResults(): Promise<DeadLetterResultRecord[]>;
+  requeueDeadLetterResults(matchId?: string): Promise<number>;
   fetch(request: Request): Promise<Response>;
 };
 type RequestContext = ExecutionContext & {
@@ -153,6 +157,46 @@ export default {
         headers.set('X-FC-Block-List-Fetched-At', String(blockList.requestedAt));
       }
       return room.fetch(new Request(request, { headers }));
+    }
+
+    const deadLetterListMatch = /^\/api\/rooms\/([0-9a-z]{10})\/dead-letter-results$/.exec(url.pathname);
+    if (deadLetterListMatch && request.method === 'GET') {
+      const authorized = await verifyAdminRequest(env.RESULTS_HMAC_SECRET, request, url.pathname, '');
+      if (!authorized) return json({ error: 'Unauthorized.' }, 401);
+      const roomCode = deadLetterListMatch[1]!;
+      const room = context.exports.LudoRoom.getByName(roomCode);
+      const records = await room.listDeadLetterResults();
+      return json({ roomCode, records });
+    }
+
+    const deadLetterRequeueMatch = /^\/api\/rooms\/([0-9a-z]{10})\/dead-letter-results\/requeue$/.exec(url.pathname);
+    if (deadLetterRequeueMatch && request.method === 'POST') {
+      const rawBody = await request.text();
+      const authorized = await verifyAdminRequest(env.RESULTS_HMAC_SECRET, request, url.pathname, rawBody);
+      if (!authorized) return json({ error: 'Unauthorized.' }, 401);
+      let matchId: string | undefined;
+      if (rawBody.trim().length > 0) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          return json({ error: 'Send a valid JSON payload.' }, 400);
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return json({ error: 'Send a valid JSON object.' }, 400);
+        }
+        const candidate = (parsed as { matchId?: unknown }).matchId;
+        if (candidate !== undefined) {
+          if (typeof candidate !== 'string' || !UUID_PATTERN.test(candidate)) {
+            return json({ error: 'Provide a valid matchId UUID.' }, 400);
+          }
+          matchId = candidate;
+        }
+      }
+      const roomCode = deadLetterRequeueMatch[1]!;
+      const room = context.exports.LudoRoom.getByName(roomCode);
+      const requeued = await room.requeueDeadLetterResults(matchId);
+      return json({ roomCode, requeued });
     }
 
     const blockMatch = /^\/api\/rooms\/([0-9a-z]{10})\/block$/.exec(url.pathname);
