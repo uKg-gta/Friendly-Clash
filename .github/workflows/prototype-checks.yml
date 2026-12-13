@@ -24,19 +24,44 @@ jobs:
         run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install workspace dependencies from the regenerated lockfile
         run: npm ci
-      - name: Format the repair test and commit the generated lockfile
+      - name: Format the repair test
+        run: npx prettier --write apps/mobile/test/brand-logo.test.js
+      - name: Persist generated lockfile and formatted test on the repair branch
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
-        run: |
-          npx prettier --write apps/mobile/test/brand-logo.test.js
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json apps/mobile/test/brand-logo.test.js
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: commit validated SDK 57 lockfile"
-            git push origin "HEAD:${BRANCH_NAME}"
-          fi
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { owner, repo } = context.repo;
+            const branch = context.payload.pull_request.head.ref;
+            const files = [
+              {
+                path: 'package-lock.json',
+                message: 'chore: commit validated SDK 57 lockfile',
+              },
+              {
+                path: 'apps/mobile/test/brand-logo.test.js',
+                message: 'style: format PNG validation test',
+              },
+            ];
+
+            for (const file of files) {
+              const current = await github.rest.repos.getContent({
+                owner,
+                repo,
+                path: file.path,
+                ref: branch,
+              });
+              await github.rest.repos.createOrUpdateFileContents({
+                owner,
+                repo,
+                path: file.path,
+                message: file.message,
+                content: fs.readFileSync(file.path, 'base64'),
+                branch,
+                sha: current.data.sha,
+              });
+            }
       - name: Validate Expo configuration and native dependency health
         working-directory: apps/mobile
         run: npx expo-doctor
