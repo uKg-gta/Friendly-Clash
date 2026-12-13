@@ -69,7 +69,7 @@ test('the 3D polish pass keeps presentation client-only and preserves accessible
   assert.match(scene, /afterActual: renderer\.info\.render\.calls/);
   assert.match(scene, /tokenByKey\.size > 0/);
   assert.match(scene, /distanceDelta > 3/);
-  assert.match(scene, /nearestDistance = Math\.min\(viewportSize\.width, viewportSize\.height\) \* 0\.06/);
+  assert.match(scene, /nearestDistance = Math\.min\(viewportSize\.width, viewportSize\.height\) \* 0\.11/);
   assert.match(scene, /THREE\.ACESFilmicToneMapping/);
   assert.match(scene, /THREE\.LinearSRGBColorSpace/);
   assert.match(scene, /THREE\.ColorManagement\.enabled = false/);
@@ -154,4 +154,24 @@ test('game settings sheet keeps its header and leave action visible while settin
   assert.match(sheet, /showsVerticalScrollIndicator={false}/);
   assert.match(screen, /settingsPanel:\s*\{[\s\S]*?height: '96%'[\s\S]*?maxHeight: '100%'/);
   assert.match(screen, /settingsScroll: \{ flex: 1, minHeight: 0 \}/);
+});
+
+test('APK bugfixes preserve numbered legal pawns, instant tap, chat toast, and voice overlay', () => {
+  const scene = source('LudoScene3D.tsx');
+  const fallback = source('LudoBoard.tsx');
+  const screen = source('LudoGameScreen.tsx');
+  const rooms = source('RoomsScreen.tsx');
+
+  assert.match(scene, /createTokenNumberBadgeDataTexture/);
+  assert.match(scene, /numberBadge\.visible = Boolean\(token\.userData\.legal\)/);
+  assert.match(scene, /center\.y \+= 0\.52/);
+  assert.match(fallback, /pointerEvents=\{legal \? 'box-none' : 'none'\}/);
+  assert.match(fallback, /tokenNumberBadge/);
+  assert.match(screen, /latestChatToast/);
+  assert.match(screen, /styles\.chatToast/);
+  assert.match(screen, /onChangeText=\{setChatDraft\}/);
+  assert.match(screen, /maxLength=\{200\}/);
+  assert.match(screen, /speakingUserIds=\{voice\.state\.speakingUserIds\}/);
+  assert.match(screen, /\{voiceVisible && game\.phase !== 'finished' \? \(\s*<View style=\{styles\.overlayBackdrop\}>/);
+  assert.match(rooms, /Tap your token again in a moment/);
 });

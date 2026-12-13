@@ -117,3 +117,59 @@ export function createMidnightBackdropDataTexture(size = 256) {
   }
   return makeTexture(data, size, size);
 }
+
+const DIGIT_GLYPHS = {
+  1: ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  2: ['.###.', '#...#', '....#', '..##.', '.#...', '#....', '#####'],
+  3: ['.###.', '#...#', '....#', '..##.', '....#', '#...#', '.###.'],
+  4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+};
+
+/**
+ * Circular Midnight & Gold badge texture displaying pawn numbers 1-4 above legal 3D tokens.
+ */
+export function createTokenNumberBadgeDataTexture(value, size = 64) {
+  if (!Number.isInteger(value) || value < 1 || value > 4) {
+    throw new RangeError('Token badge value must be an integer from 1 to 4.');
+  }
+  const data = new Uint8Array(size * size * 4);
+  const center = (size - 1) / 2;
+  const outerRadius = size * 0.46;
+  const borderWidth = Math.max(2, size * 0.08);
+  const innerRadius = outerRadius - borderWidth;
+  const glyph = DIGIT_GLYPHS[value];
+  const glyphRows = glyph.length;
+  const glyphCols = glyph[0].length;
+  const cellSize = size * 0.075;
+  const glyphWidth = glyphCols * cellSize;
+  const glyphHeight = glyphRows * cellSize;
+  const glyphLeft = center - glyphWidth / 2;
+  const glyphTop = center - glyphHeight / 2;
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const dist = Math.hypot(x - center, y - center);
+      const offset = (y * size + x) * 4;
+      if (dist > outerRadius) {
+        data[offset] = 0;
+        data[offset + 1] = 0;
+        data[offset + 2] = 0;
+        data[offset + 3] = 0;
+        continue;
+      }
+
+      let rgb = dist >= innerRadius ? [242, 193, 78] : [13, 20, 38];
+      const gx = Math.floor((x - glyphLeft) / cellSize);
+      const gy = Math.floor((size - 1 - y - glyphTop) / cellSize);
+      if (gx >= 0 && gx < glyphCols && gy >= 0 && gy < glyphRows && glyph[gy][gx] === '#') {
+        rgb = [255, 246, 214];
+      }
+
+      data[offset] = rgb[0];
+      data[offset + 1] = rgb[1];
+      data[offset + 2] = rgb[2];
+      data[offset + 3] = 255;
+    }
+  }
+  return makeTexture(data, size, size);
+}
