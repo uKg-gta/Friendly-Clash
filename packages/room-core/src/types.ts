@@ -19,6 +19,16 @@ export type TurnTimerSeconds = 0 | 30 | 45 | 60 | 90;
 
 export type RoomSocialInteraction = 'wave' | 'nudge' | 'cheer' | 'taunt';
 
+export type RoomSocialStickerId =
+  | 'chhakka'
+  | 'gaya_beta'
+  | 'jaldi_chal'
+  | 'bach_gaya'
+  | 'badla_lunga'
+  | 'are_yaar'
+  | 'maza_aa_gaya'
+  | 'mat_kaat';
+
 export interface RoomSocialChatMessage {
   readonly id: number;
   readonly senderId: string;

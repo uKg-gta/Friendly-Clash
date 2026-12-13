@@ -15,6 +15,7 @@ test('accepts every supported client message shape', () => {
     { type: 'leave_room' },
     { type: 'send_chat', text: 'Hello friends' },
     { type: 'send_reaction', emoji: '👏' },
+    { type: 'send_sticker', stickerId: 'chhakka' },
     { type: 'send_interaction', interaction: 'wave', targetPlayerId: 'player-2' },
     { type: 'set_mute', targetUserId: 'player-2', muted: true },
   ];
@@ -113,6 +114,8 @@ test('rejects malformed social intents at the protocol boundary', () => {
     { type: 'send_chat' },
     { type: 'send_chat', text: 42 },
     { type: 'send_reaction', emoji: 1 },
+    { type: 'send_sticker', stickerId: '' },
+    { type: 'send_sticker', stickerId: 1 },
     { type: 'send_interaction', interaction: 'dance', targetPlayerId: 'player-2' },
     { type: 'send_interaction', interaction: 'wave', targetPlayerId: '' },
     { type: 'set_mute', targetUserId: 'player-2', muted: 'yes' },
