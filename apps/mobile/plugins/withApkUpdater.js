@@ -139,7 +139,7 @@ class ApkUpdaterModule(reactContext: ReactApplicationContext) : ReactContextBase
         connection = openFollowingHttpsRedirects(urlString)
         val responseCode = connection.responseCode
         if (responseCode !in 200..299) {
-          throw IllegalStateException("Download failed with HTTP \$responseCode.")
+          throw IllegalStateException("Download failed with HTTP $responseCode.")
         }
 
         val totalBytes = connection.contentLengthLong
