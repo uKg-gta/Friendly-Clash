@@ -241,7 +241,7 @@ export default function SettingsScreen() {
           </Text>
           {checkError ? <Text style={styles.error}>{checkError}</Text> : null}
           {availableUpdate ? (
-            <Button onPress={openUpdateModal}>Install Build {availableUpdate.versionCode}</Button>
+            <Button onPress={openUpdateModal}>{`Install Build ${availableUpdate.versionCode}`}</Button>
           ) : (
             <Button variant="secondary" disabled={checkingUpdate} onPress={() => void checkNow({ silent: false })}>
               {checkingUpdate ? 'Checking for updates…' : 'Check for updates'}
