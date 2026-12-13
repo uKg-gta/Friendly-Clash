@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Button, Card } from '@/components';
+import { useAppUpdate } from '@/context/AppUpdateContext';
 import { useAuth } from '@/context/AuthContext';
 import { useLowDataMode } from '@/context/LowDataModeContext';
 import { supabase } from '@/lib/supabase';
@@ -12,6 +13,16 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { profile, reloadProfile } = useAuth();
   const { lowDataMode, setLowDataMode } = useLowDataMode();
+  const {
+    currentVersion,
+    currentVersionCode,
+    checking: checkingUpdate,
+    availableUpdate,
+    lastCheckedAt,
+    checkError,
+    checkNow,
+    openUpdateModal,
+  } = useAppUpdate();
   const [roomInviteAlerts, setRoomInviteAlerts] = useState(true);
   const [turnAlerts, setTurnAlerts] = useState(true);
   const [friendOnlineAlerts, setFriendOnlineAlerts] = useState(false);
@@ -216,6 +227,26 @@ export default function SettingsScreen() {
               thumbColor={colors.text}
             />
           </View>
+        </Card>
+
+        <Card style={styles.card}>
+          <Text style={styles.sectionTitle}>App Updates</Text>
+          <Text style={styles.description}>
+            Installed: v{currentVersion} · Build {currentVersionCode}
+            {availableUpdate
+              ? ` · Update available (Build ${availableUpdate.versionCode})`
+              : lastCheckedAt && !checkError
+                ? ' · Up to date'
+                : ''}
+          </Text>
+          {checkError ? <Text style={styles.error}>{checkError}</Text> : null}
+          {availableUpdate ? (
+            <Button onPress={openUpdateModal}>{`Install Build ${availableUpdate.versionCode}`}</Button>
+          ) : (
+            <Button variant="secondary" disabled={checkingUpdate} onPress={() => void checkNow({ silent: false })}>
+              {checkingUpdate ? 'Checking for updates…' : 'Check for updates'}
+            </Button>
+          )}
         </Card>
 
         <Card style={styles.card}>

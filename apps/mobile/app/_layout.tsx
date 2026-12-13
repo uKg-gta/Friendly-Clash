@@ -14,6 +14,7 @@ import {
   SpaceGrotesk_700Bold,
 } from '@expo-google-fonts/space-grotesk';
 import * as SplashScreen from 'expo-splash-screen';
+import { AppUpdateProvider } from '@/context/AppUpdateContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { LowDataModeProvider } from '@/context/LowDataModeContext';
 import { Button } from '@/components/Button';
@@ -143,7 +144,9 @@ export default function RootLayout() {
       <AppErrorBoundary>
         <LowDataModeProvider>
           <AuthProvider>
-            <Navigation />
+            <AppUpdateProvider>
+              <Navigation />
+            </AppUpdateProvider>
           </AuthProvider>
         </LowDataModeProvider>
       </AppErrorBoundary>
