@@ -14,6 +14,16 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+function mockJsonResponse(body, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async json() {
+      return body;
+    },
+  };
+}
+
 test('app-updater-core parses commit SHAs, explicit versionCodes, and byte sizes', () => {
   assert.equal(
     parseCommitShaFromBody(
@@ -76,33 +86,30 @@ test('checkForAppUpdate detects newer release via source commit app.json', async
   const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   const mockFetch = async (url) => {
     if (String(url).includes('/releases')) {
-      return new Response(
-        JSON.stringify([
-          {
-            tag_name: 'preview-6-1',
-            name: 'Friendly Clash Preview #6',
-            body: `Automated signed Android preview APK. Source branch: main. Source commit: ${sha}.`,
-            draft: false,
-            prerelease: true,
-            html_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/tag/preview-6-1',
-            published_at: '2026-12-14T10:00:00Z',
-            assets: [
-              {
-                name: 'friendly-clash-preview.apk',
-                size: 195_000_000,
-                browser_download_url:
-                  'https://github.com/uKg-gta/Friendly-Clash/releases/download/preview-6-1/friendly-clash-preview.apk',
-              },
-            ],
-          },
-        ]),
-        { status: 200 },
-      );
+      return mockJsonResponse([
+        {
+          tag_name: 'preview-6-1',
+          name: 'Friendly Clash Preview #6',
+          body: `Automated signed Android preview APK. Source branch: main. Source commit: ${sha}.`,
+          draft: false,
+          prerelease: true,
+          html_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/tag/preview-6-1',
+          published_at: '2026-12-14T10:00:00Z',
+          assets: [
+            {
+              name: 'friendly-clash-preview.apk',
+              size: 195_000_000,
+              browser_download_url:
+                'https://github.com/uKg-gta/Friendly-Clash/releases/download/preview-6-1/friendly-clash-preview.apk',
+            },
+          ],
+        },
+      ]);
     }
     if (String(url) === buildRawAppConfigUrl(sha)) {
-      return new Response(JSON.stringify({ expo: { android: { versionCode: 16 } } }), { status: 200 });
+      return mockJsonResponse({ expo: { android: { versionCode: 16 } } });
     }
-    return new Response('Not found', { status: 404 });
+    return mockJsonResponse({ message: 'Not found' }, 404);
   };
 
   const updateResult = await checkForAppUpdate({ currentVersionCode: 15, fetchImpl: mockFetch });
