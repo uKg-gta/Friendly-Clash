@@ -1,6 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { withAndroidManifest, withDangerousMod, withMainApplication } from '@expo/config-plugins';
+const { mkdirSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { withAndroidManifest, withDangerousMod, withMainApplication } = require('@expo/config-plugins');
 
 const FILE_PROVIDER_AUTHORITY = '${applicationId}.apkupdater.fileprovider';
 
@@ -245,7 +245,7 @@ class ApkUpdaterModule(reactContext: ReactApplicationContext) : ReactContextBase
 `;
 }
 
-export function withApkUpdater(config) {
+function withApkUpdater(config) {
   config = withAndroidManifest(config, (mod) => {
     const manifest = mod.modResults.manifest;
     const permissions = (manifest['uses-permission'] ??= []);
@@ -310,4 +310,4 @@ export function withApkUpdater(config) {
   return config;
 }
 
-export default withApkUpdater;
+module.exports = withApkUpdater;
