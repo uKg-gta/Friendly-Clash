@@ -19,6 +19,7 @@ import {
   type PlayerIdentity,
   type RoomSnapshot,
   type RoomSocialState,
+  type RoomSocialStickerId,
   SocialRuleError,
   buildMatchResultPayload,
   createSocialState,
@@ -28,6 +29,7 @@ import {
   isSocialDeliveryAllowed,
   recordChatMessage,
   recordReaction,
+  recordSticker,
   recordInteraction,
 } from '@friendly-clash/room-core';
 import { parseClientMessage, type ServerMessage } from '@friendly-clash/protocol';
@@ -422,6 +424,25 @@ export class LudoRoom extends DurableObject<Env> {
               senderId: attachment.userId,
               senderName: attachment.displayName ?? 'Player',
               emoji: command.emoji,
+              sentAt: Date.now(),
+            },
+          });
+          return;
+        }
+        case 'send_sticker': {
+          this.requireVerifiedPrivacy(attachment.userId);
+          const social = recordSticker(this.socialState(), {
+            senderId: attachment.userId,
+            stickerId: command.stickerId,
+            now: Date.now(),
+          });
+          this.commit({ ...state, social });
+          this.broadcastSocial(attachment.userId, {
+            type: 'sticker',
+            payload: {
+              senderId: attachment.userId,
+              senderName: attachment.displayName ?? 'Player',
+              stickerId: command.stickerId as RoomSocialStickerId,
               sentAt: Date.now(),
             },
           });
