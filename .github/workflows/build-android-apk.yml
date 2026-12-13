@@ -33,7 +33,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages for Expo SDK 56
+      - name: Install Android SDK packages for Expo SDK 57
         shell: bash
         run: |
           set -e
