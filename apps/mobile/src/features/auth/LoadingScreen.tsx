@@ -1,9 +1,11 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { BrandLogo } from '@/components/BrandLogo';
 import { colors, typography } from '@/theme';
 
 export function LoadingScreen() {
   return (
     <View style={styles.container}>
+      <BrandLogo size={88} />
       <Text style={styles.brand}>FRIENDLY CLASH</Text>
       <ActivityIndicator color={colors.gold} size="large" />
       <Text style={styles.label}>Getting your table ready…</Text>

@@ -10,3 +10,4 @@ coverage/
 **/.expo/
 **/.expo-build/
 .wrangler/
+apps/mobile/assets/images/*.png
