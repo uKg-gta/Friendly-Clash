@@ -7,7 +7,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   { files: ['apps/mobile/babel.config.cjs'], languageOptions: { globals: { module: 'readonly' } } },
   {
-    files: ['apps/mobile/metro.config.js'],
+    files: ['apps/mobile/metro.config.js', 'apps/mobile/plugins/withApkUpdater.cjs'],
     languageOptions: { globals: { require: 'readonly', __dirname: 'readonly', module: 'readonly' } },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },

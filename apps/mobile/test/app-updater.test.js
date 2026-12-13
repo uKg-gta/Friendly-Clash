@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -13,6 +14,7 @@ import {
 } from '../src/lib/app-updater-core.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
 
 function mockJsonResponse(body, status = 200) {
   return {
@@ -122,11 +124,13 @@ test('checkForAppUpdate detects newer release via source commit app.json', async
   assert.equal(upToDate.latestVersionCode, 16);
 });
 
-test('withApkUpdater plugin is registered and injects Android install permission, FileProvider, and native module', () => {
+test('withApkUpdater plugin loads as CommonJS function and injects Android install permission, FileProvider, and native module', () => {
   const appConfig = JSON.parse(readFileSync(resolve(here, '../app.json'), 'utf8'));
-  const pluginSource = readFileSync(resolve(here, '../plugins/withApkUpdater.js'), 'utf8');
+  const pluginSource = readFileSync(resolve(here, '../plugins/withApkUpdater.cjs'), 'utf8');
+  const pluginFn = require('../plugins/withApkUpdater.cjs');
 
-  assert.ok(appConfig.expo.plugins.includes('./plugins/withApkUpdater.js'));
+  assert.equal(typeof pluginFn, 'function');
+  assert.ok(appConfig.expo.plugins.includes('./plugins/withApkUpdater.cjs'));
   assert.match(pluginSource, /android\.permission\.REQUEST_INSTALL_PACKAGES/);
   assert.match(pluginSource, /androidx\.core\.content\.FileProvider/);
   assert.match(pluginSource, /ApkUpdaterModule/);
