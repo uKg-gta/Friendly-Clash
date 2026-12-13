@@ -46,11 +46,3 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
-      - name: Upload regenerated npm lockfile for the repair branch
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: friendly-clash-sdk57-package-lock
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 1
