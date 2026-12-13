@@ -65,7 +65,7 @@ export type LudoEvent =
       readonly capturedPlayerId: string;
       readonly capturedTokenIndex: number;
     }
-  | { readonly type: 'extra_turn'; readonly playerId: string; readonly reason: 'six' | 'capture' }
+  | { readonly type: 'extra_turn'; readonly playerId: string; readonly reason: 'six' | 'capture' | 'home' }
   | { readonly type: 'turn_changed'; readonly fromPlayerId: string; readonly toPlayerId: string }
   | { readonly type: 'game_won'; readonly playerId: string };
 
@@ -373,11 +373,12 @@ function applyTokenMove(
     return { state: finishedState, events };
   }
 
-  if (roll === 6 || plan.capturedTokens.length > 0) {
+  const reachedHome = plan.toSteps === 56;
+  if (roll === 6 || plan.capturedTokens.length > 0 || reachedHome) {
     events.push({
       type: 'extra_turn',
       playerId: player.id,
-      reason: plan.capturedTokens.length > 0 ? 'capture' : 'six',
+      reason: plan.capturedTokens.length > 0 ? 'capture' : reachedHome ? 'home' : 'six',
     });
     return { state: movedState, events };
   }
