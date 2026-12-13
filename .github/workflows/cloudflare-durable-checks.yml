@@ -30,10 +30,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Regenerate npm lockfile for workspace dependency versions
-        run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
-      - name: Install workspace dependencies from the regenerated lockfile
+      - name: Install workspace dependencies from the committed lockfile
         run: npm ci --no-audit --no-fund
 
       - name: Build shared game-core package
