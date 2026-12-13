@@ -53,5 +53,12 @@
     "babel-preset-expo": "~57.0.17",
     "typescript": "~6.0.3"
   },
-  "type": "module"
+  "type": "module",
+  "expo": {
+    "install": {
+      "exclude": [
+        "@shopify/react-native-skia"
+      ]
+    }
+  }
 }
