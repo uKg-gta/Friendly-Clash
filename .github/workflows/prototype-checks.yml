@@ -20,8 +20,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install workspace dependencies
+      - name: Install workspace dependencies from the committed lockfile
         run: npm ci
+      - name: Validate Expo configuration and native dependency health
+        working-directory: apps/mobile
+        run: npx expo-doctor
+      - name: Validate Android native prebuild
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install --clean
       - name: Check workspace formatting
         run: npm run format:check
       - name: Run repository checks
