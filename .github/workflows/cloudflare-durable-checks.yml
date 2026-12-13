@@ -31,7 +31,7 @@ jobs:
           cache: npm
 
       - name: Regenerate npm lockfile for workspace dependency versions
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Install workspace dependencies from the regenerated lockfile
         run: npm ci --no-audit --no-fund
