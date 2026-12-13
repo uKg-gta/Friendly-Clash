@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import {
+  buildRawAppConfigUrl,
+  checkForAppUpdate,
+  formatBytes,
+  parseCommitShaFromBody,
+  parseExplicitVersionCode,
+  selectLatestApkRelease,
+} from '../src/lib/app-updater-core.ts';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+test('app-updater-core parses commit SHAs, explicit versionCodes, and byte sizes', () => {
+  assert.equal(
+    parseCommitShaFromBody(
+      'Automated signed Android preview APK. Source branch: main. Source commit: 36313debf83fa005b8e42d2554b3cec04c1aaff9.',
+    ),
+    '36313debf83fa005b8e42d2554b3cec04c1aaff9',
+  );
+  assert.equal(parseCommitShaFromBody('No sha here'), null);
+  assert.equal(parseExplicitVersionCode('Preview #6\nversionCode: 16'), 16);
+  assert.equal(parseExplicitVersionCode('versionCode=17'), 17);
+  assert.equal(parseExplicitVersionCode('No version'), null);
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(1536), '1.5 KB');
+  assert.equal(formatBytes(201_730_660), '192.4 MB');
+});
+
+test('selectLatestApkRelease skips drafts and non-APK releases', () => {
+  const result = selectLatestApkRelease([
+    {
+      tag_name: 'draft-1',
+      name: 'Draft',
+      body: null,
+      draft: true,
+      prerelease: true,
+      html_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/tag/draft-1',
+      published_at: null,
+      assets: [
+        {
+          name: 'friendly-clash-preview.apk',
+          size: 100,
+          browser_download_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/download/draft-1/a.apk',
+        },
+      ],
+    },
+    {
+      tag_name: 'preview-6-1',
+      name: 'Friendly Clash Preview #6',
+      body: 'Source commit: 36313debf83fa005b8e42d2554b3cec04c1aaff9.',
+      draft: false,
+      prerelease: true,
+      html_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/tag/preview-6-1',
+      published_at: '2026-12-13T12:00:00Z',
+      assets: [
+        {
+          name: 'friendly-clash-preview.apk',
+          size: 200_000_000,
+          browser_download_url:
+            'https://github.com/uKg-gta/Friendly-Clash/releases/download/preview-6-1/friendly-clash-preview.apk',
+        },
+      ],
+    },
+  ]);
+
+  assert.ok(result);
+  assert.equal(result.release.tag_name, 'preview-6-1');
+  assert.equal(result.apkAsset.name, 'friendly-clash-preview.apk');
+});
+
+test('checkForAppUpdate detects newer release via source commit app.json', async () => {
+  const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const mockFetch = async (url) => {
+    if (String(url).includes('/releases')) {
+      return new Response(
+        JSON.stringify([
+          {
+            tag_name: 'preview-6-1',
+            name: 'Friendly Clash Preview #6',
+            body: `Automated signed Android preview APK. Source branch: main. Source commit: ${sha}.`,
+            draft: false,
+            prerelease: true,
+            html_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/tag/preview-6-1',
+            published_at: '2026-12-14T10:00:00Z',
+            assets: [
+              {
+                name: 'friendly-clash-preview.apk',
+                size: 195_000_000,
+                browser_download_url:
+                  'https://github.com/uKg-gta/Friendly-Clash/releases/download/preview-6-1/friendly-clash-preview.apk',
+              },
+            ],
+          },
+        ]),
+        { status: 200 },
+      );
+    }
+    if (String(url) === buildRawAppConfigUrl(sha)) {
+      return new Response(JSON.stringify({ expo: { android: { versionCode: 16 } } }), { status: 200 });
+    }
+    return new Response('Not found', { status: 404 });
+  };
+
+  const updateResult = await checkForAppUpdate({ currentVersionCode: 15, fetchImpl: mockFetch });
+  assert.equal(updateResult.status, 'update_available');
+  assert.equal(updateResult.update.versionCode, 16);
+  assert.equal(updateResult.update.tagName, 'preview-6-1');
+
+  const upToDate = await checkForAppUpdate({ currentVersionCode: 16, fetchImpl: mockFetch });
+  assert.equal(upToDate.status, 'up_to_date');
+  assert.equal(upToDate.latestVersionCode, 16);
+});
+
+test('withApkUpdater plugin is registered and injects Android install permission, FileProvider, and native module', () => {
+  const appConfig = JSON.parse(readFileSync(resolve(here, '../app.json'), 'utf8'));
+  const pluginSource = readFileSync(resolve(here, '../plugins/withApkUpdater.js'), 'utf8');
+
+  assert.ok(appConfig.expo.plugins.includes('./plugins/withApkUpdater.js'));
+  assert.match(pluginSource, /android\.permission\.REQUEST_INSTALL_PACKAGES/);
+  assert.match(pluginSource, /androidx\.core\.content\.FileProvider/);
+  assert.match(pluginSource, /ApkUpdaterModule/);
+  assert.match(pluginSource, /ApkUpdaterPackage/);
+  assert.match(pluginSource, /ACTION_MANAGE_UNKNOWN_APP_SOURCES/);
+  assert.match(pluginSource, /application\/vnd\.android\.package-archive/);
+});
