@@ -158,7 +158,7 @@ export function recordChatMessage(
   const text = input.text.trim();
   if (!text) throw new SocialRuleError('INVALID_CHAT', 'Chat messages cannot be empty.');
   // eslint-disable-next-line no-control-regex -- reject C0/C1 control characters in untrusted chat input
-  if (/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/u.test(text))
+  if (/[\u0000-\u001F\u007F-\u009F\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/u.test(text))
     throw new SocialRuleError(
       'INVALID_CHAT',
       'Chat messages cannot contain control, bidirectional-formatting, or zero-width characters.',

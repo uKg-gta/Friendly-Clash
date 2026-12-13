@@ -838,7 +838,15 @@ export function RoomsScreen() {
             }
             return true;
           }}
-          onMove={(tokenIndex) => send({ type: 'game_action', action: { type: 'move_token', tokenIndex } })}
+          onMove={(tokenIndex) => {
+            const sent = send({ type: 'game_action', action: { type: 'move_token', tokenIndex } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Tap your token again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
           onExit={() => void leaveRoom()}
           onBackToRoom={() => setGameScreenVisible(false)}
         />

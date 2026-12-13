@@ -144,7 +144,8 @@ test('exact home arrival is legal and an overshooting roll is not', () => {
   const finishedMove = move(exact, 'red-player', 0);
   assert.equal(finishedMove.state.tokens[0][0], 56);
   assert.equal(finishedMove.state.phase, 'awaiting_roll');
-  assert.equal(finishedMove.state.currentPlayerIndex, 1);
+  assert.equal(finishedMove.state.currentPlayerIndex, 0);
+  assert.deepEqual(finishedMove.events.at(-1), { type: 'extra_turn', playerId: 'red-player', reason: 'home' });
 
   const overshoot = makeMoveState({ red: [54, -1, -1, -1], roll: 3 });
   assert.deepEqual(ludoGame.getLegalActions(overshoot, 'red-player'), []);
@@ -302,6 +303,8 @@ test('Quick Clash ruleset wins when two tokens reach home while Classic requires
   );
   assert.equal(ludoGame.isFinished(classicMove.state), false);
   assert.equal(classicMove.state.winnerId, null);
+  assert.equal(classicMove.state.currentPlayerIndex, 0);
+  assert.deepEqual(classicMove.events.at(-1), { type: 'extra_turn', playerId: 'p1', reason: 'home' });
 
   const quickMove = ludoGame.applyAction(
     { ...quickBase, ...nearTwoHome },
@@ -312,4 +315,25 @@ test('Quick Clash ruleset wins when two tokens reach home while Classic requires
   assert.equal(quickMove.state.winnerId, 'p1');
   assert.ok(quickMove.events.some((event) => event.type === 'game_won' && event.playerId === 'p1'));
   assert.equal(ludoGame.getPublicView(quickMove.state, 'p1').ruleset, 'quick_clash');
+});
+
+test('reaching home with a non-winning token grants an extra turn without rolling a six', () => {
+  const base = initialState();
+  const nearHome = {
+    ...base,
+    tokens: [
+      [53, -1, -1, -1],
+      [-1, -1, -1, -1],
+    ],
+    phase: 'awaiting_move',
+    diceValue: 3,
+    legalTokenIndices: [0],
+    consecutiveSixes: 0,
+  };
+
+  const result = ludoGame.applyAction(nearHome, { type: 'move_token', playerId: 'red-player', tokenIndex: 0 }, () => 0);
+  assert.equal(result.state.tokens[0][0], 56);
+  assert.equal(result.state.currentPlayerIndex, 0);
+  assert.equal(result.state.phase, 'awaiting_roll');
+  assert.deepEqual(result.events.at(-1), { type: 'extra_turn', playerId: 'red-player', reason: 'home' });
 });

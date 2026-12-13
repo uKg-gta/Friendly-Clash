@@ -123,7 +123,6 @@ test('chat rejects bidirectional overrides, isolates, and zero-width formatting 
     'safe\u2066txt',
     'safe\u200Btxt',
     'safe\u200Ctxt',
-    'safe\u200Dtxt',
     'safe\u2060txt',
     'safe\uFEFFtxt',
   ]) {
@@ -138,4 +137,15 @@ test('chat rejects bidirectional overrides, isolates, and zero-width formatting 
       { code: 'INVALID_CHAT' },
     );
   }
+});
+
+test('chat allows compound ZWJ and variation-selector emojis from mobile keyboards', () => {
+  const sample = 'Nice roll 🤦\u200D♂️ ❤️\u200D🔥 👨‍👩‍👧 👍🏽';
+  const result = recordChatMessage(createSocialState(), {
+    senderId: uid(1),
+    senderName: 'A',
+    text: sample,
+    now: 1,
+  });
+  assert.equal(result.message.text, sample);
 });

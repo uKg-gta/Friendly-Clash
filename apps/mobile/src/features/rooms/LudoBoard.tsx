@@ -93,7 +93,7 @@ function TokenMarker({
     }
     const animation = Animated.timing(animatedPosition, {
       toValue: { x: targetX, y: targetY },
-      duration: 190,
+      duration: 150,
       useNativeDriver: true,
     });
     animation.start();
@@ -102,10 +102,12 @@ function TokenMarker({
 
   return (
     <Animated.View
-      pointerEvents="box-none"
+      pointerEvents={legal ? 'box-none' : 'none'}
       style={[
         styles.tokenPosition,
         {
+          zIndex: legal ? 6 : 3,
+          elevation: legal ? 8 : 2,
           width: hitSize,
           height: hitSize,
           marginLeft: -hitInset,
@@ -136,7 +138,13 @@ function TokenMarker({
           ]}
         >
           <View style={styles.tokenShine} />
-          <Text style={styles.tokenSymbol}>{PLAYER_SYMBOLS[color]}</Text>
+          {legal ? (
+            <View style={styles.tokenNumberBadge}>
+              <Text style={styles.tokenNumberText}>{tokenIndex + 1}</Text>
+            </View>
+          ) : (
+            <Text style={styles.tokenSymbol}>{PLAYER_SYMBOLS[color]}</Text>
+          )}
         </View>
       </Pressable>
     </Animated.View>
@@ -364,6 +372,19 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   tokenSymbol: { position: 'absolute', color: '#07101b', fontSize: 14, fontWeight: '900' },
+  tokenNumberBadge: {
+    position: 'absolute',
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#0D1426',
+    borderWidth: 1.5,
+    borderColor: '#F2C14E',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  tokenNumberText: { color: '#FFF6D6', fontSize: 10, fontWeight: '900', lineHeight: 12 },
   yardSymbol: {
     position: 'absolute',
     textAlign: 'center',

@@ -59,7 +59,7 @@ type Props = {
   onToggleSound: () => void;
   onToggleHaptics: () => void;
   onRoll: () => boolean | void;
-  onMove: (tokenIndex: number) => void;
+  onMove: (tokenIndex: number) => boolean | void;
   onExit: () => void;
   onBackToRoom: () => void;
 };
@@ -147,6 +147,48 @@ function LudoGameScreenContent({
   const reducedMotion = useReducedMotion();
   const reactionOpacity = useRef(new Animated.Value(1)).current;
   const reactionTranslateY = useRef(new Animated.Value(0)).current;
+  const [latestChatToast, setLatestChatToast] = useState<RoomSocialChatMessage | null>(null);
+  const lastSeenChatIdRef = useRef<number | null>(null);
+  const chatToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chatToastOpacity = useRef(new Animated.Value(0)).current;
+  const chatToastTranslateY = useRef(new Animated.Value(-8)).current;
+  useEffect(() => {
+    const newest = chatMessages[chatMessages.length - 1] ?? null;
+    if (!newest) {
+      lastSeenChatIdRef.current = null;
+      return;
+    }
+    if (lastSeenChatIdRef.current === null) {
+      lastSeenChatIdRef.current = newest.id;
+      return;
+    }
+    if (newest.id === lastSeenChatIdRef.current) return;
+    lastSeenChatIdRef.current = newest.id;
+    if (chatVisible) return;
+    setLatestChatToast(newest);
+    chatToastOpacity.setValue(1);
+    chatToastTranslateY.setValue(0);
+    if (chatToastTimerRef.current) clearTimeout(chatToastTimerRef.current);
+    chatToastTimerRef.current = setTimeout(() => {
+      setLatestChatToast(null);
+      chatToastTimerRef.current = null;
+    }, 3_200);
+    if (!reducedMotion) {
+      Animated.parallel([
+        Animated.timing(chatToastOpacity, { toValue: 0, delay: 2_300, duration: 900, useNativeDriver: true }),
+        Animated.timing(chatToastTranslateY, { toValue: -10, delay: 2_300, duration: 900, useNativeDriver: true }),
+      ]).start();
+    }
+  }, [chatMessages, chatVisible, chatToastOpacity, chatToastTranslateY, reducedMotion]);
+  useEffect(() => {
+    if (chatVisible) {
+      setLatestChatToast(null);
+      if (chatToastTimerRef.current) {
+        clearTimeout(chatToastTimerRef.current);
+        chatToastTimerRef.current = null;
+      }
+    }
+  }, [chatVisible]);
   useEffect(() => {
     if (!latestReaction) return;
     reactionOpacity.setValue(1);
@@ -239,6 +281,8 @@ function LudoGameScreenContent({
   const isMyTurn = !spectator && game.currentPlayerId === currentUserId;
   const [rollPending, setRollPending] = useState(false);
   const rollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [movePendingToken, setMovePendingToken] = useState<number | null>(null);
+  const moveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [rollRevealActive, setRollRevealActive] = useState(false);
   const rollRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -249,6 +293,14 @@ function LudoGameScreenContent({
       rollTimeoutRef.current = null;
     }
   }, [lastDiceRoll?.sequence, diceRollSequence, game.phase, game.currentPlayerId]);
+
+  useEffect(() => {
+    setMovePendingToken(null);
+    if (moveTimeoutRef.current) {
+      clearTimeout(moveTimeoutRef.current);
+      moveTimeoutRef.current = null;
+    }
+  }, [game.phase, game.currentPlayerId, game.diceValue, game.players]);
 
   useEffect(() => {
     if (!lastDiceRoll || (!lastDiceRoll.noLegalMove && !lastDiceRoll.threeSixes)) {
@@ -277,6 +329,8 @@ function LudoGameScreenContent({
     () => () => {
       if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current);
       if (rollRevealTimerRef.current) clearTimeout(rollRevealTimerRef.current);
+      if (moveTimeoutRef.current) clearTimeout(moveTimeoutRef.current);
+      if (chatToastTimerRef.current) clearTimeout(chatToastTimerRef.current);
     },
     [],
   );
@@ -292,6 +346,22 @@ function LudoGameScreenContent({
       rollTimeoutRef.current = null;
     }, 4_000);
   }, [game.phase, isMyTurn, onRoll, rollPending]);
+
+  const handleMove = useCallback(
+    (tokenIndex: number) => {
+      if (movePendingToken !== null || !isMyTurn || game.phase !== 'awaiting_move') return;
+      if (!game.legalTokenIndices.includes(tokenIndex)) return;
+      const sent = onMove(tokenIndex);
+      if (sent === false) return;
+      setMovePendingToken(tokenIndex);
+      if (moveTimeoutRef.current) clearTimeout(moveTimeoutRef.current);
+      moveTimeoutRef.current = setTimeout(() => {
+        setMovePendingToken(null);
+        moveTimeoutRef.current = null;
+      }, 3_000);
+    },
+    [game.legalTokenIndices, game.phase, isMyTurn, movePendingToken, onMove],
+  );
 
   useEffect(() => {
     if (
@@ -309,7 +379,7 @@ function LudoGameScreenContent({
     const key = `${game.gameId}:${game.currentPlayerId}:${game.diceValue}:${tokenIndex}`;
     if (autoMoveHandled.current === key) return;
     autoMoveHandled.current = key;
-    const timer = setTimeout(() => onMove(tokenIndex), reducedMotion ? 120 : 650);
+    const timer = setTimeout(() => onMove(tokenIndex), reducedMotion ? 100 : 260);
     return () => clearTimeout(timer);
   }, [
     autoMoveSingle,
@@ -380,13 +450,11 @@ function LudoGameScreenContent({
       });
   };
 
-  const updateChatDraft = (value: string) =>
-    setChatDraft(
-      Array.from(value.replaceAll('\n', ' ').replaceAll('\r', ' ').replaceAll('\t', ' ')).slice(0, 200).join(''),
-    );
+  const normalizeChatDraft = (value: string) =>
+    Array.from(value.replaceAll('\n', ' ').replaceAll('\r', ' ').replaceAll('\t', ' ')).slice(0, 200).join('');
 
   const sendChatDraft = () => {
-    const text = chatDraft.trim();
+    const text = normalizeChatDraft(chatDraft).trim();
     if (!text) return;
     if (onSendChat(text)) {
       setChatDraft('');
@@ -470,7 +538,7 @@ function LudoGameScreenContent({
                     reducedMotion={reducedMotion}
                     lastDiceRoll={lastDiceRoll}
                     rollPending={rollPending}
-                    onTokenPress={onMove}
+                    onTokenPress={handleMove}
                   />
                 </View>
                 {(sceneError || !board3dEnabled) && !sceneErrorDismissed ? (
@@ -503,7 +571,7 @@ function LudoGameScreenContent({
                 diceRollSequence={diceRollSequence}
                 lastDiceRoll={lastDiceRoll}
                 cameraPreset={camera}
-                onTokenPress={onMove}
+                onTokenPress={handleMove}
                 onError={handleSceneError}
                 graphicsQuality={graphicsQuality}
                 onGraphicsQualityChange={handleGraphicsQualityChange}
@@ -520,6 +588,23 @@ function LudoGameScreenContent({
               >
                 <Text style={styles.reactionToastText}>
                   {latestReaction.senderName} {latestReaction.emoji}
+                </Text>
+              </Animated.View>
+            ) : null}
+            {latestChatToast ? (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.chatToast,
+                  latestReaction && styles.chatToastBelowReaction,
+                  { opacity: chatToastOpacity, transform: [{ translateY: chatToastTranslateY }] },
+                ]}
+              >
+                <Text numberOfLines={2} style={styles.chatToastText}>
+                  <Text style={styles.chatToastSender}>
+                    {latestChatToast.senderId === currentUserId ? 'You' : latestChatToast.senderName}:{' '}
+                  </Text>
+                  {latestChatToast.text}
                 </Text>
               </Animated.View>
             ) : null}
@@ -553,6 +638,7 @@ function LudoGameScreenContent({
               onRoll={handleRoll}
               onPlayerLongPress={openPlayerActions}
               socialEnabled={game.phase !== 'finished'}
+              speakingUserIds={voice.state.speakingUserIds}
             />
             {game.phase === 'awaiting_move' && isMyTurn ? (
               <View style={styles.legalMoveDock} pointerEvents="box-none">
@@ -562,8 +648,15 @@ function LudoGameScreenContent({
                   contentContainerStyle={styles.accessibleMoves}
                 >
                   {game.legalTokenIndices.map((tokenIndex) => (
-                    <Pressable key={tokenIndex} onPress={() => onMove(tokenIndex)} style={styles.accessibleMove}>
-                      <Text style={styles.accessibleMoveText}>TOKEN {tokenIndex + 1}</Text>
+                    <Pressable
+                      key={tokenIndex}
+                      disabled={movePendingToken !== null}
+                      onPress={() => handleMove(tokenIndex)}
+                      style={[styles.accessibleMove, movePendingToken === tokenIndex && styles.accessibleMovePending]}
+                    >
+                      <Text style={styles.accessibleMoveText}>
+                        {movePendingToken === tokenIndex ? `TOKEN ${tokenIndex + 1} · …` : `TOKEN ${tokenIndex + 1}`}
+                      </Text>
                     </Pressable>
                   ))}
                 </ScrollView>
@@ -671,13 +764,8 @@ function LudoGameScreenContent({
           ) : null}
         </View>
 
-        <Modal
-          visible={voiceVisible && game.phase !== 'finished'}
-          animationType="fade"
-          transparent
-          onRequestClose={() => setVoiceVisible(false)}
-        >
-          <View style={styles.chatBackdrop}>
+        {voiceVisible && game.phase !== 'finished' ? (
+          <View style={styles.overlayBackdrop}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setVoiceVisible(false)} />
             <View style={styles.playerActionPanel}>
               <View style={styles.settingsHandle} />
@@ -775,15 +863,10 @@ function LudoGameScreenContent({
               ) : null}
             </View>
           </View>
-        </Modal>
+        ) : null}
 
-        <Modal
-          visible={actionTargetId !== null && game.phase !== 'finished'}
-          animationType="fade"
-          transparent
-          onRequestClose={() => setActionTargetId(null)}
-        >
-          <View style={styles.chatBackdrop}>
+        {actionTargetId !== null && game.phase !== 'finished' ? (
+          <View style={styles.overlayBackdrop}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setActionTargetId(null)} />
             <View style={styles.playerActionPanel}>
               <View style={styles.settingsHandle} />
@@ -857,7 +940,7 @@ function LudoGameScreenContent({
               </Pressable>
             </View>
           </View>
-        </Modal>
+        ) : null}
 
         <Modal
           visible={chatVisible && game.phase !== 'finished'}
@@ -912,7 +995,8 @@ function LudoGameScreenContent({
                 <View style={styles.chatComposer}>
                   <TextInput
                     value={chatDraft}
-                    onChangeText={updateChatDraft}
+                    onChangeText={setChatDraft}
+                    maxLength={200}
                     placeholder="Message your room…"
                     placeholderTextColor="#8490a6"
                     returnKeyType="send"
@@ -1258,6 +1342,7 @@ const styles = StyleSheet.create({
     borderColor: '#75613a',
     backgroundColor: '#201d15',
   },
+  accessibleMovePending: { borderColor: '#F2C14E', backgroundColor: '#2E2716', opacity: 0.85 },
   accessibleMoveText: { color: '#E6BC5C', fontSize: 11, fontWeight: '900', letterSpacing: 0.7 },
   localPlayerCard: {
     minHeight: 61,
@@ -1356,6 +1441,22 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   reactionToastText: { color: '#F8E5B0', fontSize: 14, fontWeight: '800' },
+  chatToast: {
+    position: 'absolute',
+    top: 58,
+    alignSelf: 'center',
+    maxWidth: '88%',
+    zIndex: 8,
+    backgroundColor: 'rgba(13,20,38,0.96)',
+    borderWidth: 1,
+    borderColor: '#4A5F8A',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  chatToastBelowReaction: { top: 102 },
+  chatToastSender: { color: '#F2C14E', fontWeight: '900' },
+  chatToastText: { color: '#F4F6FF', fontSize: 13, fontWeight: '600', lineHeight: 18 },
   quickReactionBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1418,6 +1519,12 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     fontSize: 12,
     fontWeight: '700',
+  },
+  overlayBackdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'flex-end',
+    zIndex: 12,
   },
   chatBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   chatPanel: {
