@@ -3,7 +3,11 @@ import { PanResponder, StyleSheet, View } from 'react-native';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import * as THREE from 'three';
 import { createThreeRenderer } from './createThreeRenderer.js';
-import { createDieFaceDataTexture, createMidnightBackdropDataTexture } from './ludoSceneTextures.js';
+import {
+  createDieFaceDataTexture,
+  createMidnightBackdropDataTexture,
+  createTokenNumberBadgeDataTexture,
+} from './ludoSceneTextures.js';
 import { getCentralDieDisplay, type DiceRollRecord } from './diceRollHelper';
 
 import type { LudoPlayerColor, LudoPublicView } from '@friendly-clash/game-core';
@@ -122,6 +126,7 @@ type TokenMesh = THREE.Group & {
     legal?: boolean;
     target?: THREE.Vector3;
     halo?: THREE.Mesh;
+    numberBadge?: THREE.Sprite;
     bodyMaterial?: THREE.MeshStandardMaterial;
     animation?: TokenAnimation;
     [key: string]: unknown;
@@ -301,7 +306,7 @@ function addInstancedStars(parent: THREE.Group, positions: readonly { x: number;
   parent.add(mesh);
 }
 
-function makeToken(color: LudoPlayerColor): TokenMesh {
+function makeToken(color: LudoPlayerColor, tokenIndex: number): TokenMesh {
   const group = new THREE.Group() as TokenMesh;
   group.userData = { legal: false };
   const colorValue = COLORS[color];
@@ -370,14 +375,34 @@ function makeToken(color: LudoPlayerColor): TokenMesh {
   group.add(halo);
   group.userData.halo = halo;
 
+  const badgeNumber = Math.min(4, Math.max(1, tokenIndex + 1));
+  const numberBadge = new THREE.Sprite(
+    sharedMaterial(
+      `token-number-badge-${badgeNumber}`,
+      () =>
+        new THREE.SpriteMaterial({
+          map: createTokenNumberBadgeDataTexture(badgeNumber),
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+        }),
+    ),
+  );
+  numberBadge.position.set(0, 1.48, 0);
+  numberBadge.scale.set(0.62, 0.62, 1);
+  numberBadge.renderOrder = 20;
+  numberBadge.visible = false;
+  group.add(numberBadge);
+  group.userData.numberBadge = numberBadge;
+
   const hitProxy = new THREE.Mesh(
-    sharedGeometry('token-hit-proxy-geometry', () => new THREE.SphereGeometry(0.43, 10, 8)),
+    sharedGeometry('token-hit-proxy-geometry', () => new THREE.SphereGeometry(0.65, 10, 8)),
     sharedMaterial(
       'token-hit-proxy-material',
       () => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false }),
     ),
   );
-  hitProxy.position.y = 0.5;
+  hitProxy.position.y = 0.52;
   hitProxy.layers.set(1);
   group.add(hitProxy);
   return group;
@@ -969,7 +994,7 @@ function createScene(
       activeKeys.add(record.key);
       let token = tokenByKey.get(record.key);
       if (!token) {
-        token = makeToken(record.player.color);
+        token = makeToken(record.player.color, record.tokenIndex);
         token.userData.playerId = record.player.id;
         token.userData.tokenIndex = record.tokenIndex;
         tokenByKey.set(record.key, token);
@@ -1022,7 +1047,7 @@ function createScene(
             start,
             points,
             startedAt: now,
-            duration: isCapture ? 420 : Math.max(90, points.length * 72),
+            duration: isCapture ? 320 : Math.max(80, points.length * 55),
             capture: isCapture,
           };
         } else {
@@ -1046,6 +1071,10 @@ function createScene(
         halo.visible = Boolean(token.userData.legal);
         halo.scale.setScalar(token.userData.legal ? 1.12 : 1);
         (halo.material as THREE.MeshBasicMaterial).opacity = token.userData.legal ? 0.72 : 0;
+      }
+      const numberBadge = token.userData.numberBadge;
+      if (numberBadge) {
+        numberBadge.visible = Boolean(token.userData.legal);
       }
     });
 
@@ -1164,16 +1193,22 @@ function createScene(
         }
       }
       const halo = token.userData.halo;
+      const numberBadge = token.userData.numberBadge;
       if (token.userData.legal && halo) {
         halo.visible = true;
         halo.scale.setScalar(1 + pulse * 0.14);
         (halo.material as THREE.MeshBasicMaterial).opacity = 0.55 + pulse * 0.4;
         if (token.userData.bodyMaterial) token.userData.bodyMaterial.emissiveIntensity = 0.35 + pulse * 0.35;
+        if (numberBadge) {
+          numberBadge.visible = true;
+          numberBadge.position.y = 1.48 + pulse * 0.1;
+        }
         animating = true;
       } else if (halo) {
         halo.visible = false;
         (halo.material as THREE.MeshBasicMaterial).opacity = 0;
         if (token.userData.bodyMaterial) token.userData.bodyMaterial.emissiveIntensity = 0.22;
+        if (numberBadge) numberBadge.visible = false;
       }
     });
 
@@ -1336,12 +1371,14 @@ function createScene(
       camera.updateMatrixWorld();
       const tap = new THREE.Vector2(x, y);
       let nearestIndex: number | null = null;
-      // Six percent of the stage is a 48dp-diameter target on the square board.
+      // Eleven percent of the stage gives a generous thumb-friendly target around each pawn's visual centre.
       // Resolve overlaps by nearest projected centre instead of ray-depth order.
-      let nearestDistance = Math.min(viewportSize.width, viewportSize.height) * 0.06;
+      let nearestDistance = Math.min(viewportSize.width, viewportSize.height) * 0.11;
       tokenByKey.forEach((token) => {
         if (!token.userData.legal) return;
-        const world = token.getWorldPosition(new THREE.Vector3()).project(camera);
+        const center = token.getWorldPosition(new THREE.Vector3());
+        center.y += 0.52;
+        const world = center.project(camera);
         const screen = new THREE.Vector2(
           (world.x + 1) * 0.5 * viewportSize.width,
           (1 - world.y) * 0.5 * viewportSize.height,
@@ -1659,7 +1696,7 @@ export function LudoScene3D({
           const y = event.nativeEvent.locationY;
           const dx = x - gesture.current.lastX;
           const dy = y - gesture.current.lastY;
-          if (Math.abs(x - gesture.current.startX) + Math.abs(y - gesture.current.startY) > 9) {
+          if (Math.abs(x - gesture.current.startX) + Math.abs(y - gesture.current.startY) > 20) {
             gesture.current.moved = true;
             sceneApi.current?.orbit(dx, dy);
           }
@@ -1668,32 +1705,32 @@ export function LudoScene3D({
         },
         onPanResponderRelease: (event) => {
           if (!gesture.current.moved) {
-            const now = Date.now();
-            if (gesture.current.lastTapAt > 0 && now - gesture.current.lastTapAt <= 280) {
+            const x = event.nativeEvent.locationX;
+            const y = event.nativeEvent.locationY;
+            const gl = glContext.current;
+            if (gl && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0) {
+              surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+            }
+            const tokenIndex =
+              sceneApi.current?.hitTest(
+                (x / Math.max(layoutSize.current.width, 1)) * surfaceSize.current.width,
+                (y / Math.max(layoutSize.current.height, 1)) * surfaceSize.current.height,
+              ) ?? null;
+            if (tokenIndex !== null) {
               if (tapActionTimeout.current) clearTimeout(tapActionTimeout.current);
               tapActionTimeout.current = null;
               gesture.current.lastTapAt = 0;
-              sceneApi.current?.setPreset(cameraPresetRef.current);
+              sceneApi.current?.selectToken(tokenIndex);
+              onTokenPressRef.current(tokenIndex);
             } else {
-              gesture.current.lastTapAt = now;
-              const x = event.nativeEvent.locationX;
-              const y = event.nativeEvent.locationY;
-              const gl = glContext.current;
-              if (gl && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0) {
-                surfaceSize.current = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+              const now = Date.now();
+              sceneApi.current?.selectToken(null);
+              if (gesture.current.lastTapAt > 0 && now - gesture.current.lastTapAt <= 280) {
+                gesture.current.lastTapAt = 0;
+                sceneApi.current?.setPreset(cameraPresetRef.current);
+              } else {
+                gesture.current.lastTapAt = now;
               }
-              const tokenIndex =
-                sceneApi.current?.hitTest(
-                  (x / Math.max(layoutSize.current.width, 1)) * surfaceSize.current.width,
-                  (y / Math.max(layoutSize.current.height, 1)) * surfaceSize.current.height,
-                ) ?? null;
-              if (tokenIndex !== null) {
-                sceneApi.current?.selectToken(tokenIndex);
-                tapActionTimeout.current = setTimeout(() => {
-                  tapActionTimeout.current = null;
-                  onTokenPressRef.current(tokenIndex);
-                }, 280);
-              } else sceneApi.current?.selectToken(null);
             }
           } else {
             gesture.current.lastTapAt = 0;
