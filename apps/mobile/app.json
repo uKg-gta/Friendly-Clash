@@ -6,12 +6,19 @@
     "scheme": "friendlyclash",
     "version": "0.1.0",
     "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "splash": {
+      "image": "./assets/images/adaptive-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B1020"
+    },
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "android": {
       "package": "com.umang.friendlyclash",
       "versionCode": 14,
       "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#0B1020"
       }
     },

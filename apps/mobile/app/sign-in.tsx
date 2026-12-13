@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
 import { useAuth } from '@/context/AuthContext';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -27,7 +28,7 @@ export default function SignInScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.content}>
         <View style={styles.brandMark}>
-          <Text style={styles.brandGlyph}>FC</Text>
+          <BrandLogo size={54} />
         </View>
         <Text style={styles.eyebrow}>YOUR CREW. YOUR GAME.</Text>
         <Text style={styles.title}>Good games{'\n'}start with friends.</Text>
@@ -52,8 +53,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   content: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing[6], paddingVertical: spacing[8] },
   brandMark: {
-    width: 68,
-    height: 68,
+    width: 72,
+    height: 72,
     borderRadius: radii.card,
     backgroundColor: '#111A33',
     borderWidth: 1.5,
@@ -67,7 +68,6 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 6,
   },
-  brandGlyph: { color: colors.gold, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.heading },
   eyebrow: {
     color: colors.gold,
     fontFamily: 'Manrope_800ExtraBold',
