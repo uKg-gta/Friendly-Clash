@@ -95,7 +95,7 @@ test('Expo app.json configures launcher icon, adaptive icon foreground, and SDK 
   assert.equal(Object.hasOwn(appConfig.expo, 'splash'), false);
 
   const splashPlugin = appConfig.expo.plugins.find(
-    (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen'
+    (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen',
   );
   assert.ok(splashPlugin, 'expo-splash-screen config plugin should be registered');
   assert.equal(splashPlugin[1].image, './assets/images/adaptive-icon.png');
