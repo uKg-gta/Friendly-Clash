@@ -75,6 +75,12 @@ export function RoomsScreen() {
   const [reactionQueue, setReactionQueue] = useState<{ sequence: number; payload: ServerPayload<'reaction'> }[]>([]);
   const reactionSequenceRef = useRef(0);
   const latestReaction = reactionQueue[0]?.payload ?? null;
+  const [stickerQueue, setStickerQueue] = useState<{ sequence: number; payload: ServerPayload<'sticker'> }[]>([]);
+  const [stickerHistory, setStickerHistory] = useState<
+    { readonly id: number; readonly payload: ServerPayload<'sticker'> }[]
+  >([]);
+  const stickerSequenceRef = useRef(0);
+  const latestSticker = stickerQueue[0]?.payload ?? null;
   const [latestInteraction, setLatestInteraction] = useState<ServerPayload<'interaction'> | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
   const [gameScreenVisible, setGameScreenVisible] = useState(true);
@@ -121,6 +127,8 @@ export function RoomsScreen() {
       setUnreadChatCount(0);
       setMutedUserIds([]);
       setReactionQueue([]);
+      setStickerQueue([]);
+      setStickerHistory([]);
       setLatestInteraction(null);
       setSocialError(null);
       setSpectator(joined.role === 'spectator');
@@ -163,6 +171,12 @@ export function RoomsScreen() {
       joined.onMessage('reaction', (payload) => {
         const sequence = ++reactionSequenceRef.current;
         setReactionQueue((current) => [...current, { sequence, payload }].slice(-8));
+        if (hapticsEnabledRef.current) void tapFeedback();
+      });
+      joined.onMessage('sticker', (payload) => {
+        const sequence = ++stickerSequenceRef.current;
+        setStickerQueue((current) => [...current, { sequence, payload }].slice(-6));
+        setStickerHistory((current) => [...current, { id: sequence, payload }].slice(-30));
         if (hapticsEnabledRef.current) void tapFeedback();
       });
       joined.onMessage('interaction', (payload) => {
@@ -336,6 +350,12 @@ export function RoomsScreen() {
     const timeout = setTimeout(() => setReactionQueue((current) => current.slice(1)), 2_200);
     return () => clearTimeout(timeout);
   }, [reactionQueue[0]?.sequence]);
+
+  useEffect(() => {
+    if (!latestSticker) return;
+    const timeout = setTimeout(() => setStickerQueue((current) => current.slice(1)), 2_600);
+    return () => clearTimeout(timeout);
+  }, [stickerQueue[0]?.sequence]);
 
   useEffect(() => {
     if (!socialError) return;
@@ -785,6 +805,8 @@ export function RoomsScreen() {
           unreadChatCount={unreadChatCount}
           mutedUserIds={mutedUserIds}
           latestReaction={latestReaction}
+          latestSticker={latestSticker}
+          stickerHistory={stickerHistory}
           latestInteraction={latestInteraction}
           socialError={socialError}
           onChatRead={() => setUnreadChatCount(0)}
@@ -800,6 +822,10 @@ export function RoomsScreen() {
           }}
           onSendReaction={(emoji) => {
             send({ type: 'send_reaction', emoji });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendSticker={(stickerId) => {
+            send({ type: 'send_sticker', stickerId });
             if (hapticsEnabledRef.current) void tapFeedback();
           }}
           onSendInteraction={(targetPlayerId, interaction) => {

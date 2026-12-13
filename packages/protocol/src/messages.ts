@@ -1,7 +1,18 @@
 import type { LudoEvent, LudoPublicView, LudoRuleset } from '@friendly-clash/game-core';
 export type { LudoRuleset } from '@friendly-clash/game-core';
-import type { LobbyView, RoomSocialChatMessage, RoomSocialInteraction } from '@friendly-clash/room-core';
-export type { LobbyView, LobbyPlayer, RoomSocialChatMessage, RoomSocialInteraction } from '@friendly-clash/room-core';
+import type {
+  LobbyView,
+  RoomSocialChatMessage,
+  RoomSocialInteraction,
+  RoomSocialStickerId,
+} from '@friendly-clash/room-core';
+export type {
+  LobbyView,
+  LobbyPlayer,
+  RoomSocialChatMessage,
+  RoomSocialInteraction,
+  RoomSocialStickerId,
+} from '@friendly-clash/room-core';
 
 export type ClientMessage =
   | { readonly type: 'sync' }
@@ -21,6 +32,7 @@ export type ClientMessage =
   | { readonly type: 'leave_room' }
   | { readonly type: 'send_chat'; readonly text: string }
   | { readonly type: 'send_reaction'; readonly emoji: string }
+  | { readonly type: 'send_sticker'; readonly stickerId: string }
   | { readonly type: 'send_interaction'; readonly interaction: RoomSocialInteraction; readonly targetPlayerId: string }
   | { readonly type: 'set_mute'; readonly targetUserId: string; readonly muted: boolean };
 
@@ -47,6 +59,15 @@ export type ServerMessage =
         readonly senderId: string;
         readonly senderName: string;
         readonly emoji: string;
+        readonly sentAt: number;
+      };
+    }
+  | {
+      readonly type: 'sticker';
+      readonly payload: {
+        readonly senderId: string;
+        readonly senderName: string;
+        readonly stickerId: RoomSocialStickerId;
         readonly sentAt: number;
       };
     }
@@ -114,6 +135,10 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       return typeof value.text === 'string' ? { type: 'send_chat', text: value.text } : null;
     case 'send_reaction':
       return typeof value.emoji === 'string' ? { type: 'send_reaction', emoji: value.emoji } : null;
+    case 'send_sticker':
+      return typeof value.stickerId === 'string' && value.stickerId.length > 0
+        ? { type: 'send_sticker', stickerId: value.stickerId }
+        : null;
     case 'send_interaction':
       if (
         (value.interaction === 'wave' ||

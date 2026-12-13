@@ -1,4 +1,4 @@
-import type { RoomSocialChatMessage, RoomSocialInteraction, RoomSocialState } from './types.js';
+import type { RoomSocialChatMessage, RoomSocialInteraction, RoomSocialState, RoomSocialStickerId } from './types.js';
 
 export const SOCIAL_CHAT_HISTORY_LIMIT = 50;
 const CHAT_WINDOW_MS = 10_000;
@@ -33,11 +33,23 @@ export const ALLOWED_REACTIONS = [
   '💀',
 ] as const;
 
+export const ALLOWED_STICKERS: readonly RoomSocialStickerId[] = [
+  'chhakka',
+  'gaya_beta',
+  'jaldi_chal',
+  'bach_gaya',
+  'badla_lunga',
+  'are_yaar',
+  'maza_aa_gaya',
+  'mat_kaat',
+] as const;
+
 export type SocialRuleCode =
   | 'SOCIAL_CLOSED'
   | 'INVALID_CHAT'
   | 'CHAT_TOO_LONG'
   | 'INVALID_REACTION'
+  | 'INVALID_STICKER'
   | 'INVALID_INTERACTION'
   | 'RATE_LIMITED';
 
@@ -191,6 +203,19 @@ export function recordReaction(
   requireActive(state);
   if (!(ALLOWED_REACTIONS as readonly string[]).includes(input.emoji))
     throw new SocialRuleError('INVALID_REACTION', 'Choose an approved reaction.');
+  return {
+    ...state,
+    reactionRateWindows: consumeWindow(state.reactionRateWindows, input.senderId, input.now, REACTION_WINDOW_MS, 10),
+  };
+}
+
+export function recordSticker(
+  state: RoomSocialState,
+  input: { readonly senderId: string; readonly stickerId: string; readonly now: number },
+): RoomSocialState {
+  requireActive(state);
+  if (!(ALLOWED_STICKERS as readonly string[]).includes(input.stickerId))
+    throw new SocialRuleError('INVALID_STICKER', 'Choose an approved sticker.');
   return {
     ...state,
     reactionRateWindows: consumeWindow(state.reactionRateWindows, input.senderId, input.now, REACTION_WINDOW_MS, 10),

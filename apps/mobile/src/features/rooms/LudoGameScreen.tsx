@@ -4,6 +4,7 @@ import type { ErrorInfo, ReactNode } from 'react';
 import {
   Alert,
   Animated,
+  Image,
   Keyboard,
   Modal,
   Platform,
@@ -17,7 +18,13 @@ import {
   View,
 } from 'react-native';
 import type { LudoPublicView } from '@friendly-clash/game-core';
-import type { LobbyView, RoomSocialChatMessage, RoomSocialInteraction, ServerPayload } from '@friendly-clash/protocol';
+import type {
+  LobbyView,
+  RoomSocialChatMessage,
+  RoomSocialInteraction,
+  RoomSocialStickerId,
+  ServerPayload,
+} from '@friendly-clash/protocol';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LudoBoard } from './LudoBoard';
 import { getLudoBoardMode } from './ludoBoardMode.js';
@@ -27,6 +34,7 @@ import type { DiceRollRecord } from './diceRollHelper';
 import { useVoiceChat } from './useVoiceChat';
 import type { VoiceTokenPayload } from '../../lib/voice-chat-controller';
 import { useReducedMotion } from '@/lib/motion';
+import { STICKER_BY_ID, STICKER_PACK } from './stickers/stickerPack';
 
 type CameraPreset = 'isometric' | 'cinematic' | 'top';
 type GraphicsQuality = 'high' | 'standard';
@@ -44,12 +52,15 @@ type Props = {
   unreadChatCount: number;
   mutedUserIds: readonly string[];
   latestReaction: ServerPayload<'reaction'> | null;
+  latestSticker?: ServerPayload<'sticker'> | null;
+  stickerHistory?: readonly { readonly id: number; readonly payload: ServerPayload<'sticker'> }[];
   latestInteraction: ServerPayload<'interaction'> | null;
   socialError: string | null;
   onChatRead: () => void;
   onRequestVoiceToken?: () => Promise<VoiceTokenPayload>;
   onSendChat: (text: string) => boolean;
   onSendReaction: (emoji: string) => void;
+  onSendSticker?: (stickerId: RoomSocialStickerId) => void;
   onSendInteraction: (targetPlayerId: string, interaction: RoomSocialInteraction) => void;
   onMuteUser: (targetUserId: string, muted: boolean) => void;
   onBlockUser: (targetUserId: string, blocked: boolean) => Promise<void>;
@@ -77,12 +88,15 @@ function LudoGameScreenContent({
   unreadChatCount,
   mutedUserIds,
   latestReaction,
+  latestSticker = null,
+  stickerHistory = [],
   latestInteraction,
   socialError,
   onChatRead,
   onRequestVoiceToken,
   onSendChat,
   onSendReaction,
+  onSendSticker,
   onSendInteraction,
   onMuteUser,
   onBlockUser,
@@ -121,6 +135,7 @@ function LudoGameScreenContent({
   const insets = useSafeAreaInsets();
   const [quickReactionsVisible, setQuickReactionsVisible] = useState(false);
   const [fullReactionTrayVisible, setFullReactionTrayVisible] = useState(false);
+  const [reactionTab, setReactionTab] = useState<'emojis' | 'stickers'>('emojis');
   const [actionTargetId, setActionTargetId] = useState<string | null>(null);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
   const [checkingBlockUserId, setCheckingBlockUserId] = useState<string | null>(null);
@@ -147,6 +162,8 @@ function LudoGameScreenContent({
   const reducedMotion = useReducedMotion();
   const reactionOpacity = useRef(new Animated.Value(1)).current;
   const reactionTranslateY = useRef(new Animated.Value(0)).current;
+  const stickerOpacity = useRef(new Animated.Value(1)).current;
+  const stickerScale = useRef(new Animated.Value(1)).current;
   const [latestChatToast, setLatestChatToast] = useState<RoomSocialChatMessage | null>(null);
   const lastSeenChatIdRef = useRef<number | null>(null);
   const chatToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -201,6 +218,21 @@ function LudoGameScreenContent({
     animation.start();
     return () => animation.stop();
   }, [latestReaction, reactionOpacity, reactionTranslateY, reducedMotion]);
+  useEffect(() => {
+    if (!latestSticker) return;
+    stickerOpacity.setValue(1);
+    if (reducedMotion) {
+      stickerScale.setValue(1);
+      return;
+    }
+    stickerScale.setValue(0.45);
+    const animation = Animated.sequence([
+      Animated.spring(stickerScale, { toValue: 1, friction: 6, tension: 110, useNativeDriver: true }),
+      Animated.timing(stickerOpacity, { toValue: 0, delay: 1_550, duration: 500, useNativeDriver: true }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [latestSticker, stickerOpacity, stickerScale, reducedMotion]);
   useEffect(() => {
     let active = true;
     void SecureStore.getItemAsync('ludo.experimental-3d-board')
@@ -453,6 +485,22 @@ function LudoGameScreenContent({
   const normalizeChatDraft = (value: string) =>
     Array.from(value.replaceAll('\n', ' ').replaceAll('\r', ' ').replaceAll('\t', ' ')).slice(0, 200).join('');
 
+  const chatTimeline = useMemo(() => {
+    const textItems = chatMessages.map((message) => ({
+      kind: 'chat' as const,
+      key: `chat-${message.id}`,
+      sentAt: message.sentAt,
+      message,
+    }));
+    const stickerItems = stickerHistory.map((entry) => ({
+      kind: 'sticker' as const,
+      key: `sticker-${entry.id}`,
+      sentAt: entry.payload.sentAt,
+      sticker: entry.payload,
+    }));
+    return [...textItems, ...stickerItems].sort((a, b) => a.sentAt - b.sentAt);
+  }, [chatMessages, stickerHistory]);
+
   const sendChatDraft = () => {
     const text = normalizeChatDraft(chatDraft).trim();
     if (!text) return;
@@ -591,6 +639,24 @@ function LudoGameScreenContent({
                 </Text>
               </Animated.View>
             ) : null}
+            {latestSticker && STICKER_BY_ID[latestSticker.stickerId] ? (
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.stickerToast, { opacity: stickerOpacity, transform: [{ scale: stickerScale }] }]}
+              >
+                <Image
+                  source={{ uri: STICKER_BY_ID[latestSticker.stickerId].uri }}
+                  accessibilityLabel={STICKER_BY_ID[latestSticker.stickerId].label}
+                  resizeMode="contain"
+                  style={styles.stickerToastImage}
+                />
+                <View style={styles.stickerToastBadge}>
+                  <Text style={styles.stickerToastSender}>
+                    {latestSticker.senderId === currentUserId ? 'You' : latestSticker.senderName}
+                  </Text>
+                </View>
+              </Animated.View>
+            ) : null}
             {latestChatToast ? (
               <Animated.View
                 pointerEvents="none"
@@ -667,22 +733,68 @@ function LudoGameScreenContent({
           {game.phase !== 'finished' ? (
             <>
               {quickReactionsVisible ? (
-                <View style={styles.quickReactionBar}>
-                  {(fullReactionTrayVisible ? allReactions : quickReactions).map((emoji) => (
+                <View style={styles.reactionTray}>
+                  <View style={styles.reactionTabRow}>
                     <Pressable
-                      key={emoji}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Send reaction ${emoji}`}
-                      onPress={() => {
-                        onSendReaction(emoji);
-                        setQuickReactionsVisible(false);
-                        setFullReactionTrayVisible(false);
-                      }}
-                      style={styles.reactionChoice}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: reactionTab === 'emojis' }}
+                      onPress={() => setReactionTab('emojis')}
+                      style={[styles.reactionTab, reactionTab === 'emojis' && styles.reactionTabActive]}
                     >
-                      <Text style={styles.reactionEmoji}>{emoji}</Text>
+                      <Text style={[styles.reactionTabText, reactionTab === 'emojis' && styles.reactionTabTextActive]}>
+                        EMOJIS
+                      </Text>
                     </Pressable>
-                  ))}
+                    <Pressable
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: reactionTab === 'stickers' }}
+                      onPress={() => setReactionTab('stickers')}
+                      style={[styles.reactionTab, reactionTab === 'stickers' && styles.reactionTabActive]}
+                    >
+                      <Text
+                        style={[styles.reactionTabText, reactionTab === 'stickers' && styles.reactionTabTextActive]}
+                      >
+                        STICKERS
+                      </Text>
+                    </Pressable>
+                  </View>
+                  {reactionTab === 'emojis' ? (
+                    <View style={styles.quickReactionBar}>
+                      {(fullReactionTrayVisible ? allReactions : quickReactions).map((emoji) => (
+                        <Pressable
+                          key={emoji}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Send reaction ${emoji}`}
+                          onPress={() => {
+                            onSendReaction(emoji);
+                            setQuickReactionsVisible(false);
+                            setFullReactionTrayVisible(false);
+                          }}
+                          style={styles.reactionChoice}
+                        >
+                          <Text style={styles.reactionEmoji}>{emoji}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : (
+                    <View style={styles.stickerGrid}>
+                      {STICKER_PACK.map((sticker) => (
+                        <Pressable
+                          key={sticker.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Send sticker ${sticker.label}`}
+                          onPress={() => {
+                            onSendSticker?.(sticker.id);
+                            setQuickReactionsVisible(false);
+                            setFullReactionTrayVisible(false);
+                          }}
+                          style={styles.stickerChoice}
+                        >
+                          <Image source={{ uri: sticker.uri }} resizeMode="contain" style={styles.stickerChoiceImage} />
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
                 </View>
               ) : null}
               {voice.state.status === 'connected' && voice.state.canPublish && voice.state.mode === 'push_to_talk' ? (
@@ -981,15 +1093,31 @@ function LudoGameScreenContent({
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
               >
-                {chatMessages.length === 0 ? <Text style={styles.chatEmpty}>Say hello to your friends.</Text> : null}
-                {chatMessages.map((message) => (
-                  <View key={message.id} style={styles.chatMessage}>
-                    <Text style={styles.chatSender}>
-                      {message.senderId === currentUserId ? 'You' : message.senderName}
-                    </Text>
-                    <Text style={styles.chatText}>{message.text}</Text>
-                  </View>
-                ))}
+                {chatTimeline.length === 0 ? <Text style={styles.chatEmpty}>Say hello to your friends.</Text> : null}
+                {chatTimeline.map((item) =>
+                  item.kind === 'chat' ? (
+                    <View key={item.key} style={styles.chatMessage}>
+                      <Text style={styles.chatSender}>
+                        {item.message.senderId === currentUserId ? 'You' : item.message.senderName}
+                      </Text>
+                      <Text style={styles.chatText}>{item.message.text}</Text>
+                    </View>
+                  ) : (
+                    <View key={item.key} style={styles.chatMessage}>
+                      <Text style={styles.chatSender}>
+                        {item.sticker.senderId === currentUserId ? 'You' : item.sticker.senderName}
+                      </Text>
+                      {STICKER_BY_ID[item.sticker.stickerId] ? (
+                        <Image
+                          source={{ uri: STICKER_BY_ID[item.sticker.stickerId].uri }}
+                          accessibilityLabel={STICKER_BY_ID[item.sticker.stickerId].label}
+                          resizeMode="contain"
+                          style={styles.chatStickerImage}
+                        />
+                      ) : null}
+                    </View>
+                  ),
+                )}
               </ScrollView>
               {!spectator && game.phase !== 'finished' ? (
                 <View style={styles.chatComposer}>
@@ -1476,6 +1604,73 @@ const styles = StyleSheet.create({
     backgroundColor: '#1b2638',
   },
   reactionEmoji: { fontSize: 23 },
+  reactionTray: {
+    backgroundColor: '#101725',
+    borderTopWidth: 1,
+    borderColor: '#29354a',
+    paddingTop: 6,
+  },
+  reactionTabRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingBottom: 6,
+  },
+  reactionTab: {
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#162033',
+    borderWidth: 1,
+    borderColor: '#29354a',
+  },
+  reactionTabActive: {
+    backgroundColor: 'rgba(230,188,92,0.16)',
+    borderColor: '#E6BC5C',
+  },
+  reactionTabText: { color: '#9BA8C2', fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  reactionTabTextActive: { color: '#F8E5B0' },
+  stickerGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingBottom: 10,
+  },
+  stickerChoice: {
+    width: '22%',
+    aspectRatio: 1,
+    maxWidth: 82,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: '#162033',
+    borderWidth: 1,
+    borderColor: 'rgba(230,188,92,0.28)',
+    padding: 4,
+  },
+  stickerChoiceImage: { width: '100%', height: '100%' },
+  stickerToast: {
+    position: 'absolute',
+    top: 72,
+    alignSelf: 'center',
+    alignItems: 'center',
+    zIndex: 9,
+  },
+  stickerToastImage: { width: 136, height: 136 },
+  stickerToastBadge: {
+    marginTop: 2,
+    backgroundColor: 'rgba(11,16,32,0.92)',
+    borderWidth: 1,
+    borderColor: '#9c783a',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+  },
+  stickerToastSender: { color: '#F8E5B0', fontSize: 12, fontWeight: '800' },
+  chatStickerImage: { width: 92, height: 92, marginTop: 4 },
   unreadBadge: {
     position: 'absolute',
     right: -9,

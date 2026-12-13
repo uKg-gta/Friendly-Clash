@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ALLOWED_REACTIONS,
+  ALLOWED_STICKERS,
   SOCIAL_CHAT_HISTORY_LIMIT,
   createSocialState,
   isSocialDeliveryAllowed,
   recordChatMessage,
   recordInteraction,
   recordReaction,
+  recordSticker,
   setSocialPrivacy,
 } from '../dist/index.js';
 
@@ -69,6 +71,18 @@ test('reactions are allowlisted and limited to ten per sender per ten seconds', 
   assert.throws(() => recordReaction(state, { senderId: uid(1), emoji: '🤖', now: 0 }), { code: 'INVALID_REACTION' });
   for (let i = 0; i < 10; i++) state = recordReaction(state, { senderId: uid(1), emoji: '👏', now: i });
   assert.throws(() => recordReaction(state, { senderId: uid(1), emoji: '👏', now: 10 }), { code: 'RATE_LIMITED' });
+});
+
+test('stickers are allowlisted and share the ten-per-ten-seconds reaction rate limit', () => {
+  let state = createSocialState();
+  assert.equal(ALLOWED_STICKERS.length, 8);
+  assert.throws(() => recordSticker(state, { senderId: uid(1), stickerId: 'unknown', now: 0 }), {
+    code: 'INVALID_STICKER',
+  });
+  for (let i = 0; i < 10; i++) state = recordSticker(state, { senderId: uid(1), stickerId: 'chhakka', now: i });
+  assert.throws(() => recordSticker(state, { senderId: uid(1), stickerId: 'mat_kaat', now: 10 }), {
+    code: 'RATE_LIMITED',
+  });
 });
 
 test('interaction sender limits and room-wide nudge target cooldown are deterministic', () => {
