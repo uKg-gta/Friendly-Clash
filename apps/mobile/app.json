@@ -10,7 +10,7 @@
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.umang.friendlyclash",
-      "versionCode": 15,
+      "versionCode": 16,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#0B1020"
@@ -33,6 +33,13 @@
       ],
       "expo-secure-store",
       [
+        "expo-notifications",
+        {
+          "color": "#D6B36A",
+          "defaultChannel": "default"
+        }
+      ],
+      [
         "expo-audio",
         {
           "recordAudioAndroid": true,
@@ -42,7 +49,8 @@
       ],
       "@livekit/react-native-expo-plugin",
       "@config-plugins/react-native-webrtc",
-      "./plugins/withApkUpdater.cjs"
+      "./plugins/withApkUpdater.cjs",
+      "./plugins/withOptionalGoogleServices.cjs"
     ],
     "experiments": {
       "typedRoutes": true
