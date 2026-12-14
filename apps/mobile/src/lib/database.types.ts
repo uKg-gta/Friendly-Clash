@@ -267,13 +267,14 @@ export type Database = {
           p_player_count?: number;
           p_max_players?: number;
           p_allow_spectators?: boolean;
+          p_game?: string;
         };
         Returns: undefined;
       };
       remove_live_room: { Args: { p_room_code: string }; Returns: undefined };
       get_friends_live_rooms: { Args: Record<PropertyKey, never>; Returns: LiveCircleRoom[] };
       send_room_invitation: {
-        Args: { p_recipient_id: string; p_room_code: string; p_ruleset?: string };
+        Args: { p_recipient_id: string; p_room_code: string; p_ruleset?: string; p_game?: string };
         Returns: string;
       };
       get_my_room_invitations: { Args: Record<PropertyKey, never>; Returns: RoomInvitation[] };

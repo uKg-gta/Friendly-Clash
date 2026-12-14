@@ -50,3 +50,17 @@ test('UnoCard supports Dark Luxe and Classic Foil finishes with solid dimmed ove
   assert.match(unoCard, /'dark_luxe' \| 'classic_foil'/);
   assert.match(unoCard, /dimOverlay/);
 });
+
+test('Home, Live Circle Rooms, Profile match history, and Settings reflect live UNO integration', () => {
+  const home = read('../src/features/home/HomeScreen.tsx');
+  const profile = read('../app/(tabs)/profile.tsx');
+  const settings = read('../app/(tabs)/settings/index.tsx');
+
+  assert.match(home, /params: \{ mode: 'host', game: 'uno' \}/);
+  assert.match(home, /Royal Lounge · 2–10 players/);
+  assert.match(rooms, /p_game: lobby\.gameId/);
+  assert.match(rooms, /item\.game === 'uno' \? 'UNO'/);
+  assert.match(profile, /if \(entry\.game === 'uno'\) return 'UNO'/);
+  assert.match(profile, /cardsPlayed/);
+  assert.doesNotMatch(settings, /UNO Launch Alerts/);
+});

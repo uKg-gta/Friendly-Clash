@@ -36,7 +36,6 @@ export default function SettingsScreen() {
   const [roomInviteAlerts, setRoomInviteAlerts] = useState(true);
   const [turnAlerts, setTurnAlerts] = useState(true);
   const [friendOnlineAlerts, setFriendOnlineAlerts] = useState(false);
-  const [unoLaunchNotify, setUnoLaunchNotify] = useState(false);
   const [shareActivity, setShareActivity] = useState(profile?.share_activity ?? true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -50,7 +49,6 @@ export default function SettingsScreen() {
         setRoomInviteAlerts(Boolean(data[0].room_invite_alerts));
         setTurnAlerts(data[0].turn_alerts ?? true);
         setFriendOnlineAlerts(Boolean(data[0].friend_online_alerts));
-        setUnoLaunchNotify(Boolean(data[0].uno_launch_notify));
       });
       return () => {
         active = false;
@@ -59,14 +57,13 @@ export default function SettingsScreen() {
   );
 
   const updatePreference = async (
-    key: 'invite' | 'turn' | 'online' | 'uno',
+    key: 'invite' | 'turn' | 'online',
     next: boolean,
     rollback: () => void,
     args: {
       p_room_invite_alerts?: boolean;
       p_turn_alerts?: boolean;
       p_friend_online_alerts?: boolean;
-      p_uno_launch_notify?: boolean;
     },
   ) => {
     setSavingKey(key);
@@ -202,26 +199,6 @@ export default function SettingsScreen() {
                 setFriendOnlineAlerts(value);
                 void updatePreference('online', value, () => setFriendOnlineAlerts(!value), {
                   p_friend_online_alerts: value,
-                });
-              }}
-              trackColor={{ false: colors.border, true: colors.gold }}
-              thumbColor={colors.text}
-            />
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.row}>
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>UNO Launch Alerts</Text>
-              <Text style={styles.rowDescription}>Opt in to hear when UNO launches in Friendly Clash.</Text>
-            </View>
-            <Switch
-              accessibilityLabel="UNO Launch Alerts"
-              value={unoLaunchNotify}
-              disabled={savingKey === 'uno'}
-              onValueChange={(value) => {
-                setUnoLaunchNotify(value);
-                void updatePreference('uno', value, () => setUnoLaunchNotify(!value), {
-                  p_uno_launch_notify: value,
                 });
               }}
               trackColor={{ false: colors.border, true: colors.gold }}
