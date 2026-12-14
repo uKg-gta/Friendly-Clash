@@ -1,6 +1,6 @@
 export const GITHUB_REPO_OWNER = 'uKg-gta';
 export const GITHUB_REPO_NAME = 'Friendly-Clash';
-export const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases?per_page=8`;
+export const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases?per_page=20`;
 
 export type GitHubReleaseAsset = {
   readonly name: string;
@@ -75,9 +75,21 @@ export function formatBytes(bytes: number): string {
   return `${mb.toFixed(1)} MB`;
 }
 
+function parsePublishedTimestamp(publishedAt: string | null | undefined): number {
+  if (!publishedAt) return 0;
+  const ms = Date.parse(publishedAt);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 export function selectLatestApkRelease(
   releases: readonly GitHubReleaseRecord[],
 ): { readonly release: GitHubReleaseRecord; readonly apkAsset: GitHubReleaseAsset } | null {
+  let latest: {
+    readonly release: GitHubReleaseRecord;
+    readonly apkAsset: GitHubReleaseAsset;
+    readonly publishedMs: number;
+  } | null = null;
+
   for (const release of releases) {
     if (release.draft) continue;
     const apkAsset = release.assets.find(
@@ -87,9 +99,15 @@ export function selectLatestApkRelease(
         typeof asset.browser_download_url === 'string' &&
         asset.browser_download_url.startsWith('https://'),
     );
-    if (apkAsset) return { release, apkAsset };
+    if (!apkAsset) continue;
+
+    const publishedMs = parsePublishedTimestamp(release.published_at);
+    if (!latest || publishedMs > latest.publishedMs) {
+      latest = { release, apkAsset, publishedMs };
+    }
   }
-  return null;
+
+  return latest ? { release: latest.release, apkAsset: latest.apkAsset } : null;
 }
 
 export async function checkForAppUpdate(options: {
