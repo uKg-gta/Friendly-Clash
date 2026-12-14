@@ -8,7 +8,8 @@ type RoomInitOptions = {
   roomCode: string;
   matchId: string;
   host: PlayerIdentity;
-  maxPlayers?: 2 | 3 | 4;
+  gameId?: 'ludo' | 'uno';
+  maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
   ruleset?: 'classic' | 'quick_clash';
   allowSpectators?: boolean;
@@ -216,7 +217,8 @@ export default {
       if (!bodyResult.ok) {
         return json({ error: bodyResult.error }, bodyResult.status);
       }
-      let maxPlayers: 2 | 3 | 4 | undefined;
+      let gameId: 'ludo' | 'uno' | undefined;
+      let maxPlayers: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | undefined;
       let turnTimerSeconds: 0 | 30 | 45 | 60 | 90 | undefined;
       let ruleset: 'classic' | 'quick_clash' | undefined;
       let allowSpectators: boolean | undefined;
@@ -231,11 +233,33 @@ export default {
           return json({ error: 'Send a valid JSON object.' }, 400);
         }
         const input = parsed as Record<string, unknown>;
-        if (input.maxPlayers !== undefined) {
-          if (input.maxPlayers !== 2 && input.maxPlayers !== 3 && input.maxPlayers !== 4) {
-            return json({ error: 'Choose a player limit of 2, 3, or 4.' }, 400);
+        const requestedGame = input.game ?? input.gameId;
+        if (requestedGame !== undefined) {
+          if (requestedGame !== 'ludo' && requestedGame !== 'uno') {
+            return json({ error: 'Choose a supported game (ludo or uno).' }, 400);
           }
-          maxPlayers = input.maxPlayers;
+          gameId = requestedGame;
+        }
+        const effectiveGame = gameId ?? 'ludo';
+        if (input.maxPlayers !== undefined) {
+          const maxAllowed = effectiveGame === 'uno' ? 10 : 4;
+          if (
+            typeof input.maxPlayers !== 'number' ||
+            !Number.isSafeInteger(input.maxPlayers) ||
+            input.maxPlayers < 2 ||
+            input.maxPlayers > maxAllowed
+          ) {
+            return json(
+              {
+                error:
+                  effectiveGame === 'uno'
+                    ? 'Choose a player limit between 2 and 10.'
+                    : 'Choose a player limit of 2, 3, or 4.',
+              },
+              400,
+            );
+          }
+          maxPlayers = input.maxPlayers as 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
         }
         if (input.turnTimerSeconds !== undefined) {
           if (
@@ -270,6 +294,7 @@ export default {
         roomCode,
         matchId,
         host: identity,
+        ...(gameId !== undefined ? { gameId } : {}),
         ...(maxPlayers !== undefined ? { maxPlayers } : {}),
         ...(turnTimerSeconds !== undefined ? { turnTimerSeconds } : {}),
         ...(ruleset !== undefined ? { ruleset } : {}),

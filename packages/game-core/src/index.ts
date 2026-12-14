@@ -29,3 +29,40 @@ export {
 } from './ludo/board-layout.js';
 export type { LudoBoardPosition } from './ludo/board-layout.js';
 export { getLudoSpectatorView } from './ludo/ludo.js';
+export {
+  UNO_COLORS,
+  UNO_DECK_SIZE,
+  UNO_INITIAL_HAND_SIZE,
+  UnoRuleError,
+  createStandardUnoDeck,
+  getCardPointValue,
+  getUnoSpectatorView,
+  isCardPlayable,
+  isNumberCard,
+  shuffleCards,
+  unoGame,
+} from './uno/index.js';
+export type {
+  UnoAction,
+  UnoActionValue,
+  UnoCard,
+  UnoCardColor,
+  UnoCardValue,
+  UnoColor,
+  UnoDirection,
+  UnoErrorCode,
+  UnoEvent,
+  UnoNumberValue,
+  UnoOptions,
+  UnoPendingDraw,
+  UnoPendingDrawTier,
+  UnoPhase,
+  UnoPlayer,
+  UnoPlayerStats,
+  UnoPublicPlayerView,
+  UnoPublicView,
+  UnoResult,
+  UnoStanding,
+  UnoState,
+  UnoWildValue,
+} from './uno/index.js';

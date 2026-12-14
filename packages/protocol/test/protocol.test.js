@@ -32,7 +32,7 @@ test('rejects primitives, arrays, missing fields and unknown message types', () 
 
 test('rejects unsupported room option values at the protocol boundary', () => {
   for (const message of [
-    { type: 'set_options', maxPlayers: 5, turnTimerSeconds: 60 },
+    { type: 'set_options', maxPlayers: 11, turnTimerSeconds: 60 },
     { type: 'set_options', maxPlayers: 2, turnTimerSeconds: 15 },
     { type: 'set_options', maxPlayers: Number.NaN, turnTimerSeconds: 30 },
     { type: 'set_options', maxPlayers: 2.5, turnTimerSeconds: 30 },
