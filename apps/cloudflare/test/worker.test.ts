@@ -848,7 +848,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     await runInDurableObject(stub, (instance) => {
       const room = instance as unknown as TestRoomInternals;
       const state = room.snapshot;
-      if (!state?.gameState) throw new Error('Expected a started match snapshot.');
+      if (!state?.gameState || !('tokens' in state.gameState)) throw new Error('Expected a started match snapshot.');
       const gameState = {
         ...state.gameState,
         tokens: state.gameState.tokens.map((tokens, index) => (index === 0 ? [56, 56, 56, 55] : tokens)),
@@ -882,7 +882,8 @@ describe('Friendly Clash Cloudflare room Worker', () => {
     await runInDurableObject(stub, async (instance, state) => {
       const room = instance as unknown as TestRoomInternals;
       const snapshot = room.snapshot;
-      if (!snapshot?.gameState) throw new Error('Expected a started match snapshot.');
+      if (!snapshot?.gameState || !('tokens' in snapshot.gameState))
+        throw new Error('Expected a started match snapshot.');
       const gameState = {
         ...snapshot.gameState,
         tokens: snapshot.gameState.tokens.map((tokens, index) => (index === 0 ? [56, 56, 56, 55] : tokens)),
@@ -919,7 +920,7 @@ describe('Friendly Clash Cloudflare room Worker', () => {
         const room = instance as unknown as TestRoomInternals;
         await room.initialized;
         const snapshot = room.snapshot;
-        if (!snapshot?.gameState) throw new Error('Expected a started Ludo game.');
+        if (!snapshot?.gameState || !('tokens' in snapshot.gameState)) throw new Error('Expected a started Ludo game.');
         const gameState = {
           ...snapshot.gameState,
           tokens: snapshot.gameState.tokens.map((tokens, index) => (index === 0 ? [56, 56, 56, 55] : tokens)),
