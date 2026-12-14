@@ -13,6 +13,7 @@ import * as SecureStore from 'expo-secure-store';
 import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
 import type { Session } from '@supabase/supabase-js';
 import type { Database } from '@/lib/database.types';
+import { PUSH_TOKEN_STORAGE_KEY } from '@/lib/notifications-helper';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { supabase } from '@/lib/supabase';
 
@@ -25,6 +26,19 @@ export function reconnectionStorageKey(userId: string) {
 async function clearStoredReconnectionTokens(userId?: string) {
   const keys = userId ? [LEGACY_RECONNECTION_KEY, reconnectionStorageKey(userId)] : [LEGACY_RECONNECTION_KEY];
   await Promise.all(keys.map((key) => SecureStore.deleteItemAsync(key).catch(() => undefined)));
+}
+
+async function unregisterStoredPushToken(callRemoteUnregister: boolean) {
+  try {
+    const token = await SecureStore.getItemAsync(PUSH_TOKEN_STORAGE_KEY);
+    if (token && callRemoteUnregister) {
+      await supabase.rpc('unregister_push_token', { p_token: token });
+    }
+  } catch {
+    // Best-effort push token cleanup; sign-out must still complete.
+  } finally {
+    await SecureStore.deleteItemAsync(PUSH_TOKEN_STORAGE_KEY).catch(() => undefined);
+  }
 }
 
 export type Profile = Database['public']['Tables']['profiles']['Row'];
@@ -164,6 +178,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const signOut = useCallback(async () => {
     const currentUserId = activeUserIdRef.current ?? undefined;
+    await unregisterStoredPushToken(true);
     const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) throw error;
     await clearStoredReconnectionTokens(currentUserId);
@@ -207,6 +222,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const currentUserId = activeUserIdRef.current ?? undefined;
     const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
     if (error) throw error;
+    await unregisterStoredPushToken(false);
     // The Auth user deletion removes refresh tokens; already-issued JWTs last until expiry.
     await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
     await clearStoredReconnectionTokens(currentUserId);

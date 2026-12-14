@@ -2,6 +2,8 @@ const ROOM_CODE_RE = /^[0-9a-z]{10}$/;
 const EXPO_PUSH_TOKEN_RE = /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_.\-:]+\]$/;
 
 export const PENDING_ROOM_LINK_KEY = 'friendly-clash.pending-room-deep-link';
+export const PUSH_TOKEN_STORAGE_KEY = 'friendly-clash.registered-expo-push-token';
+export const ANDROID_DEFAULT_CHANNEL_ID = 'default';
 
 /**
  * Normalizes and validates a 10-character lowercase Friendly Clash room code.
@@ -45,6 +47,25 @@ export function parseRoomDeepLink(rawUrl) {
     return normalizeRoomCode(decodeURIComponent(pathMatch[1]));
   }
 
+  return null;
+}
+
+/**
+ * Extracts a validated 10-character room code from a push notification data payload.
+ * Supports either `data.roomCode` or a deep link in `data.url`.
+ * @param {Record<string, unknown> | null | undefined} data
+ * @returns {string | null}
+ */
+export function extractRoomCodeFromNotificationData(data) {
+  if (!data || typeof data !== 'object') return null;
+  if (typeof data.roomCode === 'string') {
+    const fromCode = normalizeRoomCode(data.roomCode);
+    if (fromCode) return fromCode;
+  }
+  if (typeof data.url === 'string') {
+    const fromUrl = parseRoomDeepLink(data.url);
+    if (fromUrl) return fromUrl;
+  }
   return null;
 }
 
