@@ -42,7 +42,7 @@ test('app-updater-core parses commit SHAs, explicit versionCodes, and byte sizes
   assert.equal(formatBytes(201_730_660), '192.4 MB');
 });
 
-test('selectLatestApkRelease skips drafts and non-APK releases', () => {
+test('selectLatestApkRelease skips drafts and picks the newest release by published_at', () => {
   const result = selectLatestApkRelease([
     {
       tag_name: 'draft-1',
@@ -51,7 +51,7 @@ test('selectLatestApkRelease skips drafts and non-APK releases', () => {
       draft: true,
       prerelease: true,
       html_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/tag/draft-1',
-      published_at: null,
+      published_at: '2026-12-15T00:00:00Z',
       assets: [
         {
           name: 'friendly-clash-preview.apk',
@@ -61,26 +61,43 @@ test('selectLatestApkRelease skips drafts and non-APK releases', () => {
       ],
     },
     {
-      tag_name: 'preview-6-1',
-      name: 'Friendly Clash Preview #6',
-      body: 'Source commit: 36313debf83fa005b8e42d2554b3cec04c1aaff9.',
+      tag_name: 'preview-9-1',
+      name: 'Friendly Clash Preview #9',
+      body: 'Source commit: 2208ec9ed387d8c1a01c0823989fd9cab2a0e8dc.',
       draft: false,
       prerelease: true,
-      html_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/tag/preview-6-1',
-      published_at: '2026-12-13T12:00:00Z',
+      html_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/tag/preview-9-1',
+      published_at: '2026-12-14T14:26:09Z',
       assets: [
         {
           name: 'friendly-clash-preview.apk',
           size: 200_000_000,
           browser_download_url:
-            'https://github.com/uKg-gta/Friendly-Clash/releases/download/preview-6-1/friendly-clash-preview.apk',
+            'https://github.com/uKg-gta/Friendly-Clash/releases/download/preview-9-1/friendly-clash-preview.apk',
+        },
+      ],
+    },
+    {
+      tag_name: 'preview-10-1',
+      name: 'Friendly Clash Preview #10',
+      body: 'Source commit: 6ada84f67c6b4b49cf0016bba28ec8a9f279b61e.',
+      draft: false,
+      prerelease: true,
+      html_url: 'https://github.com/uKg-gta/Friendly-Clash/releases/tag/preview-10-1',
+      published_at: '2026-12-14T19:43:32Z',
+      assets: [
+        {
+          name: 'friendly-clash-preview.apk',
+          size: 202_000_000,
+          browser_download_url:
+            'https://github.com/uKg-gta/Friendly-Clash/releases/download/preview-10-1/friendly-clash-preview.apk',
         },
       ],
     },
   ]);
 
   assert.ok(result);
-  assert.equal(result.release.tag_name, 'preview-6-1');
+  assert.equal(result.release.tag_name, 'preview-10-1');
   assert.equal(result.apkAsset.name, 'friendly-clash-preview.apk');
 });
 
