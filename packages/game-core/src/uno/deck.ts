@@ -1,11 +1,5 @@
 import type { RandomSource } from '../types.js';
-import {
-  UNO_COLORS,
-  UnoRuleError,
-  type UnoActionValue,
-  type UnoCard,
-  type UnoNumberValue,
-} from './types.js';
+import { UNO_COLORS, UnoRuleError, type UnoActionValue, type UnoCard, type UnoNumberValue } from './types.js';
 
 const NON_ZERO_NUMBERS: readonly UnoNumberValue[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 const ACTION_VALUES: readonly UnoActionValue[] = ['skip', 'reverse', 'draw_two'];

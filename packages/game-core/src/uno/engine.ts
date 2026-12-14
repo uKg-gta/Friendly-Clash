@@ -1,11 +1,5 @@
 import type { GameModule, GameTransition, RandomSource } from '../types.js';
-import {
-  UNO_INITIAL_HAND_SIZE,
-  createStandardUnoDeck,
-  getCardPointValue,
-  isNumberCard,
-  shuffleCards,
-} from './deck.js';
+import { UNO_INITIAL_HAND_SIZE, createStandardUnoDeck, getCardPointValue, isNumberCard, shuffleCards } from './deck.js';
 import {
   UNO_COLORS,
   UnoRuleError,
@@ -139,8 +133,7 @@ function getPlayableCardIds(state: UnoState, playerIndex: number): string[] {
 }
 
 function buildPublicView(state: UnoState, viewerPlayerId: string | null): UnoPublicView {
-  const viewerIndex =
-    viewerPlayerId === null ? -1 : state.players.findIndex((player) => player.id === viewerPlayerId);
+  const viewerIndex = viewerPlayerId === null ? -1 : state.players.findIndex((player) => player.id === viewerPlayerId);
   const currentPlayer = getCurrentPlayer(state);
   const isViewerActive = viewerPlayerId !== null && viewerPlayerId === currentPlayer.id && state.phase !== 'finished';
 

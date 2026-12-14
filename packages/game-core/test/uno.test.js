@@ -273,11 +273,7 @@ test('voluntary draw enters play-or-pass when drawn card is playable, and auto-e
   // Cannot play a different card from hand during awaiting_drawn_decision
   assert.throws(
     () =>
-      unoGame.applyAction(
-        afterDraw,
-        { type: 'play_card', playerId: 'player-1', cardId: 'red-1-0' },
-        makeSeededRng(10),
-      ),
+      unoGame.applyAction(afterDraw, { type: 'play_card', playerId: 'player-1', cardId: 'red-1-0' }, makeSeededRng(10)),
     (err) => err instanceof UnoRuleError && err.code === 'INVALID_ACTION',
   );
 

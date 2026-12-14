@@ -1,25 +1,43 @@
-import type { LudoEvent, LudoPublicView, LudoRuleset } from '@friendly-clash/game-core';
-export type { LudoRuleset } from '@friendly-clash/game-core';
+import type {
+  LudoEvent,
+  LudoPublicView,
+  LudoRuleset,
+  UnoColor,
+  UnoEvent,
+  UnoPublicView,
+} from '@friendly-clash/game-core';
+export type { LudoRuleset, UnoColor } from '@friendly-clash/game-core';
 import type {
   LobbyView,
+  PlayerLimit,
+  RoomGameAction,
+  RoomGameEvent,
+  RoomPublicView,
   RoomSocialChatMessage,
   RoomSocialInteraction,
   RoomSocialStickerId,
 } from '@friendly-clash/room-core';
 export type {
+  GameId,
   LobbyView,
   LobbyPlayer,
+  PlayerLimit,
+  RoomGameAction,
+  RoomGameEvent,
+  RoomPublicView,
   RoomSocialChatMessage,
   RoomSocialInteraction,
   RoomSocialStickerId,
 } from '@friendly-clash/room-core';
+
+const UNO_COLORS_SET = new Set<string>(['red', 'yellow', 'green', 'blue']);
 
 export type ClientMessage =
   | { readonly type: 'sync' }
   | { readonly type: 'ready'; readonly ready: boolean }
   | {
       readonly type: 'set_options';
-      readonly maxPlayers: 2 | 3 | 4;
+      readonly maxPlayers: PlayerLimit;
       readonly turnTimerSeconds: 0 | 30 | 45 | 60 | 90;
       readonly ruleset?: LudoRuleset;
       readonly allowSpectators?: boolean;
@@ -27,7 +45,7 @@ export type ClientMessage =
   | { readonly type: 'start' }
   | {
       readonly type: 'game_action';
-      readonly action: { readonly type: 'roll' } | { readonly type: 'move_token'; readonly tokenIndex: number };
+      readonly action: RoomGameAction;
     }
   | { readonly type: 'leave_room' }
   | { readonly type: 'send_chat'; readonly text: string }
@@ -39,9 +57,9 @@ export type ClientMessage =
 export type ServerMessage =
   | { readonly type: 'authenticated'; readonly roomCode: string; readonly role: 'player' | 'spectator' }
   | { readonly type: 'lobby_state'; readonly payload: LobbyView }
-  | { readonly type: 'game_state'; readonly payload: LudoPublicView }
+  | { readonly type: 'game_state'; readonly payload: RoomPublicView }
   | { readonly type: 'game_started'; readonly payload: { readonly roomCode: string } }
-  | { readonly type: 'game_events'; readonly payload: { readonly events: readonly LudoEvent[] } }
+  | { readonly type: 'game_events'; readonly payload: { readonly events: readonly RoomGameEvent[] } }
   | {
       readonly type: 'turn_timer';
       readonly payload: {
@@ -100,6 +118,10 @@ export type ServerMessageOf<T extends ServerMessageType> = Extract<ServerMessage
 export type ServerPayload<T extends ServerMessageType> =
   ServerMessageOf<T> extends { readonly payload: infer P } ? P : undefined;
 
+function isPlayerLimit(value: unknown): value is PlayerLimit {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 2 && value <= 10;
+}
+
 /** Parse untrusted JSON input at the transport edge into a validated client intent. */
 export function parseClientMessage(value: unknown): ClientMessage | null {
   if (!isRecord(value) || typeof value.type !== 'string') return null;
@@ -113,7 +135,7 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       return typeof value.ready === 'boolean' ? { type: 'ready', ready: value.ready } : null;
     case 'set_options':
       if (
-        (value.maxPlayers === 2 || value.maxPlayers === 3 || value.maxPlayers === 4) &&
+        isPlayerLimit(value.maxPlayers) &&
         (value.turnTimerSeconds === 0 ||
           value.turnTimerSeconds === 30 ||
           value.turnTimerSeconds === 45 ||
@@ -169,6 +191,30 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         return {
           type: 'game_action',
           action: { type: 'move_token', tokenIndex: value.action.tokenIndex },
+        };
+      }
+      if (value.action.type === 'draw_card' && Object.keys(value.action).length === 1) {
+        return { type: 'game_action', action: { type: 'draw_card' } };
+      }
+      if (value.action.type === 'pass_turn' && Object.keys(value.action).length === 1) {
+        return { type: 'game_action', action: { type: 'pass_turn' } };
+      }
+      if (
+        value.action.type === 'play_card' &&
+        typeof value.action.cardId === 'string' &&
+        value.action.cardId.length > 0 &&
+        value.action.cardId.length <= 64
+      ) {
+        const chosenColor = value.action.chosenColor;
+        if (chosenColor !== undefined && (typeof chosenColor !== 'string' || !UNO_COLORS_SET.has(chosenColor))) {
+          return null;
+        }
+        return {
+          type: 'game_action',
+          action:
+            chosenColor !== undefined
+              ? { type: 'play_card', cardId: value.action.cardId, chosenColor: chosenColor as UnoColor }
+              : { type: 'play_card', cardId: value.action.cardId },
         };
       }
       return null;
@@ -279,6 +325,59 @@ export function parseLudoGameView(value: unknown): LudoGameViewParseResult {
   }
   return { ok: true, value: value as LudoPublicView, shape };
 }
+
+export type UnoGameViewParseResult =
+  | { readonly ok: true; readonly value: UnoPublicView }
+  | { readonly ok: false; readonly message: string; readonly issues: readonly string[] };
+
+/** Validate an untrusted UNO game view payload before rendering in the client. */
+export function parseUnoGameView(value: unknown): UnoGameViewParseResult {
+  const record = isRecord(value) ? value : null;
+  const issues: string[] = [];
+
+  if (!record) {
+    issues.push('game view must be a JSON object');
+  } else {
+    if (record.gameId !== 'uno') issues.push('gameId: expected "uno"');
+    if (!Array.isArray(record.players)) {
+      issues.push('players: expected an array');
+    } else {
+      record.players.forEach((player, idx) => {
+        if (!isRecord(player)) {
+          issues.push(`players[${idx}]: expected an object`);
+          return;
+        }
+        if (typeof player.id !== 'string') issues.push(`players[${idx}].id: expected a string`);
+        if (typeof player.cardCount !== 'number' || !Number.isSafeInteger(player.cardCount) || player.cardCount < 0) {
+          issues.push(`players[${idx}].cardCount: expected a non-negative integer`);
+        }
+      });
+    }
+    if (!Array.isArray(record.viewerHand)) issues.push('viewerHand: expected an array');
+    if (!Array.isArray(record.legalCardIds)) issues.push('legalCardIds: expected an array');
+    if (!isRecord(record.topDiscard) || typeof record.topDiscard.id !== 'string') {
+      issues.push('topDiscard: expected a valid card object');
+    }
+    if (typeof record.activeColor !== 'string' || !UNO_COLORS_SET.has(record.activeColor)) {
+      issues.push('activeColor: expected red, yellow, green, or blue');
+    }
+    if (record.direction !== 1 && record.direction !== -1) {
+      issues.push('direction: expected 1 or -1');
+    }
+    if (typeof record.currentPlayerId !== 'string') issues.push('currentPlayerId: expected a string');
+    if (typeof record.phase !== 'string') issues.push('phase: expected a string');
+    if (record.viewerPlayerId !== null && typeof record.viewerPlayerId !== 'string') {
+      issues.push('viewerPlayerId: expected a string or null');
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, message: `Invalid UNO game view: ${issues.join('; ')}`, issues };
+  }
+  return { ok: true, value: value as UnoPublicView };
+}
+
+export type { LudoEvent, UnoEvent };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

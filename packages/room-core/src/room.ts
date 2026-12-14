@@ -2,50 +2,81 @@ import {
   LUDO_PLAYER_COLORS,
   LUDO_RULESETS,
   LudoRuleError,
+  UnoRuleError,
   getLudoSpectatorView,
+  getUnoSpectatorView,
   ludoGame,
+  unoGame,
   type LudoAction,
-  type LudoEvent,
   type LudoRuleset,
   type LudoState,
   type RandomSource,
+  type UnoAction,
+  type UnoState,
 } from '@friendly-clash/game-core';
 import type {
+  GameId,
   LobbyPlayer,
   LobbyView,
   PlayerIdentity,
   PlayerLimit,
   RoomAlarmResult,
+  RoomGameAction,
+  RoomGameEvent,
+  RoomGameState,
+  RoomPublicView,
   RoomSnapshot,
   TurnTimerSeconds,
 } from './types.js';
-import { RoomRuleError } from './types.js';
+import { GAME_IDS, RoomRuleError } from './types.js';
 import { createSocialState } from './social.js';
 
 export const DEFAULT_RECONNECT_GRACE_MS = 120_000;
+export const DEFAULT_GAME_ID: GameId = 'ludo';
 export const DEFAULT_MAX_PLAYERS: PlayerLimit = 4;
 export const DEFAULT_TURN_TIMER_SECONDS: TurnTimerSeconds = 60;
 export const DEFAULT_RULESET: LudoRuleset = 'classic';
 export const DEFAULT_ALLOW_SPECTATORS = true;
 
-const PLAYER_LIMITS = [2, 3, 4] as const;
+const LUDO_PLAYER_LIMITS = [2, 3, 4] as const;
+const UNO_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
+
+export function getRoomGameId(snapshot: Pick<RoomSnapshot, 'gameId'>): GameId {
+  return snapshot.gameId === 'uno' ? 'uno' : 'ludo';
+}
+
+export function isUnoGameState(state: RoomGameState | null): state is UnoState {
+  return Boolean(state && 'hands' in state && 'discardPile' in state);
+}
+
+export function isLudoGameState(state: RoomGameState | null): state is LudoState {
+  return Boolean(state && 'tokens' in state);
+}
+
+function isValidPlayerLimit(gameId: GameId, maxPlayers: number): maxPlayers is PlayerLimit {
+  const limits: readonly number[] = gameId === 'uno' ? UNO_PLAYER_LIMITS : LUDO_PLAYER_LIMITS;
+  return limits.includes(maxPlayers);
+}
 
 export function createRoomSnapshot(input: {
   readonly roomCode: string;
   readonly host: PlayerIdentity;
   readonly matchId?: string;
+  readonly gameId?: GameId;
   readonly maxPlayers?: PlayerLimit;
   readonly turnTimerSeconds?: TurnTimerSeconds;
   readonly ruleset?: LudoRuleset;
   readonly allowSpectators?: boolean;
 }): RoomSnapshot {
+  const gameId = input.gameId ?? DEFAULT_GAME_ID;
   const maxPlayers = input.maxPlayers ?? DEFAULT_MAX_PLAYERS;
   const turnTimerSeconds = input.turnTimerSeconds ?? DEFAULT_TURN_TIMER_SECONDS;
   const ruleset = input.ruleset ?? DEFAULT_RULESET;
   const allowSpectators = input.allowSpectators ?? DEFAULT_ALLOW_SPECTATORS;
   if (
-    !PLAYER_LIMITS.includes(maxPlayers) ||
+    !GAME_IDS.includes(gameId) ||
+    !isValidPlayerLimit(gameId, maxPlayers) ||
     !TURN_TIMER_OPTIONS.includes(turnTimerSeconds) ||
     !LUDO_RULESETS.includes(ruleset) ||
     typeof allowSpectators !== 'boolean'
@@ -61,6 +92,7 @@ export function createRoomSnapshot(input: {
 
   return {
     matchId: input.matchId ?? '00000000-0000-4000-8000-000000000000',
+    gameId,
     startedAt: null,
     endedAt: null,
     roomCode: input.roomCode,
@@ -80,6 +112,7 @@ export function createRoomSnapshot(input: {
 
 export function getLobbyView(snapshot: RoomSnapshot): LobbyView {
   return {
+    gameId: getRoomGameId(snapshot),
     roomCode: snapshot.roomCode,
     hostUserId: snapshot.hostUserId || null,
     phase: snapshot.phase,
@@ -91,19 +124,25 @@ export function getLobbyView(snapshot: RoomSnapshot): LobbyView {
   };
 }
 
-export function getCurrentPlayerId(state: LudoState | null): string | null {
+export function getCurrentPlayerId(state: RoomGameState | null): string | null {
   if (!state) return null;
   return state.players[state.currentPlayerIndex]?.id ?? null;
 }
 
-export function getPlayerPublicView(snapshot: RoomSnapshot, userId: string) {
+export function getPlayerPublicView(snapshot: RoomSnapshot, userId: string): RoomPublicView | null {
   if (!snapshot.gameState) return null;
+  if (isUnoGameState(snapshot.gameState)) {
+    return unoGame.getPublicView(snapshot.gameState, userId);
+  }
   return ludoGame.getPublicView(snapshot.gameState, userId);
 }
 
-/** Public match snapshot for a non-player; legal actions are always empty. */
-export function getSpectatorPublicView(snapshot: RoomSnapshot, userId: string) {
+/** Public match snapshot for a non-player; legal actions and private hands are always empty. */
+export function getSpectatorPublicView(snapshot: RoomSnapshot, userId: string): RoomPublicView | null {
   if (!snapshot.gameState) return null;
+  if (isUnoGameState(snapshot.gameState)) {
+    return getUnoSpectatorView(snapshot.gameState);
+  }
   return getLudoSpectatorView(snapshot.gameState, userId);
 }
 
@@ -186,7 +225,11 @@ export function connectPlayer(
     throw new RoomRuleError('ROOM_FULL', 'This room has no free seats.');
   }
 
-  const color = LUDO_PLAYER_COLORS.find((candidate) => !next.players.some((player) => player.color === candidate));
+  const gameId = getRoomGameId(next);
+  const color =
+    gameId === 'uno'
+      ? LUDO_PLAYER_COLORS[next.players.length % LUDO_PLAYER_COLORS.length]!
+      : LUDO_PLAYER_COLORS.find((candidate) => !next.players.some((player) => player.color === candidate));
   if (!color) {
     throw new RoomRuleError('ROOM_FULL', 'This room has no free seats.');
   }
@@ -232,11 +275,12 @@ export function setRoomOptions(
   requireLobby(snapshot);
   requireHost(snapshot, userId);
 
+  const gameId = getRoomGameId(snapshot);
   const nextRuleset = options?.ruleset ?? snapshot.ruleset ?? DEFAULT_RULESET;
   const nextAllowSpectators = options?.allowSpectators ?? snapshot.allowSpectators ?? DEFAULT_ALLOW_SPECTATORS;
 
   if (
-    !PLAYER_LIMITS.includes(maxPlayers as PlayerLimit) ||
+    !isValidPlayerLimit(gameId, maxPlayers) ||
     maxPlayers < snapshot.players.length ||
     !TURN_TIMER_OPTIONS.includes(turnTimerSeconds as TurnTimerSeconds) ||
     !LUDO_RULESETS.includes(nextRuleset) ||
@@ -250,45 +294,95 @@ export function setRoomOptions(
 
   return {
     ...snapshot,
-    maxPlayers: maxPlayers as PlayerLimit,
+    maxPlayers,
     turnTimerSeconds: turnTimerSeconds as TurnTimerSeconds,
     ruleset: nextRuleset,
     allowSpectators: nextAllowSpectators,
   };
 }
 
-export function startMatch(snapshot: RoomSnapshot, userId: string, now: number): RoomSnapshot {
+export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, rng?: RandomSource): RoomSnapshot {
   requireLobby(snapshot);
   requireHost(snapshot, userId);
 
+  const gameId = getRoomGameId(snapshot);
   if (snapshot.players.length < 2) {
-    throw new RoomRuleError('NOT_ENOUGH_PLAYERS', 'Classic Ludo needs at least two players.');
+    throw new RoomRuleError(
+      'NOT_ENOUGH_PLAYERS',
+      gameId === 'uno' ? 'UNO needs at least two players.' : 'Classic Ludo needs at least two players.',
+    );
   }
   if (snapshot.players.some((player) => !player.ready || !player.connected)) {
     throw new RoomRuleError('PLAYERS_NOT_READY', 'Every connected player must be ready before the host can start.');
   }
 
-  const gameState = ludoGame.createInitialState({
-    players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
-    ruleset: snapshot.ruleset ?? DEFAULT_RULESET,
-  });
+  const gameState: RoomGameState =
+    gameId === 'uno'
+      ? unoGame.createInitialState({
+          players: snapshot.players.map((player) => ({ id: player.userId })),
+          rng: rng as RandomSource,
+        })
+      : ludoGame.createInitialState({
+          players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
+          ruleset: snapshot.ruleset ?? DEFAULT_RULESET,
+        });
+
   return withTurnDeadline({ ...snapshot, phase: 'playing', gameState, startedAt: now, endedAt: null }, now);
 }
 
 export function applyPlayerAction(
   snapshot: RoomSnapshot,
   userId: string,
-  action: { readonly type: 'roll' } | { readonly type: 'move_token'; readonly tokenIndex: number },
+  action: RoomGameAction,
   now: number,
   rng: RandomSource,
-): { readonly snapshot: RoomSnapshot; readonly events: readonly LudoEvent[] } {
+): { readonly snapshot: RoomSnapshot; readonly events: readonly RoomGameEvent[] } {
   const state = snapshot.gameState;
   if (!state || snapshot.phase !== 'playing') {
-    throw new RoomRuleError('MATCH_NOT_STARTED', 'The Ludo match has not started.');
+    throw new RoomRuleError('MATCH_NOT_STARTED', 'The match has not started.');
   }
   requirePlayer(snapshot, userId);
 
   const previousPlayerId = getCurrentPlayerId(state);
+
+  if (isUnoGameState(state)) {
+    let unoAction: UnoAction;
+    if (action.type === 'play_card') {
+      unoAction =
+        action.chosenColor !== undefined
+          ? { type: 'play_card', playerId: userId, cardId: action.cardId, chosenColor: action.chosenColor }
+          : { type: 'play_card', playerId: userId, cardId: action.cardId };
+    } else if (action.type === 'draw_card') {
+      unoAction = { type: 'draw_card', playerId: userId };
+    } else if (action.type === 'pass_turn') {
+      unoAction = { type: 'pass_turn', playerId: userId };
+    } else {
+      throw new UnoRuleError('INVALID_ACTION', `Action ${action.type} is not valid for UNO.`);
+    }
+
+    const previousPhase = state.phase;
+    const transition = unoGame.applyAction(state, unoAction, rng);
+    const finished = unoGame.isFinished(transition.state);
+    let next: RoomSnapshot = {
+      ...snapshot,
+      gameState: transition.state,
+      phase: finished ? 'finished' : 'playing',
+      endedAt: finished ? now : snapshot.endedAt,
+    };
+
+    const shouldResetTimer =
+      getCurrentPlayerId(transition.state) !== previousPlayerId ||
+      previousPhase !== transition.state.phase ||
+      transition.events.some((event) => event.type === 'player_skipped');
+    if (shouldResetTimer || finished) next = withTurnDeadline(next, now);
+
+    return { snapshot: next, events: transition.events };
+  }
+
+  if (action.type !== 'roll' && action.type !== 'move_token') {
+    throw new LudoRuleError('INVALID_ACTION', `Action ${action.type} is not valid for Ludo.`);
+  }
+
   const previousPhase = state.phase;
   const transition = ludoGame.applyAction(
     state,
@@ -317,14 +411,40 @@ export function applyPlayerAction(
 function autoPlayCurrentTurn(
   snapshot: RoomSnapshot,
   rng: RandomSource,
-): { readonly snapshot: RoomSnapshot; readonly events: readonly LudoEvent[] } {
+): { readonly snapshot: RoomSnapshot; readonly events: readonly RoomGameEvent[] } {
   const state = snapshot.gameState;
   if (!state) return { snapshot, events: [] };
   const initialPlayerId = getCurrentPlayerId(state);
   if (!initialPlayerId) return { snapshot, events: [] };
 
-  const events: LudoEvent[] = [];
-  let gameState = state;
+  if (isUnoGameState(state)) {
+    const events: RoomGameEvent[] = [];
+    let gameState: UnoState = state;
+    let phase = snapshot.phase;
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      if (phase !== 'playing' || getCurrentPlayerId(gameState) !== initialPlayerId) break;
+      const actions: readonly UnoAction[] = unoGame.getLegalActions(gameState, initialPlayerId);
+      if (actions.length === 0) break;
+      // On timeout, prefer passing if awaiting_drawn_decision, otherwise drawing to end turn cleanly.
+      const preferred =
+        actions.find((a) => a.type === 'pass_turn') ??
+        actions.find((a) => a.type === 'draw_card') ??
+        actions[Math.floor(rng() * actions.length)]!;
+      const transition = unoGame.applyAction(gameState, preferred, rng);
+      gameState = transition.state;
+      events.push(...transition.events);
+      if (unoGame.isFinished(gameState)) {
+        phase = 'finished';
+        break;
+      }
+    }
+
+    return { snapshot: { ...snapshot, gameState, phase }, events };
+  }
+
+  const events: RoomGameEvent[] = [];
+  let gameState: LudoState = state;
   let phase = snapshot.phase;
 
   for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -359,7 +479,7 @@ export function applyRoomAlarm(snapshot: RoomSnapshot, now: number, rng: RandomS
   }
 
   let timedOutPlayerId: string | null = null;
-  let events: readonly LudoEvent[] = [];
+  let events: readonly RoomGameEvent[] = [];
   if (next.phase === 'playing' && next.turnDeadlineAt !== null && next.turnDeadlineAt <= now) {
     timedOutPlayerId = getCurrentPlayerId(next.gameState);
     const timeout = autoPlayCurrentTurn(next, rng);
@@ -396,4 +516,8 @@ export function isRoomRuleError(error: unknown): error is RoomRuleError {
 
 export function getLudoRuleError(error: unknown): error is LudoRuleError {
   return error instanceof LudoRuleError;
+}
+
+export function getUnoRuleError(error: unknown): error is UnoRuleError {
+  return error instanceof UnoRuleError;
 }

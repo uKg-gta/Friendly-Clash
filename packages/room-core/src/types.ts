@@ -1,5 +1,18 @@
-import type { LudoEvent, LudoPlayerColor, LudoPublicView, LudoRuleset, LudoState } from '@friendly-clash/game-core';
-export type { LudoRuleset } from '@friendly-clash/game-core';
+import type {
+  LudoEvent,
+  LudoPlayerColor,
+  LudoPublicView,
+  LudoRuleset,
+  LudoState,
+  UnoColor,
+  UnoEvent,
+  UnoPublicView,
+  UnoState,
+} from '@friendly-clash/game-core';
+export type { LudoRuleset, UnoColor } from '@friendly-clash/game-core';
+
+export type GameId = 'ludo' | 'uno';
+export const GAME_IDS: readonly GameId[] = ['ludo', 'uno'] as const;
 
 export interface PlayerIdentity {
   readonly userId: string;
@@ -14,8 +27,19 @@ export interface LobbyPlayer extends PlayerIdentity {
 }
 
 export type RoomPhase = 'lobby' | 'playing' | 'finished';
-export type PlayerLimit = 2 | 3 | 4;
+export type PlayerLimit = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type TurnTimerSeconds = 0 | 30 | 45 | 60 | 90;
+
+export type RoomGameState = LudoState | UnoState;
+export type RoomGameEvent = LudoEvent | UnoEvent;
+export type RoomPublicView = LudoPublicView | UnoPublicView;
+
+export type RoomGameAction =
+  | { readonly type: 'roll' }
+  | { readonly type: 'move_token'; readonly tokenIndex: number }
+  | { readonly type: 'play_card'; readonly cardId: string; readonly chosenColor?: UnoColor }
+  | { readonly type: 'draw_card' }
+  | { readonly type: 'pass_turn' };
 
 export type RoomSocialInteraction = 'wave' | 'nudge' | 'cheer' | 'taunt';
 
@@ -57,6 +81,7 @@ export interface RoomSocialState {
 
 export interface RoomSnapshot {
   readonly matchId: string;
+  readonly gameId?: GameId;
   readonly startedAt: number | null;
   readonly endedAt: number | null;
   readonly resultReason?: 'game_won' | 'turn_timeout_or_auto_play';
@@ -68,13 +93,14 @@ export interface RoomSnapshot {
   readonly turnTimerSeconds: TurnTimerSeconds;
   readonly ruleset: LudoRuleset;
   readonly allowSpectators: boolean;
-  readonly gameState: LudoState | null;
+  readonly gameState: RoomGameState | null;
   readonly offlineUntil: Readonly<Record<string, number>>;
   readonly turnDeadlineAt: number | null;
   readonly social?: RoomSocialState;
 }
 
 export interface LobbyView {
+  readonly gameId?: GameId;
   readonly roomCode: string;
   readonly hostUserId: string | null;
   readonly phase: RoomPhase;
@@ -89,7 +115,7 @@ export interface RoomAlarmResult {
   readonly snapshot: RoomSnapshot;
   readonly changed: boolean;
   readonly timedOutPlayerId: string | null;
-  readonly events: readonly LudoEvent[];
+  readonly events: readonly RoomGameEvent[];
 }
 
 export type RoomRuleCode =
@@ -116,5 +142,3 @@ export class RoomRuleError extends Error {
     this.code = code;
   }
 }
-
-export type RoomPublicView = LudoPublicView;
