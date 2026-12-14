@@ -27,11 +27,12 @@ test('Phase 9B2 enabled features are active while future Phase 10/12+ features s
     'lowDataMode',
     'friendsTabBadge',
     'voiceChat',
+    'uno',
   ]) {
     assert.match(flags, new RegExp(`\\b${key}: true\\b`));
   }
 
-  for (const key of ['uno', 'moreGames']) {
+  for (const key of ['moreGames']) {
     assert.match(flags, new RegExp(`\\b${key}: false\\b`));
   }
 });

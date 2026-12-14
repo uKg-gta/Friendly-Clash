@@ -369,22 +369,25 @@ export class CloudflareClient {
   constructor(private readonly serverUrl: string) {}
 
   async create(
-    gameType: string,
+    gameType: 'ludo' | 'uno' | string,
     options?: {
-      maxPlayers?: 2 | 3 | 4;
+      maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
       turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
       ruleset?: 'classic' | 'quick_clash';
       allowSpectators?: boolean;
     },
   ): Promise<CloudflareRoom> {
-    if (gameType !== 'ludo') throw new Error('Only Ludo rooms are currently supported.');
+    if (gameType !== 'ludo' && gameType !== 'uno') {
+      throw new Error('Only Ludo and UNO rooms are currently supported.');
+    }
+    const payload = { gameId: gameType, ...(options ?? {}) };
     const response = await fetchWithTimeout(`${this.serverUrl.replace(/\/$/, '')}/api/rooms`, {
       method: 'POST',
       headers: {
         Authorization: 'Bearer ' + this.auth.token,
-        ...(options ? { 'Content-Type': 'application/json' } : {}),
+        'Content-Type': 'application/json',
       },
-      ...(options ? { body: JSON.stringify(options) } : {}),
+      body: JSON.stringify(payload),
     });
     const result = await readJsonSafe<{ roomCode?: string; error?: string }>(response);
     if (!response.ok || !result.roomCode) {
