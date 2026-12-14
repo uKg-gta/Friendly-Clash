@@ -12,6 +12,7 @@ import {
   getSpectatorPublicView,
   isRoomRuleError,
   getLudoRuleError,
+  getUnoRuleError,
   leavePlayer,
   setPlayerReady,
   setRoomOptions,
@@ -72,6 +73,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function errorCode(error: unknown): string {
   if (isRoomRuleError(error)) return error.code;
   if (getLudoRuleError(error)) return error.code;
+  if (getUnoRuleError(error)) return error.code;
   if (error instanceof SocialRuleError) return error.code;
   return 'ROOM_ACTION_FAILED';
 }
@@ -193,7 +195,8 @@ export class LudoRoom extends DurableObject<Env> {
     roomCode: string;
     matchId: string;
     host: PlayerIdentity;
-    maxPlayers?: 2 | 3 | 4;
+    gameId?: 'ludo' | 'uno';
+    maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
     turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
     ruleset?: 'classic' | 'quick_clash';
     allowSpectators?: boolean;
@@ -355,7 +358,7 @@ export class LudoRoom extends DurableObject<Env> {
             this.sendError(socket, 'NOT_ROOM_PLAYER', 'Spectators cannot start the match.');
             return;
           }
-          const next = startMatch(state, attachment.userId, Date.now());
+          const next = startMatch(state, attachment.userId, Date.now(), secureRandom);
           this.commit(next);
           this.broadcast({ type: 'game_started', payload: { roomCode: next.roomCode } });
           this.publishLobby();
