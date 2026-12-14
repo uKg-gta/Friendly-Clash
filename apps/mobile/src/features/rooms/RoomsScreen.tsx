@@ -57,11 +57,13 @@ export function RoomsScreen() {
   const [loadingLiveRooms, setLoadingLiveRooms] = useState(false);
   useEffect(() => {
     if (routeParams.mode === 'host' || routeParams.mode === 'join') setGamesMode(routeParams.mode);
+    if (routeParams.game === 'uno' && featureAvailability.uno) setHostGame('uno');
+    else if (routeParams.game === 'ludo') setHostGame('ludo');
     if (typeof routeParams.code === 'string' && routeParams.code.trim()) {
       setCode(routeParams.code.trim().toLowerCase());
       setGamesMode('join');
     }
-  }, [routeParams.mode, routeParams.code]);
+  }, [routeParams.mode, routeParams.code, routeParams.game]);
   const client = useMemo(
     () => (runtimeConfig.gameServerUrl ? new CloudflareClient(runtimeConfig.gameServerUrl) : null),
     [],
@@ -422,6 +424,7 @@ export function RoomsScreen() {
         p_player_count: lobby.players.length,
         p_max_players: lobby.maxPlayers,
         p_allow_spectators: lobby.allowSpectators,
+        p_game: lobby.gameId,
       });
     }
   }, [room, lobby, hostVisibility, session?.user.id]);
@@ -613,7 +616,7 @@ export function RoomsScreen() {
                         <View style={styles.liveRoomTop}>
                           <Text style={styles.ruleTileTitle}>{item.host_display_name}'s table</Text>
                           <Text style={styles.gameTag}>
-                            {item.ruleset === 'quick_clash' ? 'QUICK CLASH' : 'CLASSIC'}
+                            {item.game === 'uno' ? 'UNO' : item.ruleset === 'quick_clash' ? 'QUICK CLASH' : 'CLASSIC'}
                           </Text>
                         </View>
                         <Text style={styles.muted}>

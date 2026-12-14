@@ -23,13 +23,22 @@ import type { Json, MatchHistoryEntry, MatchStats } from '@/lib/database.types';
 import { appendUniqueMatchHistory, getNextMatchHistoryCursor } from '@/lib/match-history';
 import { colors, radii, spacing, typography } from '@/theme';
 
-function describeMatchStats(value: Json): string {
+function describeMatchStats(value: Json, game?: string): string {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'Stats unavailable';
+  if (game === 'uno') {
+    const stats = value as {
+      cardsPlayed?: number;
+      cardsDrawn?: number;
+      drawPenaltiesInflicted?: number;
+    };
+    return `${stats.cardsPlayed ?? 0} played · ${stats.cardsDrawn ?? 0} drawn · +${stats.drawPenaltiesInflicted ?? 0} dealt`;
+  }
   const stats = value as { rolls?: number; sixes?: number; captures?: number };
   return `${stats.rolls ?? 0} rolls · ${stats.sixes ?? 0} sixes · ${stats.captures ?? 0} captures`;
 }
 
 function describeMatchTitle(entry: MatchHistoryEntry): string {
+  if (entry.game === 'uno') return 'UNO';
   if (entry.game !== 'ludo') return entry.game;
   if (
     typeof entry.result_summary === 'object' &&
@@ -378,7 +387,7 @@ export default function ProfileScreen() {
                   {new Date(entry.ended_at).toLocaleDateString()} ·{' '}
                   {entry.status === 'abandoned' ? 'Abandoned' : entry.won ? 'Victory' : 'Finished'}
                 </Text>
-                <Text style={styles.helper}>{describeMatchStats(entry.stats)}</Text>
+                <Text style={styles.helper}>{describeMatchStats(entry.stats, entry.game)}</Text>
               </View>
               <View
                 style={[
