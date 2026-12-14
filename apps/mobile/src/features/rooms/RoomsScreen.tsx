@@ -13,9 +13,10 @@ import {
 } from 'react-native';
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
-import type { LudoPublicView } from '@friendly-clash/game-core';
+import type { LudoPublicView, UnoColor, UnoPublicView } from '@friendly-clash/game-core';
 import {
   parseLudoGameView,
+  parseUnoGameView,
   type ClientMessage,
   type LobbyView,
   type LudoRuleset,
@@ -27,6 +28,7 @@ import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
 import { confirmFeedback, tapFeedback } from '@/lib/haptics';
 import { LudoGameScreen } from './LudoGameScreen';
+import { UnoGameScreen } from './UnoGameScreen';
 import { extractDiceRollFromEvents, type DiceRollRecord } from './diceRollHelper';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { useLowDataMode } from '@/context/LowDataModeContext';
@@ -43,8 +45,11 @@ type LobbySnapshot = LobbyView;
 export function RoomsScreen() {
   const { session, profile } = useAuth();
   const { refreshIntervalMs } = useLowDataMode();
-  const routeParams = useLocalSearchParams<{ mode?: string; code?: string }>();
+  const routeParams = useLocalSearchParams<{ mode?: string; code?: string; game?: string }>();
   const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
+  const [hostGame, setHostGame] = useState<'ludo' | 'uno'>(
+    routeParams.game === 'uno' && featureAvailability.uno ? 'uno' : 'ludo',
+  );
   const [hostRuleset, setHostRuleset] = useState<LudoRuleset>('classic');
   const [hostAllowSpectators, setHostAllowSpectators] = useState(true);
   const [hostVisibility, setHostVisibility] = useState<'friends' | 'invite_only'>('friends');
@@ -64,7 +69,7 @@ export function RoomsScreen() {
   const roomRef = useRef<CloudflareRoom | null>(null);
   const [room, setRoom] = useState<CloudflareRoom | null>(null);
   const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
-  const [game, setGame] = useState<LudoPublicView | null>(null);
+  const [game, setGame] = useState<LudoPublicView | UnoPublicView | null>(null);
   const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
   const [diceRollSequence, setDiceRollSequence] = useState(0);
   const diceRollSeqRef = useRef(0);
@@ -142,18 +147,21 @@ export function RoomsScreen() {
 
       joined.onMessage('lobby_state', (snapshot: LobbySnapshot) => setLobby(snapshot));
       joined.onMessage('game_state', (snapshot: unknown) => {
-        const parsed = parseLudoGameView(snapshot);
+        const isUnoSnapshot =
+          typeof snapshot === 'object' && snapshot !== null && (snapshot as { gameId?: unknown }).gameId === 'uno';
+        const parsed = isUnoSnapshot ? parseUnoGameView(snapshot) : parseLudoGameView(snapshot);
+        const parsedShape = 'shape' in parsed ? parsed.shape : { gameId: isUnoSnapshot ? 'uno' : 'ludo' };
         if (!loggedFirstGameViewShape) {
           loggedFirstGameViewShape = true;
           console.info('[Friendly Clash diagnostics] First game_state shape and required-field checks', {
-            shape: parsed.shape,
+            shape: parsedShape,
             missingOrInvalidFields: parsed.ok ? [] : parsed.issues,
           });
         }
         if (!parsed.ok) {
           console.error('[Friendly Clash diagnostics] Rejected game_state', {
             message: parsed.message,
-            shape: parsed.shape,
+            shape: parsedShape,
           });
           setError(parsed.message);
           return;
@@ -193,8 +201,17 @@ export function RoomsScreen() {
           diceRollSeqRef.current = extractedRoll.sequence;
           setLastDiceRoll(extractedRoll);
         }
-        const hasAction = events.some((event) => event.type === 'dice_rolled' || event.type === 'token_moved');
-        const hasMilestone = events.some((event) => event.type === 'token_captured' || event.type === 'game_won');
+        const hasAction = events.some(
+          (event) =>
+            event.type === 'dice_rolled' ||
+            event.type === 'token_moved' ||
+            event.type === 'card_played' ||
+            event.type === 'cards_drawn' ||
+            event.type === 'turn_passed',
+        );
+        const hasMilestone = events.some(
+          (event) => event.type === 'token_captured' || event.type === 'uno_shouted' || event.type === 'game_won',
+        );
         if (hasAction || hasMilestone) playSound();
         if (hapticsEnabledRef.current) {
           if (hasMilestone) void confirmFeedback();
@@ -287,14 +304,18 @@ export function RoomsScreen() {
       void SecureStore.deleteItemAsync(reconnectionStorageKey(session.user.id)).catch(() => undefined);
     }
     try {
-      attach(await client.create('ludo', { ruleset: hostRuleset, allowSpectators: hostAllowSpectators }));
-      setNotice('Private room created. Share the code with your friends.');
+      const options =
+        hostGame === 'uno'
+          ? { maxPlayers: 4 as const, allowSpectators: hostAllowSpectators }
+          : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
+      attach(await client.create(hostGame, options));
+      setNotice(`Private ${hostGame === 'uno' ? 'UNO' : 'Ludo'} room created. Share the code with your friends.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create a room.');
     } finally {
       setBusy(false);
     }
-  }, [attach, client, hostAllowSpectators, hostRuleset, session?.access_token, session?.user.id]);
+  }, [attach, client, hostAllowSpectators, hostGame, hostRuleset, session?.access_token, session?.user.id]);
 
   const joinRoom = useCallback(
     async (asSpectator = false, explicitCode?: string) => {
@@ -417,7 +438,7 @@ export function RoomsScreen() {
       <View style={styles.header}>
         <Text style={styles.eyebrow}>THE PLAYGROUND</Text>
         <Text style={styles.title}>Game Rooms</Text>
-        <Text style={styles.muted}>Host a private Ludo room or join with a code shared by your circle.</Text>
+        <Text style={styles.muted}>Host a private Ludo or UNO room, or join with a code shared by your circle.</Text>
       </View>
 
       {!room ? (
@@ -451,21 +472,42 @@ export function RoomsScreen() {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.gameOptions}
                 >
-                  <View style={[styles.gameTile, styles.gameTileSelected]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: hostGame === 'ludo' }}
+                    onPress={() => setHostGame('ludo')}
+                    style={[styles.gameTile, hostGame === 'ludo' && styles.gameTileSelected]}
+                  >
                     <View style={styles.gameTileTop}>
                       <Text style={styles.gameTileGlyph}>⚄</Text>
                       <Text style={styles.gameTag}>LIVE</Text>
                     </View>
                     <Text style={styles.gameTileTitle}>3D Ludo</Text>
                     <Text style={styles.gameTileCaption}>2–4 players · Classic &amp; Quick</Text>
-                  </View>
-                  <ComingSoonControl
-                    label="UNO"
-                    description="Card game"
-                    available={featureAvailability.uno}
-                    appearance="chip"
-                    style={styles.gameTileSoon}
-                  />
+                  </Pressable>
+                  {featureAvailability.uno ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: hostGame === 'uno' }}
+                      onPress={() => setHostGame('uno')}
+                      style={[styles.gameTile, hostGame === 'uno' && styles.gameTileSelected]}
+                    >
+                      <View style={styles.gameTileTop}>
+                        <Text style={styles.gameTileGlyph}>🃏</Text>
+                        <Text style={styles.gameTag}>LIVE</Text>
+                      </View>
+                      <Text style={styles.gameTileTitle}>UNO</Text>
+                      <Text style={styles.gameTileCaption}>2–10 players · Royal Lounge</Text>
+                    </Pressable>
+                  ) : (
+                    <ComingSoonControl
+                      label="UNO"
+                      description="Card game"
+                      available={featureAvailability.uno}
+                      appearance="chip"
+                      style={styles.gameTileSoon}
+                    />
+                  )}
                   <ComingSoonControl
                     label="+ More"
                     description="Roadmap"
@@ -478,30 +520,40 @@ export function RoomsScreen() {
                 <View style={styles.ruleDivider} />
                 <View style={styles.roomSettingsHeading}>
                   <View style={styles.roomSettingsCopy}>
-                    <Text style={styles.heading}>3D Ludo Room Settings</Text>
+                    <Text style={styles.heading}>
+                      {hostGame === 'uno' ? 'UNO Room Settings' : '3D Ludo Room Settings'}
+                    </Text>
                     <Text style={styles.muted}>Private invite-only room for your circle.</Text>
                   </View>
-                  <Text style={styles.gameTag}>3D LUDO</Text>
+                  <Text style={styles.gameTag}>{hostGame === 'uno' ? 'UNO' : '3D LUDO'}</Text>
                 </View>
-                <Text style={styles.optionLabel}>RULESET</Text>
-                <View style={styles.rulesRow}>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setHostRuleset('classic')}
-                    style={[styles.ruleTile, hostRuleset === 'classic' && styles.ruleTileSelected]}
-                  >
-                    <Text style={styles.ruleTileTitle}>Classic</Text>
-                    <Text style={styles.muted}>All 4 tokens home</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setHostRuleset('quick_clash')}
-                    style={[styles.ruleTile, hostRuleset === 'quick_clash' && styles.ruleTileSelected]}
-                  >
-                    <Text style={styles.ruleTileTitle}>Quick Clash</Text>
-                    <Text style={styles.muted}>First 2 tokens home</Text>
-                  </Pressable>
-                </View>
+                {hostGame === 'ludo' ? (
+                  <>
+                    <Text style={styles.optionLabel}>RULESET</Text>
+                    <View style={styles.rulesRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostRuleset('classic')}
+                        style={[styles.ruleTile, hostRuleset === 'classic' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>Classic</Text>
+                        <Text style={styles.muted}>All 4 tokens home</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostRuleset('quick_clash')}
+                        style={[styles.ruleTile, hostRuleset === 'quick_clash' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>Quick Clash</Text>
+                        <Text style={styles.muted}>First 2 tokens home</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                ) : (
+                  <Text style={styles.muted}>
+                    108-card deck · 7 cards dealt · Same-tier +2/+4 stacking · Auto-UNO · 2–10 players.
+                  </Text>
+                )}
                 <Text style={styles.optionLabel}>VISIBILITY</Text>
                 <View style={styles.chips}>
                   <Chip
@@ -655,8 +707,12 @@ export function RoomsScreen() {
             <Card style={styles.card}>
               <Text style={styles.heading}>{lobby.phase === 'lobby' ? 'Waiting room' : 'Match status'}</Text>
               <Text style={styles.muted}>
-                {lobby.ruleset === 'quick_clash' ? 'Quick Clash (2 tokens)' : 'Classic (4 tokens)'} ·{' '}
-                {lobby.players.length} of {lobby.maxPlayers} players ·
+                {lobby.gameId === 'uno'
+                  ? 'UNO (Royal Lounge)'
+                  : lobby.ruleset === 'quick_clash'
+                    ? 'Quick Clash (2 tokens)'
+                    : 'Classic (4 tokens)'}{' '}
+                · {lobby.players.length} of {lobby.maxPlayers} players ·
                 {lobby.turnTimerSeconds === 0 ? ' No turn timer' : ` ${lobby.turnTimerSeconds}s turns`} ·{' '}
                 {lobby.allowSpectators ? 'Spectators on' : 'Spectators off'}
               </Text>
@@ -687,16 +743,22 @@ export function RoomsScreen() {
                     <View style={styles.options}>
                       <Text style={styles.optionLabel}>Player limit</Text>
                       <View style={styles.chips}>
-                        {([2, 3, 4] as const).map((value) => (
-                          <Chip
-                            key={value}
-                            label={String(value)}
-                            selected={lobby.maxPlayers === value}
-                            onPress={() =>
-                              send({ type: 'set_options', maxPlayers: value, turnTimerSeconds: lobby.turnTimerSeconds })
-                            }
-                          />
-                        ))}
+                        {(lobby.gameId === 'uno' ? ([2, 3, 4, 5, 6, 8, 10] as const) : ([2, 3, 4] as const)).map(
+                          (value) => (
+                            <Chip
+                              key={value}
+                              label={String(value)}
+                              selected={lobby.maxPlayers === value}
+                              onPress={() =>
+                                send({
+                                  type: 'set_options',
+                                  maxPlayers: value,
+                                  turnTimerSeconds: lobby.turnTimerSeconds,
+                                })
+                              }
+                            />
+                          ),
+                        )}
                       </View>
                       <Text style={styles.optionLabel}>Turn timer</Text>
                       <View style={styles.chips}>
@@ -711,35 +773,39 @@ export function RoomsScreen() {
                           />
                         ))}
                       </View>
-                      <Text style={styles.optionLabel}>Ruleset</Text>
-                      <View style={styles.chips}>
-                        <Chip
-                          label="Classic"
-                          selected={lobby.ruleset === 'classic'}
-                          onPress={() =>
-                            send({
-                              type: 'set_options',
-                              maxPlayers: lobby.maxPlayers,
-                              turnTimerSeconds: lobby.turnTimerSeconds,
-                              ruleset: 'classic',
-                              allowSpectators: lobby.allowSpectators,
-                            })
-                          }
-                        />
-                        <Chip
-                          label="Quick Clash"
-                          selected={lobby.ruleset === 'quick_clash'}
-                          onPress={() =>
-                            send({
-                              type: 'set_options',
-                              maxPlayers: lobby.maxPlayers,
-                              turnTimerSeconds: lobby.turnTimerSeconds,
-                              ruleset: 'quick_clash',
-                              allowSpectators: lobby.allowSpectators,
-                            })
-                          }
-                        />
-                      </View>
+                      {lobby.gameId !== 'uno' ? (
+                        <>
+                          <Text style={styles.optionLabel}>Ruleset</Text>
+                          <View style={styles.chips}>
+                            <Chip
+                              label="Classic"
+                              selected={lobby.ruleset === 'classic'}
+                              onPress={() =>
+                                send({
+                                  type: 'set_options',
+                                  maxPlayers: lobby.maxPlayers,
+                                  turnTimerSeconds: lobby.turnTimerSeconds,
+                                  ruleset: 'classic',
+                                  allowSpectators: lobby.allowSpectators,
+                                })
+                              }
+                            />
+                            <Chip
+                              label="Quick Clash"
+                              selected={lobby.ruleset === 'quick_clash'}
+                              onPress={() =>
+                                send({
+                                  type: 'set_options',
+                                  maxPlayers: lobby.maxPlayers,
+                                  turnTimerSeconds: lobby.turnTimerSeconds,
+                                  ruleset: 'quick_clash',
+                                  allowSpectators: lobby.allowSpectators,
+                                })
+                              }
+                            />
+                          </View>
+                        </>
+                      ) : null}
                       <Text style={styles.optionLabel}>Spectators</Text>
                       <View style={styles.chips}>
                         <Chip
@@ -770,7 +836,7 @@ export function RoomsScreen() {
                         />
                       </View>
                       <Button onPress={() => send({ type: 'start' })} disabled={!canStart}>
-                        Start Ludo
+                        {lobby.gameId === 'uno' ? 'Start UNO' : 'Start Ludo'}
                       </Button>
                     </View>
                   ) : null}
@@ -791,7 +857,104 @@ export function RoomsScreen() {
         </>
       )}
 
-      {room && lobby && lobby.phase !== 'lobby' && game ? (
+      {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'uno' ? (
+        <UnoGameScreen
+          visible={gameScreenVisible}
+          game={game}
+          lobby={lobby}
+          turnTimer={turnTimer}
+          currentUserId={session?.user.id ?? ''}
+          spectator={spectator}
+          chatMessages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          mutedUserIds={mutedUserIds}
+          latestReaction={latestReaction}
+          latestSticker={latestSticker}
+          stickerHistory={stickerHistory}
+          latestInteraction={latestInteraction}
+          socialError={socialError}
+          onChatRead={() => setUnreadChatCount(0)}
+          onRequestVoiceToken={() => room.requestVoiceToken()}
+          onSendChat={(text) => {
+            const sent = send({ type: 'send_chat', text });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your message was not sent yet. Try again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSendReaction={(emoji) => {
+            send({ type: 'send_reaction', emoji });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendSticker={(stickerId) => {
+            send({ type: 'send_sticker', stickerId });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendInteraction={(targetPlayerId, interaction) => {
+            send({ type: 'send_interaction', targetPlayerId, interaction });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onMuteUser={(targetUserId, muted) => {
+            setMutedUserIds((current) =>
+              muted ? [...new Set([...current, targetUserId])] : current.filter((id) => id !== targetUserId),
+            );
+            send({ type: 'set_mute', targetUserId, muted });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onBlockUser={(targetUserId, blocked) => {
+            const activeRoom = roomRef.current;
+            if (!activeRoom) return Promise.reject(new Error('The room connection is no longer active.'));
+            return activeRoom.setBlockedUser(targetUserId, blocked).then(() => {
+              if (hapticsEnabledRef.current) void tapFeedback();
+            });
+          }}
+          onCheckBlockedUser={(targetUserId) => {
+            const activeRoom = roomRef.current;
+            return activeRoom
+              ? activeRoom.isBlockedUser(targetUserId)
+              : Promise.reject(new Error('The room connection is no longer active.'));
+          }}
+          soundEnabled={soundEnabled}
+          hapticsEnabled={hapticsEnabled}
+          onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+          onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
+          onPlayCard={(cardId: string, chosenColor?: UnoColor) => {
+            const sent = send({
+              type: 'game_action',
+              action: { type: 'play_card', cardId, ...(chosenColor ? { chosenColor } : {}) },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Tap your card again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onDrawCard={() => {
+            const sent = send({ type: 'game_action', action: { type: 'draw_card' } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Tap the deck again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onPassTurn={() => {
+            const sent = send({ type: 'game_action', action: { type: 'pass_turn' } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Tap Pass again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onExit={() => void leaveRoom()}
+        />
+      ) : null}
+
+      {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'ludo' ? (
         <LudoGameScreen
           visible={gameScreenVisible}
           game={game}
