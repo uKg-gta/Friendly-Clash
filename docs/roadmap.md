@@ -18,25 +18,19 @@ A private social gaming app for invited friends. Players sign in, create profile
 - LiveKit: hosted WebRTC voice, introduced in Phase 10.
 - Server owns dice, shuffled decks, hidden hands, hider positions and all authoritative match state.
 
-## Authoritative project status (owner confirmation 2026-12-10)
+## Authoritative project status (owner confirmation 2026-12-14)
 
-As of **2026-12-10**, the owner explicitly confirmed that **Phases 1 through 9B are fully complete, merged into `main`, and tested in the new APK**. No device models, individual test dates, test cases, or performance measurements were provided and none are implied here.
+As of **2026-12-14**, the owner explicitly verified that **Phases 1 through 11 are complete, merged into `main`, deployed to production, and verified in Preview #9 (Build 16, commit `2208ec9`)**. Post-Phase-11 polish PRs `#45`–`#54` (APK bugfixes, Royal Lounge redesign, `FC` brand logo, Hinglish sticker pack, in-app GitHub Releases APK updater, Expo SDK 57 repair, and Android FCM push notifications client) are also merged and verified.
 
-The owner also updated the approved execution sequence to:
+Phases 12–15 remain paused until explicitly authorized by the owner.
 
-1. **Phase 9B2** — Backend for redesigned features
-2. **Phase 10** — Voice chat
-3. **Phase 11** — Notifications and invitations
-
-This supersedes the earlier 2026-12-08/2026-12-09 roadmap wording that scheduled Phase 9B2 after Phase 11. Phases 12–15 remain out of scope until explicitly authorized.
-
-| Phase | Recorded status                                                                                                                                                                                                                                                                                        |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1–9B  | Complete — merged into `main` and tested in the new APK (owner-confirmed 2026-12-10).                                                                                                                                                                                                                  |
-| 9B2   | Merged into `main` (PR #42, 3/3 CI checks green); live Supabase migrations applied (`20261210140000_phase9b2_redesign_backend`, `20261210141000_phase9b2_grant_verified_guard_trigger`) and Cloudflare Worker auto-deploy triggered. Pending owner APK verification.                                   |
-| 10    | Merged into `main` (PR #43, `24afe56`, 3/3 CI checks green); Cloudflare Worker deployed and `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` configured as Worker Secrets. Pending owner APK verification. |
-| 11    | Implemented on branch `phase-11/notifications-invites` (push tokens & opt-out preferences migration + pgTAP, `send-push-notification` Edge Function, `friendlyclash://room/:code` deep links, Settings toggles, unit tests). |
-| 12–15 | Out of scope until explicitly authorized after Phase 11.                                                                                                                                                                                                                                               |
+| Phase | Recorded status                                                                                                                                                                                                                                                                                            |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1–9B  | Complete — merged into `main` and verified in APK (owner-confirmed 2026-12-10).                                                                                                                                                                                                                            |
+| 9B2   | Complete — merged into `main` (PR #42), live Supabase migrations applied, Cloudflare Worker deployed, and owner-verified (2026-12-14).                                                                                                                                                                     |
+| 10    | Complete — merged into `main` (PR #43, `24afe56`), LiveKit Worker secrets configured, native transport/UI polished (PRs #45–#48), and owner-verified (2026-12-14).                                                                                                                                         |
+| 11    | Complete — backend, deep links, and Settings merged (PR #44, `945b968`); Android FCM credentials, `expo-notifications` client, token registration/unregistration, tap-to-room routing, and Settings status merged (PR #54, `2208ec9`, Build 16 / Preview #9) and owner-verified (2026-12-14). Optional `turn_alert` and `friend_online` triggers remain intentionally deferred. |
+| 12–15 | Paused — out of scope until explicitly authorized by the owner.                                                                                                                                                                                                                                            |
 
 ## History (superseded): Completion record (owner attestation 2026-12-08)
 
@@ -239,7 +233,7 @@ Acceptance criteria:
 
 ## Phase 9B2 — Backend for redesign features
 
-**Status:** Merged into `main` (PR #42, `ad956d1`, 3/3 CI checks green). Live Supabase migrations `20261210140000_phase9b2_redesign_backend` and `20261210141000_phase9b2_grant_verified_guard_trigger` applied and Cloudflare Worker deployed; pending owner APK verification.
+**Status:** Complete and owner-verified (2026-12-14). Merged into `main` (PR #42, `ad956d1`, 3/3 CI checks green); live Supabase migrations `20261210140000_phase9b2_redesign_backend` and `20261210141000_phase9b2_grant_verified_guard_trigger` applied and Cloudflare Worker deployed.
 
 **Scope:**
 
@@ -252,7 +246,7 @@ Acceptance criteria:
 
 ## Phase 10 — Voice chat
 
-**Status:** Merged into `main` (PR #43, `24afe56`, 3/3 CI checks green). Server-side LiveKit HS256 JWT token issuance (`POST /api/rooms/:code/voice-token`), participant/role enforcement (spectators listen-only), mobile controller (`push_to_talk` / `open_mic`, mute, speaking indicators, `expo-audio` microphone permission, reconnect, text-chat fallback), and unit/Worker tests are complete. Cloudflare Worker is deployed and `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` are configured as Worker Secrets; pending owner APK verification.
+**Status:** Merged into `main` (PR #43, `24afe56`, 3/3 CI checks green). Server-side LiveKit HS256 JWT token issuance (`POST /api/rooms/:code/voice-token`), participant/role enforcement (spectators listen-only), mobile controller (`push_to_talk` / `open_mic`, mute, speaking indicators, `expo-audio` microphone permission, reconnect, text-chat fallback), and unit/Worker tests are complete. Cloudflare Worker is deployed, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` are configured as Worker Secrets, and Phase 10 is owner-verified (2026-12-14).
 
 Acceptance criteria:
 
@@ -264,7 +258,7 @@ Acceptance criteria:
 
 ## Phase 11 — Notifications and invites
 
-**Status:** Implemented on branch `phase-11/notifications-invites`. Adds `public.push_tokens` (owner-only RLS + `register_push_token`/`unregister_push_token`), extends `public.notification_preferences` with `turn_alerts` (default on) and optional `friend_online_alerts` (default off), adds the `send-push-notification` Supabase Edge Function (friendship/block + opt-out enforced), `friendlyclash://room/:code` deep links (`apps/mobile/app/room/[code].tsx`), Settings notification opt-out toggles, share-invite deep links, pgTAP tests, and mobile unit tests.
+**Status:** Complete and owner-verified (2026-12-14). Backend (`public.push_tokens`, `notification_preferences`, `send-push-notification` Edge Function), `friendlyclash://room/:code` deep links, and Settings opt-out toggles merged in PR #44 (`945b968`). Native Android push client (`expo-notifications`, `expo-device`, `withOptionalGoogleServices.cjs`, `NotificationsContext`, sign-out token unregistration, tap-to-room routing, and Settings push status UI) merged in PR #54 (`2208ec9`, Build 16 / Preview #9) with Firebase FCM v1 credentials configured. Core push delivery and room invites are verified; optional `turn_alert` and `friend_online` triggers remain deferred.
 
 Acceptance criteria:
 
