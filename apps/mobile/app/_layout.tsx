@@ -17,6 +17,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { AppUpdateProvider } from '@/context/AppUpdateContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { LowDataModeProvider } from '@/context/LowDataModeContext';
+import { NotificationsProvider } from '@/context/NotificationsContext';
 import { Button } from '@/components/Button';
 import { LoadingScreen } from '@/features/auth/LoadingScreen';
 import { useOwnPresence } from '@/features/friends/useOwnPresence';
@@ -144,9 +145,11 @@ export default function RootLayout() {
       <AppErrorBoundary>
         <LowDataModeProvider>
           <AuthProvider>
-            <AppUpdateProvider>
-              <Navigation />
-            </AppUpdateProvider>
+            <NotificationsProvider>
+              <AppUpdateProvider>
+                <Navigation />
+              </AppUpdateProvider>
+            </NotificationsProvider>
           </AuthProvider>
         </LowDataModeProvider>
       </AppErrorBoundary>

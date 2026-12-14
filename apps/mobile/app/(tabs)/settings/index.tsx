@@ -6,6 +6,7 @@ import { Button, Card } from '@/components';
 import { useAppUpdate } from '@/context/AppUpdateContext';
 import { useAuth } from '@/context/AuthContext';
 import { useLowDataMode } from '@/context/LowDataModeContext';
+import { useNotifications } from '@/context/NotificationsContext';
 import { supabase } from '@/lib/supabase';
 import { colors, spacing, typography } from '@/theme';
 
@@ -13,6 +14,15 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { profile, reloadProfile } = useAuth();
   const { lowDataMode, setLowDataMode } = useLowDataMode();
+  const {
+    permissionStatus,
+    canAskAgain,
+    isRegistering,
+    isRegistered,
+    registrationError,
+    requestPermissionAndRegister,
+    openSystemSettings,
+  } = useNotifications();
   const {
     currentVersion,
     currentVersionCode,
@@ -102,6 +112,38 @@ export default function SettingsScreen() {
           <Text style={styles.description}>
             Control which push and in-app alerts you receive. Turning an alert off immediately opts your account out.
           </Text>
+          <View style={styles.pushStatusBox}>
+            <Text style={styles.rowTitle}>
+              {isRegistered
+                ? 'Push notifications active'
+                : permissionStatus === 'denied' && !canAskAgain
+                  ? 'Push notifications blocked in Android Settings'
+                  : 'Push notifications not enabled yet'}
+            </Text>
+            <Text style={styles.rowDescription}>
+              {isRegistered
+                ? 'This device is registered to receive room invite alerts.'
+                : permissionStatus === 'denied' && !canAskAgain
+                  ? 'Allow notifications for Friendly Clash in Android Settings to receive room invites.'
+                  : 'Enable device notifications so accepted friends can alert you when they invite you to a room.'}
+            </Text>
+            {registrationError ? <Text style={styles.error}>{registrationError}</Text> : null}
+            {!isRegistered ? (
+              permissionStatus === 'denied' && !canAskAgain ? (
+                <Button variant="secondary" onPress={() => void openSystemSettings()}>
+                  Open Android Settings
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  disabled={isRegistering}
+                  onPress={() => void requestPermissionAndRegister()}
+                >
+                  {isRegistering ? 'Enabling notifications…' : 'Enable push notifications'}
+                </Button>
+              )
+            ) : null}
+          </View>
           <View style={styles.divider} />
           <View style={styles.row}>
             <View style={styles.rowCopy}>
@@ -280,6 +322,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   card: { gap: spacing[3] },
+  pushStatusBox: { gap: spacing[2] },
   sectionTitle: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.title },
   divider: { height: 1, backgroundColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[3] },

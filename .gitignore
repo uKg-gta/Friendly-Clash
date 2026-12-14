@@ -11,3 +11,4 @@ coverage/
 **/.expo-build/
 .wrangler/
 apps/mobile/assets/images/*.png
+apps/mobile/google-services.json

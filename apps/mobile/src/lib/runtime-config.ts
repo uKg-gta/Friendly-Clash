@@ -5,6 +5,9 @@ type PublicAppConfig = {
   supabasePublishableKey?: unknown;
   googleWebClientId?: unknown;
   gameServerUrl?: unknown;
+  eas?: {
+    projectId?: unknown;
+  };
 };
 
 const extra = (Constants.expoConfig?.extra ?? {}) as PublicAppConfig;
@@ -17,6 +20,8 @@ function required(value: unknown, name: string): string {
 }
 
 const envGameServerUrl = process.env.EXPO_PUBLIC_GAME_SERVER_URL;
+const easProjectIdFromEas = Constants.easConfig?.projectId;
+const easProjectIdFromExtra = typeof extra.eas?.projectId === 'string' ? extra.eas.projectId : '';
 
 export const runtimeConfig = {
   supabaseUrl: required(extra.supabaseUrl, 'supabaseUrl'),
@@ -26,4 +31,6 @@ export const runtimeConfig = {
     (typeof envGameServerUrl === 'string' && envGameServerUrl.trim()) ||
     (typeof extra.gameServerUrl === 'string' && extra.gameServerUrl.trim()) ||
     '',
+  easProjectId:
+    (typeof easProjectIdFromEas === 'string' && easProjectIdFromEas.trim()) || easProjectIdFromExtra.trim() || '',
 };
