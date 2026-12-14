@@ -1,12 +1,12 @@
 /**
  * Central availability flags for redesigned UI features.
- * Phase 9B2 features are now backed by Supabase + Cloudflare Worker implementations.
- * Keep false for future phases (Phase 12+ UNO & additional games). Phase 10 voiceChat is now enabled.
+ * Phase 9B2 features are backed by Supabase + Cloudflare Worker implementations.
+ * Phase 10 voiceChat and Phase 12 UNO are now enabled; keep moreGames false for future games.
  */
 export const featureAvailability = {
   quickClash: true,
   roomSpectatorRestrictions: true,
-  uno: false,
+  uno: true,
   moreGames: false,
   liveCircleRooms: true,
   inviteToRoom: true,
