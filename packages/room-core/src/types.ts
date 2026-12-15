@@ -1,4 +1,8 @@
 import type {
+  CarromEvent,
+  CarromPublicView,
+  CarromRuleset,
+  CarromState,
   LudoEvent,
   LudoPlayerColor,
   LudoPublicView,
@@ -9,10 +13,12 @@ import type {
   UnoPublicView,
   UnoState,
 } from '@friendly-clash/game-core';
-export type { LudoRuleset, UnoColor } from '@friendly-clash/game-core';
+export type { CarromRuleset, LudoRuleset, UnoColor } from '@friendly-clash/game-core';
 
-export type GameId = 'ludo' | 'uno';
-export const GAME_IDS: readonly GameId[] = ['ludo', 'uno'] as const;
+export type GameId = 'ludo' | 'uno' | 'carrom';
+export const GAME_IDS: readonly GameId[] = ['ludo', 'uno', 'carrom'] as const;
+
+export type RoomRuleset = LudoRuleset | CarromRuleset;
 
 export interface PlayerIdentity {
   readonly userId: string;
@@ -30,16 +36,17 @@ export type RoomPhase = 'lobby' | 'playing' | 'finished';
 export type PlayerLimit = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type TurnTimerSeconds = 0 | 30 | 45 | 60 | 90;
 
-export type RoomGameState = LudoState | UnoState;
-export type RoomGameEvent = LudoEvent | UnoEvent;
-export type RoomPublicView = LudoPublicView | UnoPublicView;
+export type RoomGameState = LudoState | UnoState | CarromState;
+export type RoomGameEvent = LudoEvent | UnoEvent | CarromEvent;
+export type RoomPublicView = LudoPublicView | UnoPublicView | CarromPublicView;
 
 export type RoomGameAction =
   | { readonly type: 'roll' }
   | { readonly type: 'move_token'; readonly tokenIndex: number }
   | { readonly type: 'play_card'; readonly cardId: string; readonly chosenColor?: UnoColor }
   | { readonly type: 'draw_card' }
-  | { readonly type: 'pass_turn' };
+  | { readonly type: 'pass_turn' }
+  | { readonly type: 'shoot'; readonly strikerPos: number; readonly angle: number; readonly power: number };
 
 export type RoomSocialInteraction = 'wave' | 'nudge' | 'cheer' | 'taunt';
 
@@ -91,7 +98,7 @@ export interface RoomSnapshot {
   readonly players: readonly LobbyPlayer[];
   readonly maxPlayers: PlayerLimit;
   readonly turnTimerSeconds: TurnTimerSeconds;
-  readonly ruleset: LudoRuleset;
+  readonly ruleset: RoomRuleset;
   readonly allowSpectators: boolean;
   readonly gameState: RoomGameState | null;
   readonly offlineUntil: Readonly<Record<string, number>>;
@@ -107,7 +114,7 @@ export interface LobbyView {
   readonly players: readonly LobbyPlayer[];
   readonly maxPlayers: PlayerLimit;
   readonly turnTimerSeconds: TurnTimerSeconds;
-  readonly ruleset: LudoRuleset;
+  readonly ruleset: RoomRuleset;
   readonly allowSpectators: boolean;
 }
 

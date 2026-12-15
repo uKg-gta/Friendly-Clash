@@ -1,18 +1,20 @@
 import type {
+  CarromEvent,
+  CarromPublicView,
   LudoEvent,
   LudoPublicView,
-  LudoRuleset,
   UnoColor,
   UnoEvent,
   UnoPublicView,
 } from '@friendly-clash/game-core';
-export type { LudoRuleset, UnoColor } from '@friendly-clash/game-core';
+export type { CarromRuleset, LudoRuleset, UnoColor } from '@friendly-clash/game-core';
 import type {
   LobbyView,
   PlayerLimit,
   RoomGameAction,
   RoomGameEvent,
   RoomPublicView,
+  RoomRuleset,
   RoomSocialChatMessage,
   RoomSocialInteraction,
   RoomSocialStickerId,
@@ -25,12 +27,14 @@ export type {
   RoomGameAction,
   RoomGameEvent,
   RoomPublicView,
+  RoomRuleset,
   RoomSocialChatMessage,
   RoomSocialInteraction,
   RoomSocialStickerId,
 } from '@friendly-clash/room-core';
 
 const UNO_COLORS_SET = new Set<string>(['red', 'yellow', 'green', 'blue']);
+const ROOM_RULESETS_SET = new Set<string>(['classic', 'quick_clash', 'freestyle']);
 
 export type ClientMessage =
   | { readonly type: 'sync' }
@@ -39,7 +43,7 @@ export type ClientMessage =
       readonly type: 'set_options';
       readonly maxPlayers: PlayerLimit;
       readonly turnTimerSeconds: 0 | 30 | 45 | 60 | 90;
-      readonly ruleset?: LudoRuleset;
+      readonly ruleset?: RoomRuleset;
       readonly allowSpectators?: boolean;
     }
   | { readonly type: 'start' }
@@ -141,14 +145,14 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
           value.turnTimerSeconds === 45 ||
           value.turnTimerSeconds === 60 ||
           value.turnTimerSeconds === 90) &&
-        (value.ruleset === undefined || value.ruleset === 'classic' || value.ruleset === 'quick_clash') &&
+        (value.ruleset === undefined || (typeof value.ruleset === 'string' && ROOM_RULESETS_SET.has(value.ruleset))) &&
         (value.allowSpectators === undefined || typeof value.allowSpectators === 'boolean')
       ) {
         return {
           type: 'set_options',
           maxPlayers: value.maxPlayers,
           turnTimerSeconds: value.turnTimerSeconds,
-          ...(value.ruleset !== undefined ? { ruleset: value.ruleset } : {}),
+          ...(value.ruleset !== undefined ? { ruleset: value.ruleset as RoomRuleset } : {}),
           ...(value.allowSpectators !== undefined ? { allowSpectators: value.allowSpectators } : {}),
         };
       }
@@ -215,6 +219,29 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
             chosenColor !== undefined
               ? { type: 'play_card', cardId: value.action.cardId, chosenColor: chosenColor as UnoColor }
               : { type: 'play_card', cardId: value.action.cardId },
+        };
+      }
+      if (
+        value.action.type === 'shoot' &&
+        typeof value.action.strikerPos === 'number' &&
+        Number.isFinite(value.action.strikerPos) &&
+        value.action.strikerPos >= -1 &&
+        value.action.strikerPos <= 1 &&
+        typeof value.action.angle === 'number' &&
+        Number.isFinite(value.action.angle) &&
+        typeof value.action.power === 'number' &&
+        Number.isFinite(value.action.power) &&
+        value.action.power > 0 &&
+        value.action.power <= 1
+      ) {
+        return {
+          type: 'game_action',
+          action: {
+            type: 'shoot',
+            strikerPos: value.action.strikerPos,
+            angle: value.action.angle,
+            power: value.action.power,
+          },
         };
       }
       return null;
@@ -377,7 +404,65 @@ export function parseUnoGameView(value: unknown): UnoGameViewParseResult {
   return { ok: true, value: value as UnoPublicView };
 }
 
-export type { LudoEvent, UnoEvent };
+export type CarromGameViewParseResult =
+  | { readonly ok: true; readonly value: CarromPublicView }
+  | { readonly ok: false; readonly message: string; readonly issues: readonly string[] };
+
+/** Validate an untrusted Carrom game view payload before rendering in the client. */
+export function parseCarromGameView(value: unknown): CarromGameViewParseResult {
+  const record = isRecord(value) ? value : null;
+  const issues: string[] = [];
+
+  if (!record) {
+    issues.push('game view must be a JSON object');
+  } else {
+    if (record.gameId !== 'carrom') issues.push('gameId: expected "carrom"');
+    if (record.ruleset !== 'classic' && record.ruleset !== 'freestyle') {
+      issues.push('ruleset: expected classic or freestyle');
+    }
+    if (!Array.isArray(record.players) || (record.players.length !== 2 && record.players.length !== 4)) {
+      issues.push('players: expected an array of 2 or 4 players');
+    } else {
+      record.players.forEach((player, idx) => {
+        if (!isRecord(player)) {
+          issues.push(`players[${idx}]: expected an object`);
+          return;
+        }
+        if (typeof player.id !== 'string') issues.push(`players[${idx}].id: expected a string`);
+      });
+    }
+    if (!Array.isArray(record.pieces)) {
+      issues.push('pieces: expected an array');
+    } else {
+      record.pieces.forEach((piece, idx) => {
+        if (
+          !isRecord(piece) ||
+          typeof piece.id !== 'string' ||
+          typeof piece.x !== 'number' ||
+          typeof piece.y !== 'number'
+        ) {
+          issues.push(`pieces[${idx}]: expected a valid piece object`);
+        }
+      });
+    }
+    if (!isRecord(record.queenState) || typeof record.queenState.status !== 'string') {
+      issues.push('queenState: expected a valid queen state');
+    }
+    if (typeof record.currentPlayerIndex !== 'number' || !Number.isSafeInteger(record.currentPlayerIndex)) {
+      issues.push('currentPlayerIndex: expected an integer');
+    }
+    if (record.phase !== 'awaiting_shot' && record.phase !== 'finished') {
+      issues.push('phase: expected awaiting_shot or finished');
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, message: `Invalid Carrom game view: ${issues.join('; ')}`, issues };
+  }
+  return { ok: true, value: value as CarromPublicView };
+}
+
+export type { CarromEvent, LudoEvent, UnoEvent };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

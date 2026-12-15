@@ -8,10 +8,10 @@ type RoomInitOptions = {
   roomCode: string;
   matchId: string;
   host: PlayerIdentity;
-  gameId?: 'ludo' | 'uno';
+  gameId?: 'ludo' | 'uno' | 'carrom';
   maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
-  ruleset?: 'classic' | 'quick_clash';
+  ruleset?: 'classic' | 'quick_clash' | 'freestyle';
   allowSpectators?: boolean;
 };
 
@@ -217,10 +217,10 @@ export default {
       if (!bodyResult.ok) {
         return json({ error: bodyResult.error }, bodyResult.status);
       }
-      let gameId: 'ludo' | 'uno' | undefined;
+      let gameId: 'ludo' | 'uno' | 'carrom' | undefined;
       let maxPlayers: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | undefined;
       let turnTimerSeconds: 0 | 30 | 45 | 60 | 90 | undefined;
-      let ruleset: 'classic' | 'quick_clash' | undefined;
+      let ruleset: 'classic' | 'quick_clash' | 'freestyle' | undefined;
       let allowSpectators: boolean | undefined;
       if (bodyResult.rawBody.trim().length > 0) {
         let parsed: unknown;
@@ -235,26 +235,30 @@ export default {
         const input = parsed as Record<string, unknown>;
         const requestedGame = input.game ?? input.gameId;
         if (requestedGame !== undefined) {
-          if (requestedGame !== 'ludo' && requestedGame !== 'uno') {
-            return json({ error: 'Choose a supported game (ludo or uno).' }, 400);
+          if (requestedGame !== 'ludo' && requestedGame !== 'uno' && requestedGame !== 'carrom') {
+            return json({ error: 'Choose a supported game (ludo, uno, or carrom).' }, 400);
           }
           gameId = requestedGame;
         }
         const effectiveGame = gameId ?? 'ludo';
         if (input.maxPlayers !== undefined) {
           const maxAllowed = effectiveGame === 'uno' ? 10 : 4;
+          const invalidCarromCount = effectiveGame === 'carrom' && input.maxPlayers !== 2 && input.maxPlayers !== 4;
           if (
             typeof input.maxPlayers !== 'number' ||
             !Number.isSafeInteger(input.maxPlayers) ||
             input.maxPlayers < 2 ||
-            input.maxPlayers > maxAllowed
+            input.maxPlayers > maxAllowed ||
+            invalidCarromCount
           ) {
             return json(
               {
                 error:
                   effectiveGame === 'uno'
                     ? 'Choose a player limit between 2 and 10.'
-                    : 'Choose a player limit of 2, 3, or 4.',
+                    : effectiveGame === 'carrom'
+                      ? 'Choose a player limit of 2 or 4 for Carrom.'
+                      : 'Choose a player limit of 2, 3, or 4.',
               },
               400,
             );
@@ -274,10 +278,22 @@ export default {
           turnTimerSeconds = input.turnTimerSeconds;
         }
         if (input.ruleset !== undefined) {
-          if (input.ruleset !== 'classic' && input.ruleset !== 'quick_clash') {
-            return json({ error: 'Choose classic or quick_clash ruleset.' }, 400);
+          const validRuleset =
+            effectiveGame === 'carrom'
+              ? input.ruleset === 'classic' || input.ruleset === 'freestyle'
+              : input.ruleset === 'classic' || input.ruleset === 'quick_clash';
+          if (!validRuleset) {
+            return json(
+              {
+                error:
+                  effectiveGame === 'carrom'
+                    ? 'Choose classic or freestyle ruleset for Carrom.'
+                    : 'Choose classic or quick_clash ruleset.',
+              },
+              400,
+            );
           }
-          ruleset = input.ruleset;
+          ruleset = input.ruleset as 'classic' | 'quick_clash' | 'freestyle';
         }
         if (input.allowSpectators !== undefined) {
           if (typeof input.allowSpectators !== 'boolean') {
