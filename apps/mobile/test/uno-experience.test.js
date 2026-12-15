@@ -12,7 +12,7 @@ const unoCard = read('../src/features/rooms/UnoCard.tsx');
 
 test('Phase 12 enables UNO feature flag and multi-game Cloudflare room creation up to 10 players', () => {
   assert.match(flags, /\buno: true\b/);
-  assert.match(client, /gameType !== 'ludo' && gameType !== 'uno'/);
+  assert.match(client, /gameType !== 'ludo' && gameType !== 'uno' && gameType !== 'carrom'/);
   assert.match(client, /gameId: gameType/);
   assert.match(client, /maxPlayers\?: 2 \| 3 \| 4 \| 5 \| 6 \| 7 \| 8 \| 9 \| 10/);
 });
@@ -59,7 +59,7 @@ test('Home, Live Circle Rooms, Profile match history, and Settings reflect live 
   assert.match(home, /params: \{ mode: 'host', game: 'uno' \}/);
   assert.match(home, /Royal Lounge · 2–10 players/);
   assert.match(rooms, /p_game: lobby\.gameId/);
-  assert.match(rooms, /item\.game === 'uno' \? 'UNO'/);
+  assert.match(rooms, /item\.game === 'uno'\s*\?\s*'UNO'/);
   assert.match(profile, /if \(entry\.game === 'uno'\) return 'UNO'/);
   assert.match(profile, /cardsPlayed/);
   assert.doesNotMatch(settings, /UNO Launch Alerts/);
