@@ -132,7 +132,10 @@ test('Checkpoint 4 enables Carrom across feature flags, room creation, Home, Roo
   assert.doesNotMatch(home, /Pick your game/);
   assert.match(rooms, /featureAvailability\.carrom/);
   assert.match(rooms, /3D Carrom Room Settings/);
-  assert.match(rooms, /item\.game === 'carrom'/);
+  assert.match(rooms, /hostGame === 'carrom'/);
+  assert.doesNotMatch(rooms, /Black &amp; White/);
+  assert.doesNotMatch(rooms, /All 4 tokens home/);
+  assert.doesNotMatch(rooms, /When off, only seated players/);
   assert.match(profile, /if \(entry\.game === 'carrom'\)/);
   assert.match(profile, /shotsTaken/);
   assert.ok(appJson.expo.android.versionCode >= 18);
