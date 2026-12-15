@@ -467,8 +467,12 @@ export function RoomsScreen() {
   const send = useCallback((message: ClientMessage) => Boolean(roomRef.current?.send(message)), []);
   const isHost = Boolean(session?.user.id && lobby?.hostUserId === session.user.id);
   const self = lobby?.players.find((player) => player.userId === session?.user.id);
+  const hasValidPlayerCount =
+    lobby?.gameId === 'carrom'
+      ? lobby.players.length === 2 || lobby.players.length === 4
+      : (lobby?.players.length ?? 0) >= 2;
   const canStart = Boolean(
-    isHost && lobby && lobby.players.length >= 2 && lobby.players.every((player) => player.connected && player.ready),
+    isHost && lobby && hasValidPlayerCount && lobby.players.every((player) => player.connected && player.ready),
   );
 
   return (
@@ -957,6 +961,9 @@ export function RoomsScreen() {
                           }
                         />
                       </View>
+                      {lobby.gameId === 'carrom' && lobby.players.length === 3 ? (
+                        <Text style={styles.note}>Carrom requires 2 (1v1) or 4 (2v2) players to start.</Text>
+                      ) : null}
                       <Button onPress={() => send({ type: 'start' })} disabled={!canStart}>
                         {lobby.gameId === 'uno'
                           ? 'Start UNO'
