@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-client';
 import * as SecureStore from 'expo-secure-store';
-import type { LudoPublicView, UnoColor, UnoPublicView } from '@friendly-clash/game-core';
+import type { CarromPublicView, LudoPublicView, UnoColor, UnoPublicView } from '@friendly-clash/game-core';
 import {
+  parseCarromGameView,
   parseLudoGameView,
   parseUnoGameView,
   type ClientMessage,
@@ -29,6 +30,7 @@ import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
 import { confirmFeedback, tapFeedback } from '@/lib/haptics';
 import { LudoGameScreen } from './LudoGameScreen';
 import { UnoGameScreen } from './UnoGameScreen';
+import { CarromGameScreen } from './CarromGameScreen';
 import { extractDiceRollFromEvents, type DiceRollRecord } from './diceRollHelper';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { useLowDataMode } from '@/context/LowDataModeContext';
@@ -71,7 +73,7 @@ export function RoomsScreen() {
   const roomRef = useRef<CloudflareRoom | null>(null);
   const [room, setRoom] = useState<CloudflareRoom | null>(null);
   const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
-  const [game, setGame] = useState<LudoPublicView | UnoPublicView | null>(null);
+  const [game, setGame] = useState<LudoPublicView | UnoPublicView | CarromPublicView | null>(null);
   const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
   const [diceRollSequence, setDiceRollSequence] = useState(0);
   const diceRollSeqRef = useRef(0);
@@ -149,10 +151,18 @@ export function RoomsScreen() {
 
       joined.onMessage('lobby_state', (snapshot: LobbySnapshot) => setLobby(snapshot));
       joined.onMessage('game_state', (snapshot: unknown) => {
-        const isUnoSnapshot =
-          typeof snapshot === 'object' && snapshot !== null && (snapshot as { gameId?: unknown }).gameId === 'uno';
-        const parsed = isUnoSnapshot ? parseUnoGameView(snapshot) : parseLudoGameView(snapshot);
-        const parsedShape = 'shape' in parsed ? parsed.shape : { gameId: isUnoSnapshot ? 'uno' : 'ludo' };
+        const snapshotGameId =
+          typeof snapshot === 'object' && snapshot !== null ? (snapshot as { gameId?: unknown }).gameId : undefined;
+        const parsed =
+          snapshotGameId === 'uno'
+            ? parseUnoGameView(snapshot)
+            : snapshotGameId === 'carrom'
+              ? parseCarromGameView(snapshot)
+              : parseLudoGameView(snapshot);
+        const parsedShape =
+          'shape' in parsed
+            ? parsed.shape
+            : { gameId: snapshotGameId === 'uno' ? 'uno' : snapshotGameId === 'carrom' ? 'carrom' : 'ludo' };
         if (!loggedFirstGameViewShape) {
           loggedFirstGameViewShape = true;
           console.info('[Friendly Clash diagnostics] First game_state shape and required-field checks', {
@@ -712,9 +722,13 @@ export function RoomsScreen() {
               <Text style={styles.muted}>
                 {lobby.gameId === 'uno'
                   ? 'UNO (Royal Lounge)'
-                  : lobby.ruleset === 'quick_clash'
-                    ? 'Quick Clash (2 tokens)'
-                    : 'Classic (4 tokens)'}{' '}
+                  : lobby.gameId === 'carrom'
+                    ? lobby.ruleset === 'freestyle'
+                      ? 'Carrom · Freestyle'
+                      : 'Carrom · Classic'
+                    : lobby.ruleset === 'quick_clash'
+                      ? 'Quick Clash (2 tokens)'
+                      : 'Classic (4 tokens)'}{' '}
                 · {lobby.players.length} of {lobby.maxPlayers} players ·
                 {lobby.turnTimerSeconds === 0 ? ' No turn timer' : ` ${lobby.turnTimerSeconds}s turns`} ·{' '}
                 {lobby.allowSpectators ? 'Spectators on' : 'Spectators off'}
@@ -746,22 +760,25 @@ export function RoomsScreen() {
                     <View style={styles.options}>
                       <Text style={styles.optionLabel}>Player limit</Text>
                       <View style={styles.chips}>
-                        {(lobby.gameId === 'uno' ? ([2, 3, 4, 5, 6, 8, 10] as const) : ([2, 3, 4] as const)).map(
-                          (value) => (
-                            <Chip
-                              key={value}
-                              label={String(value)}
-                              selected={lobby.maxPlayers === value}
-                              onPress={() =>
-                                send({
-                                  type: 'set_options',
-                                  maxPlayers: value,
-                                  turnTimerSeconds: lobby.turnTimerSeconds,
-                                })
-                              }
-                            />
-                          ),
-                        )}
+                        {(lobby.gameId === 'uno'
+                          ? ([2, 3, 4, 5, 6, 8, 10] as const)
+                          : lobby.gameId === 'carrom'
+                            ? ([2, 4] as const)
+                            : ([2, 3, 4] as const)
+                        ).map((value) => (
+                          <Chip
+                            key={value}
+                            label={String(value)}
+                            selected={lobby.maxPlayers === value}
+                            onPress={() =>
+                              send({
+                                type: 'set_options',
+                                maxPlayers: value,
+                                turnTimerSeconds: lobby.turnTimerSeconds,
+                              })
+                            }
+                          />
+                        ))}
                       </View>
                       <Text style={styles.optionLabel}>Turn timer</Text>
                       <View style={styles.chips}>
@@ -793,19 +810,35 @@ export function RoomsScreen() {
                                 })
                               }
                             />
-                            <Chip
-                              label="Quick Clash"
-                              selected={lobby.ruleset === 'quick_clash'}
-                              onPress={() =>
-                                send({
-                                  type: 'set_options',
-                                  maxPlayers: lobby.maxPlayers,
-                                  turnTimerSeconds: lobby.turnTimerSeconds,
-                                  ruleset: 'quick_clash',
-                                  allowSpectators: lobby.allowSpectators,
-                                })
-                              }
-                            />
+                            {lobby.gameId === 'carrom' ? (
+                              <Chip
+                                label="Freestyle"
+                                selected={lobby.ruleset === 'freestyle'}
+                                onPress={() =>
+                                  send({
+                                    type: 'set_options',
+                                    maxPlayers: lobby.maxPlayers,
+                                    turnTimerSeconds: lobby.turnTimerSeconds,
+                                    ruleset: 'freestyle',
+                                    allowSpectators: lobby.allowSpectators,
+                                  })
+                                }
+                              />
+                            ) : (
+                              <Chip
+                                label="Quick Clash"
+                                selected={lobby.ruleset === 'quick_clash'}
+                                onPress={() =>
+                                  send({
+                                    type: 'set_options',
+                                    maxPlayers: lobby.maxPlayers,
+                                    turnTimerSeconds: lobby.turnTimerSeconds,
+                                    ruleset: 'quick_clash',
+                                    allowSpectators: lobby.allowSpectators,
+                                  })
+                                }
+                              />
+                            )}
                           </View>
                         </>
                       ) : null}
@@ -839,7 +872,11 @@ export function RoomsScreen() {
                         />
                       </View>
                       <Button onPress={() => send({ type: 'start' })} disabled={!canStart}>
-                        {lobby.gameId === 'uno' ? 'Start UNO' : 'Start Ludo'}
+                        {lobby.gameId === 'uno'
+                          ? 'Start UNO'
+                          : lobby.gameId === 'carrom'
+                            ? 'Start Carrom'
+                            : 'Start Ludo'}
                       </Button>
                     </View>
                   ) : null}
@@ -951,6 +988,60 @@ export function RoomsScreen() {
               return false;
             }
             if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onExit={() => void leaveRoom()}
+        />
+      ) : null}
+
+      {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'carrom' ? (
+        <CarromGameScreen
+          visible={gameScreenVisible}
+          game={game}
+          lobby={lobby}
+          turnTimer={turnTimer}
+          currentUserId={session?.user.id ?? ''}
+          spectator={spectator}
+          chatMessages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          mutedUserIds={mutedUserIds}
+          latestReaction={latestReaction}
+          latestSticker={latestSticker}
+          socialError={socialError}
+          onChatRead={() => setUnreadChatCount(0)}
+          onRequestVoiceToken={() => room.requestVoiceToken()}
+          onSendChat={(text) => {
+            const sent = send({ type: 'send_chat', text });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your message was not sent yet. Try again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSendReaction={(emoji) => {
+            send({ type: 'send_reaction', emoji });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendSticker={(stickerId) => {
+            send({ type: 'send_sticker', stickerId });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          soundEnabled={soundEnabled}
+          hapticsEnabled={hapticsEnabled}
+          onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+          onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
+          onShoot={(strikerPos: number, angle: number, power: number) => {
+            const sent = send({
+              type: 'game_action',
+              action: { type: 'shoot', strikerPos, angle, power },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try your shot again in a moment.');
+              return false;
+            }
+            playSound();
+            if (hapticsEnabledRef.current) void confirmFeedback();
             return true;
           }}
           onExit={() => void leaveRoom()}
