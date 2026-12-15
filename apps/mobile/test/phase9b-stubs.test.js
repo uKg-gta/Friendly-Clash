@@ -52,6 +52,7 @@ test('Games connects Quick Clash, allowSpectators, and live circle discovery whi
   assert.match(rooms, /Quick Clash/);
   assert.match(rooms, /allowSpectators/);
   assert.doesNotMatch(rooms, /LIVE IN YOUR CIRCLE/);
+  assert.match(rooms, /Rules Book/);
   assert.match(rooms, /sync_live_room/);
   assert.match(rooms, /remove_live_room/);
   assert.match(rooms, /Player limit/);

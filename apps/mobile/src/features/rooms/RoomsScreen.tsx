@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -46,6 +47,7 @@ export function RoomsScreen() {
   const { session, profile } = useAuth();
   const routeParams = useLocalSearchParams<{ mode?: string; code?: string; game?: string }>();
   const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
+  const [rulesBookOpen, setRulesBookOpen] = useState(false);
   const [hostGame, setHostGame] = useState<'ludo' | 'uno' | 'carrom'>(
     routeParams.game === 'carrom' && featureAvailability.carrom
       ? 'carrom'
@@ -454,8 +456,15 @@ export function RoomsScreen() {
   return (
     <Screen>
       <View style={styles.header}>
-        <Text style={styles.eyebrow}>THE PLAYGROUND</Text>
-        <Text style={styles.title}>Game Rooms</Text>
+        <View style={styles.headerTopRow}>
+          <View style={styles.headerCopy}>
+            <Text style={styles.eyebrow}>THE PLAYGROUND</Text>
+            <Text style={styles.title}>Game Rooms</Text>
+          </View>
+          <Button variant="secondary" style={styles.rulesBookButton} onPress={() => setRulesBookOpen(true)}>
+            Rules Book
+          </Button>
+        </View>
         <Text style={styles.muted}>Host a room or join with a code shared by your circle.</Text>
       </View>
 
@@ -1136,12 +1145,90 @@ export function RoomsScreen() {
       ) : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       {profile ? <Text style={styles.footer}>Playing as @{profile.username}</Text> : null}
+
+      <Modal visible={rulesBookOpen} transparent animationType="fade" onRequestClose={() => setRulesBookOpen(false)}>
+        <View style={styles.rulesModalBackdrop}>
+          <Card style={styles.rulesModalCard}>
+            <View style={styles.rulesModalHeader}>
+              <View style={styles.headerCopy}>
+                <Text style={styles.eyebrow}>THE PLAYGROUND</Text>
+                <Text style={styles.heading}>Rules Book</Text>
+              </View>
+              <Button variant="secondary" style={styles.rulesBookButton} onPress={() => setRulesBookOpen(false)}>
+                Close
+              </Button>
+            </View>
+            <ScrollView style={styles.rulesScroll} contentContainerStyle={styles.rulesScrollContent}>
+              <View style={styles.rulesSection}>
+                <Text style={styles.rulesGameTitle}>3D Ludo (2–4 players)</Text>
+                <Text style={styles.rulesBody}>
+                  • Objective: Move your tokens from the yard around the 52-square outer track and up your home stretch
+                  into the center home triangle.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Classic vs. Quick Clash: Classic requires getting all 4 tokens home to win. Quick Clash is a faster
+                  match where the first player to get 2 tokens home wins.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Turns &amp; Bonus Rolls: Roll a 6 to bring a token out of the yard. Rolling a 6, capturing an
+                  opponent&apos;s token, or reaching home grants a bonus roll (three consecutive 6s forfeit the turn).
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Safe Squares &amp; Captures: Landing on an opponent&apos;s token outside safe star and start squares
+                  sends it back to its yard.
+                </Text>
+              </View>
+
+              <View style={styles.rulesSection}>
+                <Text style={styles.rulesGameTitle}>UNO (2–10 players)</Text>
+                <Text style={styles.rulesBody}>• Setup: Standard 108-card deck; each player is dealt 7 cards.</Text>
+                <Text style={styles.rulesBody}>
+                  • Playing Cards: Match the top discard card by color, number, or symbol, or play a Wild / Wild Draw
+                  Four. If you have no playable card, draw 1 card (playable immediately if it matches).
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Action Cards: Skip, Reverse (acts as Skip in 2-player), Draw Two (+2), Wild, and Wild Draw Four
+                  (+4).
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Stacking &amp; Auto-UNO: Same-tier +2/+4 stacking is enabled (+2 on +2, +4 on +4). Auto-UNO triggers
+                  when you drop to 1 card. First player to empty their hand wins.
+                </Text>
+              </View>
+
+              <View style={styles.rulesSection}>
+                <Text style={styles.rulesGameTitle}>3D Carrom (2 or 4 players)</Text>
+                <Text style={styles.rulesBody}>
+                  • Turns &amp; Striker: Slide the striker along your baseline and drag to aim and shoot. Pocketing your
+                  own coin or covering the Queen keeps your turn.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Classic: Team 1 plays White coins and Team 2 plays Black coins. Pocket all of your assigned coins
+                  first (with the Queen covered) to win.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Freestyle: Any coin can be pocketed for points (White = 10 pts, Black = 20 pts, Queen = 50 pts).
+                  First player or team to 120 points wins.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Queen &amp; Fouls: Pocketing the red Queen requires pocketing a valid coin on the same shot or the
+                  next shot to cover it; otherwise, it returns to the center. Pocketing the striker is a foul (10-point
+                  penalty in Freestyle, or coin returned in Classic) and ends your turn.
+                </Text>
+              </View>
+            </ScrollView>
+          </Card>
+        </View>
+      </Modal>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   header: { gap: spacing[2] },
+  headerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[3] },
+  headerCopy: { flex: 1, gap: spacing[1] },
+  rulesBookButton: { minHeight: 40, paddingHorizontal: spacing[3] },
   eyebrow: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 1.5 },
   title: { color: colors.text, fontSize: typography.size.heading, fontFamily: 'Manrope_800ExtraBold' },
   heading: { color: colors.text, fontSize: typography.size.title, fontFamily: 'Manrope_800ExtraBold' },
@@ -1256,4 +1343,30 @@ const styles = StyleSheet.create({
   ruleTileTitle: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[3] },
   switchCopy: { flex: 1, gap: 2 },
+  rulesModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(7, 11, 22, 0.82)',
+    justifyContent: 'center',
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[6],
+  },
+  rulesModalCard: { maxHeight: '86%', gap: spacing[3] },
+  rulesModalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[3] },
+  rulesScroll: { flexGrow: 0 },
+  rulesScrollContent: { gap: spacing[4], paddingBottom: spacing[2] },
+  rulesSection: {
+    gap: spacing[2],
+    padding: spacing[3],
+    borderRadius: radii.control,
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  rulesGameTitle: { color: colors.gold, fontSize: typography.size.body, fontFamily: 'Manrope_800ExtraBold' },
+  rulesBody: {
+    color: colors.textMuted,
+    fontSize: typography.size.xs,
+    lineHeight: 19,
+    fontFamily: 'Manrope_400Regular',
+  },
 });
