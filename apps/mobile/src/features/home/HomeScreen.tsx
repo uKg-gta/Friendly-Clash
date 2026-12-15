@@ -197,71 +197,6 @@ export default function HomeScreen() {
       </Card>
 
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Pick your game</Text>
-        <View style={styles.liveTagPill}>
-          <Text style={styles.sectionLink}>3 games live</Text>
-        </View>
-      </View>
-      <View style={styles.gameRow}>
-        <Card featured style={styles.gameCard}>
-          <View style={styles.gameCardTop}>
-            <View style={styles.gameIcon}>
-              <Text style={styles.gameIconText}>⚄</Text>
-            </View>
-            <Text style={styles.readyBadge}>LIVE</Text>
-          </View>
-          <View style={styles.gameCardBody}>
-            <Text style={styles.gameTitle}>3D Ludo</Text>
-            <Text style={styles.muted}>Classic &amp; Quick Clash · 2–4 players</Text>
-          </View>
-          <Button
-            variant="secondary"
-            onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'host' } })}
-          >
-            Play now
-          </Button>
-        </Card>
-        <Card featured style={styles.gameCard}>
-          <View style={styles.gameCardTop}>
-            <View style={styles.gameIcon}>
-              <Text style={styles.gameIconText}>🃏</Text>
-            </View>
-            <Text style={styles.readyBadge}>LIVE</Text>
-          </View>
-          <View style={styles.gameCardBody}>
-            <Text style={styles.gameTitle}>UNO</Text>
-            <Text style={styles.muted}>Royal Lounge · 2–10 players</Text>
-          </View>
-          <Button
-            variant="secondary"
-            onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'host', game: 'uno' } })}
-          >
-            Play now
-          </Button>
-        </Card>
-      </View>
-      <Card featured style={styles.featuredGameCard}>
-        <View style={styles.gameCardTop}>
-          <View style={styles.featuredGameHeader}>
-            <View style={styles.gameIcon}>
-              <Text style={styles.gameIconText}>◎</Text>
-            </View>
-            <View style={styles.featuredGameCopy}>
-              <Text style={styles.gameTitle}>3D Carrom</Text>
-              <Text style={styles.muted}>Classic &amp; Freestyle · 2 or 4 players · 3D &amp; 2.5D</Text>
-            </View>
-          </View>
-          <Text style={styles.readyBadge}>LIVE</Text>
-        </View>
-        <Button
-          variant="secondary"
-          onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'host', game: 'carrom' } })}
-        >
-          Play Carrom
-        </Button>
-      </Card>
-
-      <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Your circle</Text>
         <Text style={[styles.onlineCount, friendsLoadError && styles.presenceUnavailable]}>
           {loadingFriends ? 'Loading…' : friendsLoadError ? 'Presence unavailable' : `${onlineIds.size} online now`}
@@ -390,53 +325,6 @@ const styles = StyleSheet.create({
   boardInner: { width: 70, height: 70, borderRadius: 40, borderWidth: 1, borderColor: 'rgba(242,193,78,0.28)' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
   sectionTitle: { color: colors.text, fontSize: typography.size.title, fontFamily: 'Manrope_800ExtraBold' },
-  liveTagPill: {
-    paddingHorizontal: spacing[2],
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.goldSoft,
-  },
-  sectionLink: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
-  gameRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing[3] },
-  gameCard: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 190,
-    justifyContent: 'space-between',
-    gap: spacing[3],
-    padding: spacing[3],
-  },
-  gameCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  gameCardBody: { flex: 1, gap: 4 },
-  featuredGameCard: { gap: spacing[3], padding: spacing[4] },
-  featuredGameHeader: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
-  featuredGameCopy: { flex: 1, gap: 2 },
-  gameIcon: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 14,
-    backgroundColor: colors.goldSoft,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-  },
-  gameIconText: { color: colors.gold, fontSize: 24 },
-  readyBadge: {
-    color: colors.success,
-    backgroundColor: 'rgba(74,222,128,0.12)',
-    borderColor: 'rgba(74,222,128,0.28)',
-    borderWidth: 1,
-    paddingHorizontal: spacing[2],
-    paddingVertical: 3,
-    borderRadius: radii.pill,
-    overflow: 'hidden',
-    fontSize: 9,
-    letterSpacing: 0.8,
-    fontFamily: 'Manrope_800ExtraBold',
-  },
-  gameTitle: { color: colors.text, fontSize: typography.size.title, fontFamily: 'Manrope_800ExtraBold' },
-  muted: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_400Regular', lineHeight: 17 },
   circleCard: { gap: spacing[3] },
   loadingCard: { minHeight: 96, justifyContent: 'center', alignItems: 'center' },
   friendRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing[3], paddingVertical: 4 },

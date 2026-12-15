@@ -108,10 +108,11 @@ test('Settings persists Room Invite Alerts, Share Activity, and Low-Data Mode wh
   assert.match(match, /OPEN MIC/);
 });
 
-test('Home create/join entry points route to the real room flow, live presence, live UNO card, and room invites', () => {
+test('Home create/join entry points route to the real room flow, live presence, and room invites without game cards', () => {
   assert.match(home, /pathname: '\/\(tabs\)\/games', params: \{ mode: 'host' \}/);
-  assert.match(home, /pathname: '\/\(tabs\)\/games', params: \{ mode: 'host', game: 'uno' \}/);
   assert.match(home, /params: \{ mode: 'join' \}/);
+  assert.doesNotMatch(home, /Pick your game/);
+  assert.doesNotMatch(home, /3 games live/);
   assert.match(home, /useFriendPresence/);
   assert.match(home, /onlineIds\.size/);
   assert.match(home, /get_friend_connections/);
