@@ -112,6 +112,8 @@ test('CarromGameScreen uses 3D default, optional 2.5D switch in MORE menu, and u
   assert.match(rooms, /parseCarromGameView/);
   assert.match(rooms, /CarromGameScreen/);
   assert.match(rooms, /Start Carrom/);
+  assert.match(rooms, /lobby\.players\.length === 2 \|\| lobby\.players\.length === 4/);
+  assert.match(rooms, /Carrom requires 2 \(1v1\) or 4 \(2v2\) players to start\./);
   assert.match(rooms, /type: 'shoot'/);
 });
 
