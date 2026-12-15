@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -90,6 +91,7 @@ export default function ProfileScreen() {
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [hasMoreHistory, setHasMoreHistory] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
 
   useEffect(() => {
     setDisplayName(profile?.display_name ?? '');
@@ -117,7 +119,7 @@ export default function ProfileScreen() {
           const [statsResult, historyResult, friendsResult] = await Promise.all([
             supabase.rpc('get_my_match_stats'),
             supabase.rpc('get_my_match_history', {
-              p_limit: 10,
+              p_limit: 3,
               p_before_ended_at: null,
               p_before_match_id: null,
             }),
@@ -133,7 +135,7 @@ export default function ProfileScreen() {
           );
           setMatchHistory(page);
           setHistoryCursor(getNextMatchHistoryCursor(page));
-          setHasMoreHistory(page.length === 10);
+          setHasMoreHistory(page.length === 3);
         } catch (cause) {
           if (active) setHistoryError(cause instanceof Error ? cause.message : 'Match stats could not be loaded.');
         } finally {
@@ -154,7 +156,7 @@ export default function ProfileScreen() {
     setHistoryError(null);
     try {
       const { data, error: historyLoadError } = await supabase.rpc('get_my_match_history', {
-        p_limit: 10,
+        p_limit: 15,
         ...historyCursor,
       });
       if (historyLoadError) throw historyLoadError;
@@ -162,7 +164,7 @@ export default function ProfileScreen() {
       setMatchHistory((current) => appendUniqueMatchHistory(current, page));
       const nextCursor = getNextMatchHistoryCursor(page);
       if (nextCursor) setHistoryCursor(nextCursor);
-      setHasMoreHistory(page.length === 10);
+      setHasMoreHistory(false);
     } catch (cause) {
       setHistoryError(cause instanceof Error ? cause.message : 'More match history could not be loaded.');
     } finally {
@@ -187,6 +189,7 @@ export default function ProfileScreen() {
     try {
       await saveProfile({ username: validUsername.value, display_name: validName.value });
       setMessage('Your player card is up to date.');
+      setEditOpen(false);
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : 'Profile could not be updated.';
       setError(
@@ -317,12 +320,21 @@ export default function ProfileScreen() {
             )}
           </View>
           <View style={styles.avatarText}>
-            <Text style={styles.avatarHeading}>Your avatar</Text>
-            <Text style={styles.helper}>
-              {lowDataMode ? 'Low-Data Mode is using your preset or initials.' : 'JPEG, PNG or WebP · Up to 5 MB'}
-            </Text>
-            <Button variant="secondary" onPress={() => void handleAvatar()} disabled={uploading || deleting}>
-              {uploading ? 'Uploading…' : 'Choose photo'}
+            <Text style={styles.avatarHeading}>{profile?.display_name || 'Player'}</Text>
+            <Text style={styles.avatarHandle}>@{profile?.username || 'player'}</Text>
+            <Button
+              variant="secondary"
+              style={styles.editButton}
+              onPress={() => {
+                setError(null);
+                setMessage(null);
+                setDisplayName(profile?.display_name ?? '');
+                setUsername(profile?.username ?? '');
+                setEditOpen(true);
+              }}
+              disabled={deleting}
+            >
+              Edit
             </Button>
           </View>
         </View>
@@ -359,16 +371,6 @@ export default function ProfileScreen() {
             })}
           </View>
         </Card>
-
-        <View style={styles.settingsPanel}>
-          <View style={styles.settingsCopy}>
-            <Text style={styles.avatarHeading}>Settings</Text>
-            <Text style={styles.helper}>App preferences, privacy, and diagnostic information</Text>
-          </View>
-          <Button variant="secondary" onPress={() => router.push('/(tabs)/settings')}>
-            Open settings
-          </Button>
-        </View>
 
         <View style={styles.statsPanel}>
           <Text style={styles.avatarHeading}>Match stats</Text>
@@ -436,34 +438,6 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>DISPLAY NAME</Text>
-          <TextInput
-            accessibilityLabel="Display name"
-            value={displayName}
-            onChangeText={setDisplayName}
-            maxLength={40}
-            autoCapitalize="words"
-            placeholder="Your name"
-            placeholderTextColor={colors.textMuted}
-            style={styles.input}
-          />
-        </View>
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>USERNAME</Text>
-          <TextInput
-            accessibilityLabel="Username"
-            value={username}
-            onChangeText={setUsername}
-            maxLength={20}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="your_username"
-            placeholderTextColor={colors.textMuted}
-            style={styles.input}
-          />
-          <Text style={styles.helper}>Unique · 3–20 letters, numbers or underscores</Text>
-        </View>
-        <View style={styles.fieldGroup}>
           <Text style={styles.label}>EMAIL</Text>
           <View style={styles.readOnlyField}>
             <Text style={styles.readOnlyText}>{session?.user.email ?? 'Google account'}</Text>
@@ -472,9 +446,6 @@ export default function ProfileScreen() {
 
         {message ? <Text style={styles.success}>{message}</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Button onPress={() => void handleSave()} disabled={saving || uploading || deleting}>
-          {saving ? 'Saving…' : 'Save changes'}
-        </Button>
         {deleting ? (
           <View style={styles.deleting}>
             <ActivityIndicator color={colors.danger} />
@@ -499,7 +470,70 @@ export default function ProfileScreen() {
             </Button>
           </>
         )}
+
+        <View style={styles.settingsPanel}>
+          <View style={styles.settingsCopy}>
+            <Text style={styles.avatarHeading}>Settings</Text>
+            <Text style={styles.helper}>App preferences, privacy, and diagnostic information</Text>
+          </View>
+          <Button variant="secondary" onPress={() => router.push('/(tabs)/settings')}>
+            Open settings
+          </Button>
+        </View>
       </ScrollView>
+
+      <Modal visible={editOpen} transparent animationType="fade" onRequestClose={() => setEditOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <Card style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Edit player card</Text>
+            <Button variant="secondary" onPress={() => void handleAvatar()} disabled={uploading || saving}>
+              {uploading ? 'Uploading…' : 'Change photo'}
+            </Button>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>DISPLAY NAME</Text>
+              <TextInput
+                accessibilityLabel="Display name"
+                value={displayName}
+                onChangeText={setDisplayName}
+                maxLength={40}
+                autoCapitalize="words"
+                placeholder="Your name"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>USERNAME</Text>
+              <TextInput
+                accessibilityLabel="Username"
+                value={username}
+                onChangeText={setUsername}
+                maxLength={20}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="your_username"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <Text style={styles.helper}>Unique · 3–20 letters, numbers or underscores</Text>
+            </View>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <View style={styles.modalActions}>
+              <Button
+                style={styles.modalActionButton}
+                variant="ghost"
+                onPress={() => setEditOpen(false)}
+                disabled={saving || uploading}
+              >
+                Cancel
+              </Button>
+              <Button style={styles.modalActionButton} onPress={() => void handleSave()} disabled={saving || uploading}>
+                {saving ? 'Saving…' : 'Save'}
+              </Button>
+            </View>
+          </Card>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -541,25 +575,29 @@ const styles = StyleSheet.create({
     borderColor: colors.goldBorder,
   },
   avatar: { width: '100%', height: '100%' },
-  avatarText: { flex: 1, gap: spacing[2] },
+  avatarText: { flex: 1, gap: spacing[1] },
   avatarHeading: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.body },
+  avatarHandle: { color: colors.textMuted, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.xs },
+  editButton: { minHeight: 40, marginTop: spacing[1] },
   helper: { color: colors.textMuted, fontFamily: 'Manrope_400Regular', fontSize: typography.size.xs },
-  presetPanel: { gap: spacing[3] },
+  presetPanel: { gap: spacing[2], padding: spacing[3] },
   presetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   clearPreset: { color: colors.gold, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.xs },
-  presetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
+  presetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   presetTile: {
     width: '23%',
-    minHeight: 68,
+    minHeight: 36,
     borderRadius: radii.control,
     borderWidth: 1.5,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingVertical: spacing[2],
+    paddingVertical: 4,
+    paddingHorizontal: 4,
   },
-  presetGlyph: { fontSize: 22 },
-  presetLabel: { color: colors.text, fontFamily: 'Manrope_600SemiBold', fontSize: 11 },
+  presetGlyph: { fontSize: 14 },
+  presetLabel: { color: colors.text, fontFamily: 'Manrope_600SemiBold', fontSize: 10 },
   settingsPanel: {
     gap: spacing[3],
     padding: spacing[4],
@@ -661,4 +699,14 @@ const styles = StyleSheet.create({
   success: { color: colors.success, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   error: { color: colors.danger, fontFamily: 'Manrope_600SemiBold', fontSize: typography.size.sm },
   deleting: { alignItems: 'center', gap: spacing[2], paddingVertical: spacing[2] },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(7, 11, 22, 0.78)',
+    justifyContent: 'center',
+    paddingHorizontal: spacing[5],
+  },
+  modalCard: { gap: spacing[3] },
+  modalTitle: { color: colors.text, fontFamily: 'Manrope_800ExtraBold', fontSize: typography.size.title },
+  modalActions: { flexDirection: 'row', gap: spacing[2], paddingTop: spacing[1] },
+  modalActionButton: { flex: 1 },
 });
