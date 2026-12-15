@@ -49,17 +49,23 @@ export function RoomsScreen() {
   const { refreshIntervalMs } = useLowDataMode();
   const routeParams = useLocalSearchParams<{ mode?: string; code?: string; game?: string }>();
   const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
-  const [hostGame, setHostGame] = useState<'ludo' | 'uno'>(
-    routeParams.game === 'uno' && featureAvailability.uno ? 'uno' : 'ludo',
+  const [hostGame, setHostGame] = useState<'ludo' | 'uno' | 'carrom'>(
+    routeParams.game === 'carrom' && featureAvailability.carrom
+      ? 'carrom'
+      : routeParams.game === 'uno' && featureAvailability.uno
+        ? 'uno'
+        : 'ludo',
   );
   const [hostRuleset, setHostRuleset] = useState<LudoRuleset>('classic');
+  const [hostCarromRuleset, setHostCarromRuleset] = useState<'classic' | 'freestyle'>('classic');
   const [hostAllowSpectators, setHostAllowSpectators] = useState(true);
   const [hostVisibility, setHostVisibility] = useState<'friends' | 'invite_only'>('friends');
   const [liveRooms, setLiveRooms] = useState<LiveCircleRoom[]>([]);
   const [loadingLiveRooms, setLoadingLiveRooms] = useState(false);
   useEffect(() => {
     if (routeParams.mode === 'host' || routeParams.mode === 'join') setGamesMode(routeParams.mode);
-    if (routeParams.game === 'uno' && featureAvailability.uno) setHostGame('uno');
+    if (routeParams.game === 'carrom' && featureAvailability.carrom) setHostGame('carrom');
+    else if (routeParams.game === 'uno' && featureAvailability.uno) setHostGame('uno');
     else if (routeParams.game === 'ludo') setHostGame('ludo');
     if (typeof routeParams.code === 'string' && routeParams.code.trim()) {
       setCode(routeParams.code.trim().toLowerCase());
@@ -219,10 +225,16 @@ export function RoomsScreen() {
             event.type === 'token_moved' ||
             event.type === 'card_played' ||
             event.type === 'cards_drawn' ||
-            event.type === 'turn_passed',
+            event.type === 'turn_passed' ||
+            event.type === 'shot_taken',
         );
         const hasMilestone = events.some(
-          (event) => event.type === 'token_captured' || event.type === 'uno_shouted' || event.type === 'game_won',
+          (event) =>
+            event.type === 'token_captured' ||
+            event.type === 'uno_shouted' ||
+            event.type === 'queen_covered' ||
+            event.type === 'foul_committed' ||
+            event.type === 'game_won',
         );
         if (hasAction || hasMilestone) playSound();
         if (hapticsEnabledRef.current) {
@@ -319,15 +331,28 @@ export function RoomsScreen() {
       const options =
         hostGame === 'uno'
           ? { maxPlayers: 4 as const, allowSpectators: hostAllowSpectators }
-          : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
+          : hostGame === 'carrom'
+            ? { maxPlayers: 4 as const, ruleset: hostCarromRuleset, allowSpectators: hostAllowSpectators }
+            : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
       attach(await client.create(hostGame, options));
-      setNotice(`Private ${hostGame === 'uno' ? 'UNO' : 'Ludo'} room created. Share the code with your friends.`);
+      setNotice(
+        `Private ${hostGame === 'uno' ? 'UNO' : hostGame === 'carrom' ? 'Carrom' : 'Ludo'} room created. Share the code with your friends.`,
+      );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create a room.');
     } finally {
       setBusy(false);
     }
-  }, [attach, client, hostAllowSpectators, hostGame, hostRuleset, session?.access_token, session?.user.id]);
+  }, [
+    attach,
+    client,
+    hostAllowSpectators,
+    hostCarromRuleset,
+    hostGame,
+    hostRuleset,
+    session?.access_token,
+    session?.user.id,
+  ]);
 
   const joinRoom = useCallback(
     async (asSpectator = false, explicitCode?: string) => {
@@ -451,7 +476,9 @@ export function RoomsScreen() {
       <View style={styles.header}>
         <Text style={styles.eyebrow}>THE PLAYGROUND</Text>
         <Text style={styles.title}>Game Rooms</Text>
-        <Text style={styles.muted}>Host a private Ludo or UNO room, or join with a code shared by your circle.</Text>
+        <Text style={styles.muted}>
+          Host a private Ludo, UNO, or Carrom room, or join with a code shared by your circle.
+        </Text>
       </View>
 
       {!room ? (
@@ -521,6 +548,29 @@ export function RoomsScreen() {
                       style={styles.gameTileSoon}
                     />
                   )}
+                  {featureAvailability.carrom ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: hostGame === 'carrom' }}
+                      onPress={() => setHostGame('carrom')}
+                      style={[styles.gameTile, hostGame === 'carrom' && styles.gameTileSelected]}
+                    >
+                      <View style={styles.gameTileTop}>
+                        <Text style={styles.gameTileGlyph}>◎</Text>
+                        <Text style={styles.gameTag}>LIVE</Text>
+                      </View>
+                      <Text style={styles.gameTileTitle}>3D Carrom</Text>
+                      <Text style={styles.gameTileCaption}>2 or 4 players · 3D &amp; 2.5D</Text>
+                    </Pressable>
+                  ) : (
+                    <ComingSoonControl
+                      label="Carrom"
+                      description="Board game"
+                      available={featureAvailability.carrom}
+                      appearance="chip"
+                      style={styles.gameTileSoon}
+                    />
+                  )}
                   <ComingSoonControl
                     label="+ More"
                     description="Roadmap"
@@ -534,11 +584,17 @@ export function RoomsScreen() {
                 <View style={styles.roomSettingsHeading}>
                   <View style={styles.roomSettingsCopy}>
                     <Text style={styles.heading}>
-                      {hostGame === 'uno' ? 'UNO Room Settings' : '3D Ludo Room Settings'}
+                      {hostGame === 'uno'
+                        ? 'UNO Room Settings'
+                        : hostGame === 'carrom'
+                          ? '3D Carrom Room Settings'
+                          : '3D Ludo Room Settings'}
                     </Text>
                     <Text style={styles.muted}>Private invite-only room for your circle.</Text>
                   </View>
-                  <Text style={styles.gameTag}>{hostGame === 'uno' ? 'UNO' : '3D LUDO'}</Text>
+                  <Text style={styles.gameTag}>
+                    {hostGame === 'uno' ? 'UNO' : hostGame === 'carrom' ? '3D CARROM' : '3D LUDO'}
+                  </Text>
                 </View>
                 {hostGame === 'ludo' ? (
                   <>
@@ -559,6 +615,28 @@ export function RoomsScreen() {
                       >
                         <Text style={styles.ruleTileTitle}>Quick Clash</Text>
                         <Text style={styles.muted}>First 2 tokens home</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                ) : hostGame === 'carrom' ? (
+                  <>
+                    <Text style={styles.optionLabel}>RULESET</Text>
+                    <View style={styles.rulesRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostCarromRuleset('classic')}
+                        style={[styles.ruleTile, hostCarromRuleset === 'classic' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>Classic</Text>
+                        <Text style={styles.muted}>Black &amp; White · Queen + Cover</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostCarromRuleset('freestyle')}
+                        style={[styles.ruleTile, hostCarromRuleset === 'freestyle' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>Freestyle</Text>
+                        <Text style={styles.muted}>Points race · 29 pts to win</Text>
                       </Pressable>
                     </View>
                   </>
@@ -626,7 +704,15 @@ export function RoomsScreen() {
                         <View style={styles.liveRoomTop}>
                           <Text style={styles.ruleTileTitle}>{item.host_display_name}'s table</Text>
                           <Text style={styles.gameTag}>
-                            {item.game === 'uno' ? 'UNO' : item.ruleset === 'quick_clash' ? 'QUICK CLASH' : 'CLASSIC'}
+                            {item.game === 'uno'
+                              ? 'UNO'
+                              : item.game === 'carrom'
+                                ? item.ruleset === 'freestyle'
+                                  ? 'CARROM · FREESTYLE'
+                                  : 'CARROM'
+                                : item.ruleset === 'quick_clash'
+                                  ? 'QUICK CLASH'
+                                  : 'CLASSIC'}
                           </Text>
                         </View>
                         <Text style={styles.muted}>
