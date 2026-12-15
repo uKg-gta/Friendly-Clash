@@ -86,7 +86,8 @@ test('Profile keeps real match data, presets, and gates Verified Player strictly
   assert.match(profile, /MATCHES/);
   assert.match(profile, /WIN RATE/);
   assert.match(profile, /FRIENDS/);
-  assert.match(profile, /Choose photo/);
+  assert.match(profile, /Edit/);
+  assert.match(profile, /Change photo/);
   assert.match(profile, /signOut/);
   assert.match(profile, /Delete account/);
 });
@@ -99,6 +100,8 @@ test('Avatar presets registry defines all 8 curated preset IDs', () => {
 
 test('Settings persists Room Invite Alerts, Share Activity, and Low-Data Mode while Match wires live Phase 10 Voice Chat', () => {
   assert.match(settings, /Room Invite Alerts/);
+  assert.doesNotMatch(settings, /Turn Alerts/);
+  assert.doesNotMatch(settings, /Friend Online Alerts/);
   assert.match(settings, /Low-Data Mode/);
   assert.match(settings, /update_my_notification_preferences/);
   assert.match(settings, /set_my_privacy_settings/);
