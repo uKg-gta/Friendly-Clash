@@ -308,8 +308,17 @@ export function FriendsScreen() {
                 {invite.sender_display_name} (@{invite.sender_username})
               </Text>
               <Text style={styles.muted}>
-                Invited you to {invite.ruleset === 'quick_clash' ? 'Quick Clash Ludo' : 'Classic Ludo'} · Room{' '}
-                {invite.room_code}
+                Invited you to{' '}
+                {invite.game === 'uno'
+                  ? 'UNO'
+                  : invite.game === 'carrom'
+                    ? invite.ruleset === 'freestyle'
+                      ? 'Freestyle Carrom'
+                      : 'Classic Carrom'
+                    : invite.ruleset === 'quick_clash'
+                      ? 'Quick Clash Ludo'
+                      : 'Classic Ludo'}{' '}
+                · Room {invite.room_code}
               </Text>
               <View style={styles.actions}>
                 <Button
