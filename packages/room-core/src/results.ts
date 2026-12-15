@@ -1,6 +1,6 @@
-import { ludoGame, unoGame, type LudoRuleset, type UnoPlayerStats } from '@friendly-clash/game-core';
-import { isUnoGameState } from './room.js';
-import type { GameId, RoomSnapshot } from './types.js';
+import { carromGame, ludoGame, unoGame, type CarromPlayerStats, type UnoPlayerStats } from '@friendly-clash/game-core';
+import { isCarromGameState, isUnoGameState } from './room.js';
+import type { GameId, RoomRuleset, RoomSnapshot } from './types.js';
 
 export type MatchResultStatus = 'finished' | 'abandoned';
 
@@ -13,14 +13,14 @@ export interface MatchResultPayload {
   readonly startedAt: string | null;
   readonly endedAt: string;
   readonly status: MatchResultStatus;
-  readonly resultSummary: { readonly winnerId: string | null; readonly reason: string; readonly ruleset?: LudoRuleset };
+  readonly resultSummary: { readonly winnerId: string | null; readonly reason: string; readonly ruleset?: RoomRuleset };
   readonly players: readonly {
     readonly userId: string;
     readonly seat: number;
     readonly colour: string;
     readonly placement: number | null;
     readonly won: boolean;
-    readonly stats: LudoMatchPlayerStats | UnoPlayerStats;
+    readonly stats: LudoMatchPlayerStats | UnoPlayerStats | CarromPlayerStats;
   }[];
 }
 
@@ -83,6 +83,45 @@ export function buildMatchResultPayload(
             skipsInflicted: item?.skipsInflicted ?? 0,
             drawPenaltiesInflicted: item?.drawPenaltiesInflicted ?? 0,
             unoCalls: item?.unoCalls ?? 0,
+          },
+        };
+      }),
+    };
+  }
+
+  if (isCarromGameState(snapshot.gameState)) {
+    const carromState = snapshot.gameState;
+    const result = status === 'finished' ? carromGame.getResult(carromState) : null;
+    if (status === 'finished' && (!result || snapshot.phase !== 'finished')) return null;
+    const winnerId = result?.winnerId ?? null;
+    const placementByPlayer = new Map<string, number>(
+      (result?.standings ?? []).map((standing) => [standing.playerId, standing.placement]),
+    );
+
+    return {
+      matchId: snapshot.matchId,
+      game: 'carrom',
+      roomCode: snapshot.roomCode,
+      startedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
+      endedAt: new Date(endedAt).toISOString(),
+      status,
+      resultSummary: { winnerId, reason, ruleset: carromState.ruleset },
+      players: snapshot.players.map((player, index) => {
+        const placement = status === 'abandoned' ? null : (placementByPlayer.get(player.userId) ?? 2);
+        const won = status === 'finished' && placement === 1;
+        const item = carromState.stats[index];
+        return {
+          userId: player.userId,
+          seat: index + 1,
+          colour: player.color,
+          placement,
+          won,
+          stats: {
+            shotsTaken: item?.shotsTaken ?? 0,
+            coinsPocketed: item?.coinsPocketed ?? 0,
+            queenCovered: item?.queenCovered ?? 0,
+            fouls: item?.fouls ?? 0,
+            pointsScored: item?.pointsScored ?? 0,
           },
         };
       }),

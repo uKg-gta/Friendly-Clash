@@ -13,6 +13,7 @@ import {
   isRoomRuleError,
   getLudoRuleError,
   getUnoRuleError,
+  getCarromRuleError,
   leavePlayer,
   setPlayerReady,
   setRoomOptions,
@@ -74,6 +75,7 @@ function errorCode(error: unknown): string {
   if (isRoomRuleError(error)) return error.code;
   if (getLudoRuleError(error)) return error.code;
   if (getUnoRuleError(error)) return error.code;
+  if (getCarromRuleError(error)) return error.code;
   if (error instanceof SocialRuleError) return error.code;
   return 'ROOM_ACTION_FAILED';
 }
@@ -149,7 +151,12 @@ export class LudoRoom extends DurableObject<Env> {
         typeof this.snapshot.endedAt === 'number' && Number.isFinite(this.snapshot.endedAt)
           ? this.snapshot.endedAt
           : null;
-      const snapshotRuleset = this.snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic';
+      const snapshotRuleset =
+        this.snapshot.ruleset === 'quick_clash'
+          ? 'quick_clash'
+          : this.snapshot.ruleset === 'freestyle'
+            ? 'freestyle'
+            : 'classic';
       const snapshotAllowSpectators =
         typeof this.snapshot.allowSpectators === 'boolean' ? this.snapshot.allowSpectators : true;
       if (
@@ -195,10 +202,10 @@ export class LudoRoom extends DurableObject<Env> {
     roomCode: string;
     matchId: string;
     host: PlayerIdentity;
-    gameId?: 'ludo' | 'uno';
+    gameId?: 'ludo' | 'uno' | 'carrom';
     maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
     turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
-    ruleset?: 'classic' | 'quick_clash';
+    ruleset?: 'classic' | 'quick_clash' | 'freestyle';
     allowSpectators?: boolean;
   }): Promise<void> {
     await this.initialized;

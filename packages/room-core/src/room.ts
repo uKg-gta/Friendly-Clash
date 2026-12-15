@@ -1,12 +1,20 @@
 import {
+  CARROM_RULESETS,
+  CarromRuleError,
   LUDO_PLAYER_COLORS,
   LUDO_RULESETS,
   LudoRuleError,
   UnoRuleError,
+  carromGame,
+  findNearestValidStrikerPosition,
+  getBaselineSide,
+  getCarromSpectatorView,
   getLudoSpectatorView,
   getUnoSpectatorView,
   ludoGame,
   unoGame,
+  type CarromRuleset,
+  type CarromState,
   type LudoAction,
   type LudoRuleset,
   type LudoState,
@@ -25,6 +33,7 @@ import type {
   RoomGameEvent,
   RoomGameState,
   RoomPublicView,
+  RoomRuleset,
   RoomSnapshot,
   TurnTimerSeconds,
 } from './types.js';
@@ -35,19 +44,26 @@ export const DEFAULT_RECONNECT_GRACE_MS = 120_000;
 export const DEFAULT_GAME_ID: GameId = 'ludo';
 export const DEFAULT_MAX_PLAYERS: PlayerLimit = 4;
 export const DEFAULT_TURN_TIMER_SECONDS: TurnTimerSeconds = 60;
-export const DEFAULT_RULESET: LudoRuleset = 'classic';
+export const DEFAULT_RULESET: RoomRuleset = 'classic';
 export const DEFAULT_ALLOW_SPECTATORS = true;
 
 const LUDO_PLAYER_LIMITS = [2, 3, 4] as const;
+const CARROM_PLAYER_LIMITS = [2, 4] as const;
 const UNO_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
 
 export function getRoomGameId(snapshot: Pick<RoomSnapshot, 'gameId'>): GameId {
-  return snapshot.gameId === 'uno' ? 'uno' : 'ludo';
+  if (snapshot.gameId === 'uno') return 'uno';
+  if (snapshot.gameId === 'carrom') return 'carrom';
+  return 'ludo';
 }
 
 export function isUnoGameState(state: RoomGameState | null): state is UnoState {
   return Boolean(state && 'hands' in state && 'discardPile' in state);
+}
+
+export function isCarromGameState(state: RoomGameState | null): state is CarromState {
+  return Boolean(state && 'pieces' in state && 'queenState' in state);
 }
 
 export function isLudoGameState(state: RoomGameState | null): state is LudoState {
@@ -55,8 +71,14 @@ export function isLudoGameState(state: RoomGameState | null): state is LudoState
 }
 
 function isValidPlayerLimit(gameId: GameId, maxPlayers: number): maxPlayers is PlayerLimit {
-  const limits: readonly number[] = gameId === 'uno' ? UNO_PLAYER_LIMITS : LUDO_PLAYER_LIMITS;
+  const limits: readonly number[] =
+    gameId === 'uno' ? UNO_PLAYER_LIMITS : gameId === 'carrom' ? CARROM_PLAYER_LIMITS : LUDO_PLAYER_LIMITS;
   return limits.includes(maxPlayers);
+}
+
+function isValidRuleset(gameId: GameId, ruleset: RoomRuleset): boolean {
+  if (gameId === 'carrom') return CARROM_RULESETS.includes(ruleset as CarromRuleset);
+  return LUDO_RULESETS.includes(ruleset as LudoRuleset);
 }
 
 export function createRoomSnapshot(input: {
@@ -66,7 +88,7 @@ export function createRoomSnapshot(input: {
   readonly gameId?: GameId;
   readonly maxPlayers?: PlayerLimit;
   readonly turnTimerSeconds?: TurnTimerSeconds;
-  readonly ruleset?: LudoRuleset;
+  readonly ruleset?: RoomRuleset;
   readonly allowSpectators?: boolean;
 }): RoomSnapshot {
   const gameId = input.gameId ?? DEFAULT_GAME_ID;
@@ -78,7 +100,7 @@ export function createRoomSnapshot(input: {
     !GAME_IDS.includes(gameId) ||
     !isValidPlayerLimit(gameId, maxPlayers) ||
     !TURN_TIMER_OPTIONS.includes(turnTimerSeconds) ||
-    !LUDO_RULESETS.includes(ruleset) ||
+    !isValidRuleset(gameId, ruleset) ||
     typeof allowSpectators !== 'boolean'
   ) {
     throw new RoomRuleError('INVALID_ROOM_OPTIONS', 'Choose valid room options.');
@@ -134,6 +156,9 @@ export function getPlayerPublicView(snapshot: RoomSnapshot, userId: string): Roo
   if (isUnoGameState(snapshot.gameState)) {
     return unoGame.getPublicView(snapshot.gameState, userId);
   }
+  if (isCarromGameState(snapshot.gameState)) {
+    return carromGame.getPublicView(snapshot.gameState, userId);
+  }
   return ludoGame.getPublicView(snapshot.gameState, userId);
 }
 
@@ -142,6 +167,9 @@ export function getSpectatorPublicView(snapshot: RoomSnapshot, userId: string): 
   if (!snapshot.gameState) return null;
   if (isUnoGameState(snapshot.gameState)) {
     return getUnoSpectatorView(snapshot.gameState);
+  }
+  if (isCarromGameState(snapshot.gameState)) {
+    return getCarromSpectatorView(snapshot.gameState);
   }
   return getLudoSpectatorView(snapshot.gameState, userId);
 }
@@ -270,7 +298,7 @@ export function setRoomOptions(
   userId: string,
   maxPlayers: number,
   turnTimerSeconds: number,
-  options?: { readonly ruleset?: LudoRuleset; readonly allowSpectators?: boolean },
+  options?: { readonly ruleset?: RoomRuleset; readonly allowSpectators?: boolean },
 ): RoomSnapshot {
   requireLobby(snapshot);
   requireHost(snapshot, userId);
@@ -283,7 +311,7 @@ export function setRoomOptions(
     !isValidPlayerLimit(gameId, maxPlayers) ||
     maxPlayers < snapshot.players.length ||
     !TURN_TIMER_OPTIONS.includes(turnTimerSeconds as TurnTimerSeconds) ||
-    !LUDO_RULESETS.includes(nextRuleset) ||
+    !isValidRuleset(gameId, nextRuleset) ||
     typeof nextAllowSpectators !== 'boolean'
   ) {
     throw new RoomRuleError(
@@ -306,7 +334,11 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
   requireHost(snapshot, userId);
 
   const gameId = getRoomGameId(snapshot);
-  if (snapshot.players.length < 2) {
+  if (gameId === 'carrom') {
+    if (snapshot.players.length !== 2 && snapshot.players.length !== 4) {
+      throw new RoomRuleError('NOT_ENOUGH_PLAYERS', 'Carrom requires 2 players (1v1) or 4 players (2v2).');
+    }
+  } else if (snapshot.players.length < 2) {
     throw new RoomRuleError(
       'NOT_ENOUGH_PLAYERS',
       gameId === 'uno' ? 'UNO needs at least two players.' : 'Classic Ludo needs at least two players.',
@@ -322,10 +354,15 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
           players: snapshot.players.map((player) => ({ id: player.userId })),
           rng: rng as RandomSource,
         })
-      : ludoGame.createInitialState({
-          players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
-          ruleset: snapshot.ruleset ?? DEFAULT_RULESET,
-        });
+      : gameId === 'carrom'
+        ? carromGame.createInitialState({
+            players: snapshot.players.map((player) => ({ id: player.userId })),
+            ruleset: snapshot.ruleset === 'freestyle' ? 'freestyle' : 'classic',
+          })
+        : ludoGame.createInitialState({
+            players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
+            ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
+          });
 
   return withTurnDeadline({ ...snapshot, phase: 'playing', gameState, startedAt: now, endedAt: null }, now);
 }
@@ -379,6 +416,33 @@ export function applyPlayerAction(
     return { snapshot: next, events: transition.events };
   }
 
+  if (isCarromGameState(state)) {
+    if (action.type !== 'shoot') {
+      throw new CarromRuleError('INVALID_SHOT_PARAMETERS', `Action ${action.type} is not valid for Carrom.`);
+    }
+
+    const transition = carromGame.applyAction(
+      state,
+      {
+        type: 'shoot',
+        playerId: userId,
+        strikerPos: action.strikerPos,
+        angle: action.angle,
+        power: action.power,
+      },
+      rng,
+    );
+    const finished = carromGame.isFinished(transition.state);
+    let next: RoomSnapshot = {
+      ...snapshot,
+      gameState: transition.state,
+      phase: finished ? 'finished' : 'playing',
+      endedAt: finished ? now : snapshot.endedAt,
+    };
+    next = withTurnDeadline(next, now);
+    return { snapshot: next, events: transition.events };
+  }
+
   if (action.type !== 'roll' && action.type !== 'move_token') {
     throw new LudoRuleError('INVALID_ACTION', `Action ${action.type} is not valid for Ludo.`);
   }
@@ -406,6 +470,20 @@ export function applyPlayerAction(
   if (shouldResetTimer || finished) next = withTurnDeadline(next, now);
 
   return { snapshot: next, events: transition.events };
+}
+
+function getSafeCarromTimeoutAngle(seat: number, playerCount: number): number {
+  const side = getBaselineSide(seat, playerCount);
+  switch (side) {
+    case 'south':
+      return -Math.PI / 2;
+    case 'north':
+      return Math.PI / 2;
+    case 'west':
+      return 0;
+    case 'east':
+      return Math.PI;
+  }
 }
 
 function autoPlayCurrentTurn(
@@ -441,6 +519,19 @@ function autoPlayCurrentTurn(
     }
 
     return { snapshot: { ...snapshot, gameState, phase }, events };
+  }
+
+  if (isCarromGameState(state)) {
+    const seat = state.currentPlayerIndex;
+    const strikerPos = findNearestValidStrikerPosition(state.pieces, seat, state.players.length, 0);
+    const angle = getSafeCarromTimeoutAngle(seat, state.players.length);
+    const transition = carromGame.applyAction(
+      state,
+      { type: 'shoot', playerId: initialPlayerId, strikerPos, angle, power: 0.1 },
+      rng,
+    );
+    const phase = carromGame.isFinished(transition.state) ? 'finished' : snapshot.phase;
+    return { snapshot: { ...snapshot, gameState: transition.state, phase }, events: transition.events };
   }
 
   const events: RoomGameEvent[] = [];
@@ -520,4 +611,8 @@ export function getLudoRuleError(error: unknown): error is LudoRuleError {
 
 export function getUnoRuleError(error: unknown): error is UnoRuleError {
   return error instanceof UnoRuleError;
+}
+
+export function getCarromRuleError(error: unknown): error is CarromRuleError {
+  return error instanceof CarromRuleError;
 }
