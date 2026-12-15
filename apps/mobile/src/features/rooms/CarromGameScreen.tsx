@@ -259,11 +259,25 @@ export function CarromGameScreen({
     };
   }, [game.pieces, game.phase, idleStrikerCoords, rotationRad, isMyTurn, strikerValid, isAnimatingShot]);
 
+  const playerNamesRef = useRef(playerNames);
+  useEffect(() => {
+    playerNamesRef.current = playerNames;
+  }, [playerNames]);
+
+  const rotationRadRef = useRef(rotationRad);
+  useEffect(() => {
+    rotationRadRef.current = rotationRad;
+  }, [rotationRad]);
+
+  const latestShotRef = useRef(game.lastShot);
+  latestShotRef.current = game.lastShot;
+  const lastShotTurn = game.lastShot?.turnNumber ?? 0;
+
   // Deterministic 60fps shot playback whenever a new shot arrives from the server
   useEffect(() => {
-    const shot = game.lastShot;
-    if (!shot || shot.turnNumber <= lastAnimatedTurnRef.current) return;
-    lastAnimatedTurnRef.current = shot.turnNumber;
+    const shot = latestShotRef.current;
+    if (!shot || lastShotTurn <= lastAnimatedTurnRef.current) return;
+    lastAnimatedTurnRef.current = lastShotTurn;
 
     const sim = simulateCarromShot({
       pieces: shot.piecesBeforeShot,
@@ -275,10 +289,13 @@ export function CarromGameScreen({
       recordFrames: true,
     });
 
-    if (sim.frames.length < 2) return;
+    if (sim.frames.length < 2) {
+      setIsAnimatingShot(false);
+      return;
+    }
 
     // Show brief outcome banner
-    const shooterName = playerNames.get(shot.shooterId) ?? 'Player';
+    const shooterName = playerNamesRef.current.get(shot.shooterId) ?? 'Player';
     let message: string | null = null;
     if (shot.strikerPocketed) {
       message = `Foul! ${shooterName} pocketed the striker`;
@@ -298,11 +315,13 @@ export function CarromGameScreen({
 
     setIsAnimatingShot(true);
     setActiveAim(null);
+    let cancelled = false;
     const startedAt = Date.now();
     const frameDurationMs = 1000 / 60;
     let lastReactSync = 0;
 
     const step = () => {
+      if (cancelled) return;
       const elapsed = Date.now() - startedAt;
       const frameIdx = Math.min(sim.frames.length - 1, Math.floor(elapsed / frameDurationMs));
       const frame = sim.frames[frameIdx];
@@ -314,7 +333,7 @@ export function CarromGameScreen({
       renderStateRef.current = {
         pieces: frame.pieces,
         striker: frameStriker,
-        rotationRad,
+        rotationRad: rotationRadRef.current,
         canShoot: false,
         strikerValid: true,
         isAnimating: true,
@@ -337,12 +356,14 @@ export function CarromGameScreen({
 
     animRafRef.current = requestAnimationFrame(step);
     return () => {
+      cancelled = true;
       if (animRafRef.current !== null) {
         cancelAnimationFrame(animRafRef.current);
         animRafRef.current = null;
       }
+      setIsAnimatingShot(false);
     };
-  }, [game.lastShot, game.players.length, playerNames, rotationRad]);
+  }, [lastShotTurn, game.players.length]);
 
   useEffect(() => {
     return () => {
@@ -504,6 +525,7 @@ export function CarromGameScreen({
             const active = idx === game.currentPlayerIndex && game.phase === 'awaiting_shot';
             const name = playerNames.get(p.id) ?? `Player ${idx + 1}`;
             const isMe = p.id === currentUserId;
+            const colorLabel = p.assignedColor === 'white' ? 'WHITE' : p.assignedColor === 'black' ? 'BLACK' : 'ANY';
             return (
               <View key={p.id} style={[styles.scoreCard, active && styles.scoreCardActive]}>
                 <View style={styles.scoreHeader}>
@@ -520,6 +542,29 @@ export function CarromGameScreen({
                   <Text style={styles.scoreName} numberOfLines={1}>
                     {isMe ? 'You' : name}
                   </Text>
+                  <View
+                    style={[
+                      styles.colorTag,
+                      p.assignedColor === 'white'
+                        ? styles.colorTagWhite
+                        : p.assignedColor === 'black'
+                          ? styles.colorTagBlack
+                          : styles.colorTagAny,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.colorTagText,
+                        p.assignedColor === 'white'
+                          ? styles.colorTagTextWhite
+                          : p.assignedColor === 'black'
+                            ? styles.colorTagTextBlack
+                            : styles.colorTagTextAny,
+                      ]}
+                    >
+                      {colorLabel}
+                    </Text>
+                  </View>
                 </View>
                 <Text style={styles.scoreValue}>
                   {game.ruleset === 'freestyle'
@@ -540,7 +585,11 @@ export function CarromGameScreen({
                 : isAnimatingShot
                   ? 'Shot in play…'
                   : isMyTurn
-                    ? 'Your Turn — Aim & Flick'
+                    ? currentPlayer?.assignedColor === 'white'
+                      ? 'Your Turn · Pocket White'
+                      : currentPlayer?.assignedColor === 'black'
+                        ? 'Your Turn · Pocket Black'
+                        : 'Your Turn — Aim & Flick'
                     : `${currentPlayerName}'s Turn`}
             </Text>
             {turnSecondsRemaining !== null && game.phase === 'awaiting_shot' ? (
@@ -1077,6 +1126,38 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     flex: 1,
+  },
+  colorTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  colorTagWhite: {
+    backgroundColor: '#F5EED8',
+    borderColor: '#D4B26A',
+  },
+  colorTagBlack: {
+    backgroundColor: '#1E2434',
+    borderColor: '#6E7996',
+  },
+  colorTagAny: {
+    backgroundColor: '#2A2315',
+    borderColor: '#C49A3D',
+  },
+  colorTagText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  colorTagTextWhite: {
+    color: '#1A1610',
+  },
+  colorTagTextBlack: {
+    color: '#E8EEFF',
+  },
+  colorTagTextAny: {
+    color: '#F2C14E',
   },
   scoreValue: {
     color: '#F2C14E',

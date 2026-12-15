@@ -60,17 +60,18 @@ function createBoardSurfaceTexture(): THREE.DataTexture {
     }
   };
 
-  // 1. Warm satin birch/maple wood base with subtle grain & lounge vignette
+  // 1. Bright satin birch/maple wood base with fine subtle grain
   for (let py = 0; py < size; py += 1) {
     const ny = (py / (size - 1)) * 2 - 1;
     for (let px = 0; px < size; px += 1) {
       const nx = (px / (size - 1)) * 2 - 1;
       const dist = Math.hypot(nx, ny);
-      const grain = Math.sin(ny * 46 + Math.sin(nx * 5) * 2.2) * 4.5 + Math.sin(nx * 18) * 2.0;
-      const vignette = Math.max(0, 1 - dist * 0.14);
-      const r = Math.min(255, Math.max(0, Math.round((236 + grain) * vignette)));
-      const g = Math.min(255, Math.max(0, Math.round((210 + grain * 0.85) * vignette)));
-      const b = Math.min(255, Math.max(0, Math.round((168 + grain * 0.65) * vignette)));
+      const grain =
+        Math.sin(ny * 28 + Math.sin(nx * 3.5) * 1.6) * 2.4 + Math.sin(ny * 72 + nx * 6) * 1.1 + Math.sin(nx * 14) * 1.0;
+      const vignette = Math.max(0, 1 - dist * 0.045);
+      const r = Math.min(255, Math.max(0, Math.round((247 + grain) * vignette)));
+      const g = Math.min(255, Math.max(0, Math.round((228 + grain * 0.85) * vignette)));
+      const b = Math.min(255, Math.max(0, Math.round((194 + grain * 0.65) * vignette)));
       setPixel(px, py, r, g, b);
     }
   }
@@ -216,15 +217,15 @@ function createCoinMesh(type: CarromPiece['type']): THREE.Group {
   const radius = CARROM_COIN_RADIUS;
   const height = 0.036;
 
-  const baseColor = type === 'white' ? 0xf4ecd6 : type === 'black' ? 0x222632 : 0xc92a42;
-  const ringColor = type === 'white' ? 0xd4b26a : type === 'black' ? 0x646b7d : 0xf2c14e;
+  const baseColor = type === 'white' ? 0xfdf7e7 : type === 'black' ? 0x2a3142 : 0xdc2f48;
+  const ringColor = type === 'white' ? 0xdcb96e : type === 'black' ? 0x8e99b3 : 0xf7cf5c;
 
   const body = new THREE.Mesh(
     new THREE.CylinderGeometry(radius * 0.96, radius, height, 24),
     new THREE.MeshStandardMaterial({
       color: baseColor,
-      roughness: type === 'black' ? 0.34 : 0.4,
-      metalness: type === 'queen' ? 0.22 : 0.1,
+      roughness: type === 'black' ? 0.28 : 0.34,
+      metalness: type === 'queen' ? 0.12 : 0.08,
     }),
   );
   body.position.y = height / 2;
@@ -236,8 +237,8 @@ function createCoinMesh(type: CarromPiece['type']): THREE.Group {
     new THREE.RingGeometry(radius * 0.48, radius * 0.68, 24),
     new THREE.MeshStandardMaterial({
       color: ringColor,
-      roughness: 0.35,
-      metalness: 0.35,
+      roughness: 0.3,
+      metalness: 0.18,
     }),
   );
   ring.rotation.x = -Math.PI / 2;
@@ -248,9 +249,11 @@ function createCoinMesh(type: CarromPiece['type']): THREE.Group {
     const crown = new THREE.Mesh(
       new THREE.CircleGeometry(radius * 0.25, 16),
       new THREE.MeshStandardMaterial({
-        color: 0xf2c14e,
-        roughness: 0.25,
-        metalness: 0.6,
+        color: 0xf7cf5c,
+        emissive: 0x3b2604,
+        emissiveIntensity: 0.25,
+        roughness: 0.26,
+        metalness: 0.2,
       }),
     );
     crown.rotation.x = -Math.PI / 2;
@@ -273,9 +276,9 @@ function createStrikerMesh(): {
   const body = new THREE.Mesh(
     new THREE.CylinderGeometry(radius * 0.96, radius, height, 28),
     new THREE.MeshStandardMaterial({
-      color: 0xfff7e6,
-      roughness: 0.22,
-      metalness: 0.16,
+      color: 0xfffbf0,
+      roughness: 0.24,
+      metalness: 0.08,
     }),
   );
   body.position.y = height / 2;
@@ -286,9 +289,11 @@ function createStrikerMesh(): {
   const goldRing = new THREE.Mesh(
     new THREE.RingGeometry(radius * 0.56, radius * 0.78, 28),
     new THREE.MeshStandardMaterial({
-      color: 0xe6b84c,
-      roughness: 0.25,
-      metalness: 0.65,
+      color: 0xf4c855,
+      emissive: 0x3b2604,
+      emissiveIntensity: 0.22,
+      roughness: 0.28,
+      metalness: 0.22,
     }),
   );
   goldRing.rotation.x = -Math.PI / 2;
@@ -298,9 +303,9 @@ function createStrikerMesh(): {
   const centerDot = new THREE.Mesh(
     new THREE.CircleGeometry(radius * 0.24, 18),
     new THREE.MeshStandardMaterial({
-      color: 0xc92a42,
-      roughness: 0.3,
-      metalness: 0.2,
+      color: 0xdc2f48,
+      roughness: 0.28,
+      metalness: 0.1,
     }),
   );
   centerDot.rotation.x = -Math.PI / 2;
@@ -452,25 +457,31 @@ export function CarromScene3D({ renderStateRef, onAimChange, onShoot, onError }:
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.22;
 
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x090d1a);
 
-        // Elevated 3D perspective camera (~28 deg tilt) framing the entire square Carrom board
+        // Elevated 3D perspective camera framing the full square Carrom board cleanly
         const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 25);
-        camera.position.set(0, 3.65, 1.92);
-        camera.lookAt(0, -0.05, 0.06);
+        camera.position.set(0, 3.45, 1.82);
+        camera.lookAt(0, -0.02, 0.04);
         cameraRef.current = camera;
 
-        // Royal Lounge lighting: warm overhead lamp + midnight cool fill
-        const hemiLight = new THREE.HemisphereLight(0xfff4de, 0x162040, 0.92);
+        // Bright Royal Lounge studio lighting: warm overhead lamp + soft fill
+        const ambientLight = new THREE.AmbientLight(0xfff4e0, 0.75);
+        scene.add(ambientLight);
+
+        const hemiLight = new THREE.HemisphereLight(0xfff8eb, 0x3b2c20, 1.35);
         scene.add(hemiLight);
 
-        const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.15);
-        keyLight.position.set(1.8, 4.6, 2.2);
+        const keyLight = new THREE.DirectionalLight(0xfff4dd, 2.45);
+        keyLight.position.set(1.4, 5.2, 1.8);
         keyLight.castShadow = true;
         keyLight.shadow.mapSize.width = 512;
         keyLight.shadow.mapSize.height = 512;
+        keyLight.shadow.bias = -0.0005;
         keyLight.shadow.camera.near = 1;
         keyLight.shadow.camera.far = 12;
         keyLight.shadow.camera.left = -1.6;
@@ -479,9 +490,9 @@ export function CarromScene3D({ renderStateRef, onAimChange, onShoot, onError }:
         keyLight.shadow.camera.bottom = -1.6;
         scene.add(keyLight);
 
-        const rimLight = new THREE.PointLight(0xe6b84c, 0.55, 8);
-        rimLight.position.set(-2.0, 2.0, -1.8);
-        scene.add(rimLight);
+        const fillLight = new THREE.DirectionalLight(0xffe7bd, 0.9);
+        fillLight.position.set(-2.2, 3.4, -1.6);
+        scene.add(fillLight);
 
         // Board assembly
         const boardGroup = new THREE.Group();
@@ -492,25 +503,25 @@ export function CarromScene3D({ renderStateRef, onAimChange, onShoot, onError }:
           new THREE.PlaneGeometry(2.0, 2.0),
           new THREE.MeshStandardMaterial({
             map: boardTexture,
-            roughness: 0.42,
-            metalness: 0.06,
+            roughness: 0.45,
+            metalness: 0.02,
           }),
         );
         surfaceMesh.rotation.x = -Math.PI / 2;
         surfaceMesh.receiveShadow = true;
         boardGroup.add(surfaceMesh);
 
-        // Thick mahogany plinth beneath the surface
+        // Thick rosewood/mahogany plinth beneath the surface
         const plinth = new THREE.Mesh(
           new THREE.BoxGeometry(2.26, 0.14, 2.26),
-          new THREE.MeshStandardMaterial({ color: 0x23130d, roughness: 0.52, metalness: 0.14 }),
+          new THREE.MeshStandardMaterial({ color: 0x472516, roughness: 0.48, metalness: 0.08 }),
         );
         plinth.position.y = -0.072;
         plinth.receiveShadow = true;
         boardGroup.add(plinth);
 
         // 4 Raised mahogany/walnut bumper rails
-        const railMat = new THREE.MeshStandardMaterial({ color: 0x3b2116, roughness: 0.36, metalness: 0.16 });
+        const railMat = new THREE.MeshStandardMaterial({ color: 0x6b3a24, roughness: 0.38, metalness: 0.08 });
         const railSpecs: [number, number, number, number][] = [
           [0, -1.07, 2.28, 0.14],
           [0, 1.07, 2.28, 0.14],
@@ -525,8 +536,26 @@ export function CarromScene3D({ renderStateRef, onAimChange, onShoot, onError }:
           boardGroup.add(rail);
         }
 
-        // 4 Brushed-gold corner brackets
-        const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.78 });
+        // Brushed-gold inner frame inlay & corner brackets (calibrated for no env map)
+        const goldMat = new THREE.MeshStandardMaterial({
+          color: 0xf0c75e,
+          emissive: 0x3a2806,
+          emissiveIntensity: 0.25,
+          roughness: 0.28,
+          metalness: 0.24,
+        });
+        const trimSpecs: [number, number, number, number][] = [
+          [0, -1.005, 2.02, 0.016],
+          [0, 1.005, 2.02, 0.016],
+          [-1.005, 0, 0.016, 2.02],
+          [1.005, 0, 0.016, 2.02],
+        ];
+        for (const [tx, tz, tw, td] of trimSpecs) {
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.122, td), goldMat);
+          trim.position.set(tx, 0.056, tz);
+          boardGroup.add(trim);
+        }
+
         for (const sx of [-1, 1]) {
           for (const sz of [-1, 1]) {
             const cap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.128, 0.16), goldMat);

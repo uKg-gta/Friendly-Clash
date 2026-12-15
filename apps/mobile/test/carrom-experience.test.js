@@ -115,6 +115,10 @@ test('CarromGameScreen uses 3D default, optional 2.5D switch in MORE menu, and u
   assert.match(rooms, /lobby\.players\.length === 2 \|\| lobby\.players\.length === 4/);
   assert.match(rooms, /Carrom requires 2 \(1v1\) or 4 \(2v2\) players to start\./);
   assert.match(rooms, /type: 'shoot'/);
+  assert.match(screen, /Your Turn · Pocket White/);
+  assert.match(screen, /Your Turn · Pocket Black/);
+  assert.match(screen, /colorTagWhite/);
+  assert.match(screen, /\[lastShotTurn, game\.players\.length\]/);
 });
 
 test('Checkpoint 4 enables Carrom across feature flags, room creation, Home, Rooms, Profile, and bumps versionCode', () => {
