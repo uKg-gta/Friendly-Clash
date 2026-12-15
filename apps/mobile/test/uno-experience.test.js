@@ -56,8 +56,8 @@ test('Home, Live Circle Rooms, Profile match history, and Settings reflect live 
   const profile = read('../app/(tabs)/profile.tsx');
   const settings = read('../app/(tabs)/settings/index.tsx');
 
-  assert.match(home, /params: \{ mode: 'host', game: 'uno' \}/);
-  assert.match(home, /Royal Lounge · 2–10 players/);
+  assert.match(home, /invitations\[0\]!\.game === 'uno'/);
+  assert.doesNotMatch(home, /Pick your game/);
   assert.match(rooms, /p_game: lobby\.gameId/);
   assert.match(rooms, /item\.game === 'uno'\s*\?\s*'UNO'/);
   assert.match(profile, /if \(entry\.game === 'uno'\) return 'UNO'/);

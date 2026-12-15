@@ -127,8 +127,9 @@ test('Checkpoint 4 enables Carrom across feature flags, room creation, Home, Roo
 
   assert.match(flags, /\bcarrom: true\b/);
   assert.match(client, /gameType !== 'ludo' && gameType !== 'uno' && gameType !== 'carrom'/);
-  assert.match(home, /params: \{ mode: 'host', game: 'carrom' \}/);
-  assert.match(home, /3D Carrom/);
+  assert.match(home, /invitations\[0\]!\.game === 'carrom'/);
+  assert.match(home, /Classic Carrom/);
+  assert.doesNotMatch(home, /Pick your game/);
   assert.match(rooms, /featureAvailability\.carrom/);
   assert.match(rooms, /3D Carrom Room Settings/);
   assert.match(rooms, /item\.game === 'carrom'/);
