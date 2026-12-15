@@ -52,7 +52,7 @@ export type LiveCircleRoom = {
   host_avatar_preset: string | null;
   host_is_verified: boolean;
   game: string;
-  ruleset: 'classic' | 'quick_clash';
+  ruleset: 'classic' | 'quick_clash' | 'freestyle';
   phase: 'lobby' | 'playing' | 'finished';
   player_count: number;
   max_players: number;
@@ -64,7 +64,7 @@ export type RoomInvitation = {
   id: string;
   room_code: string;
   game: string;
-  ruleset: 'classic' | 'quick_clash';
+  ruleset: 'classic' | 'quick_clash' | 'freestyle';
   sender_id: string;
   sender_username: string;
   sender_display_name: string;

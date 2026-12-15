@@ -33,12 +33,31 @@ function describeMatchStats(value: Json, game?: string): string {
     };
     return `${stats.cardsPlayed ?? 0} played · ${stats.cardsDrawn ?? 0} drawn · +${stats.drawPenaltiesInflicted ?? 0} dealt`;
   }
+  if (game === 'carrom') {
+    const stats = value as {
+      shotsTaken?: number;
+      coinsPocketed?: number;
+      pointsScored?: number;
+    };
+    return `${stats.shotsTaken ?? 0} shots · ${stats.coinsPocketed ?? 0} pocketed · ${stats.pointsScored ?? 0} pts`;
+  }
   const stats = value as { rolls?: number; sixes?: number; captures?: number };
   return `${stats.rolls ?? 0} rolls · ${stats.sixes ?? 0} sixes · ${stats.captures ?? 0} captures`;
 }
 
 function describeMatchTitle(entry: MatchHistoryEntry): string {
   if (entry.game === 'uno') return 'UNO';
+  if (entry.game === 'carrom') {
+    if (
+      typeof entry.result_summary === 'object' &&
+      entry.result_summary !== null &&
+      !Array.isArray(entry.result_summary)
+    ) {
+      const ruleset = (entry.result_summary as { ruleset?: unknown }).ruleset;
+      if (ruleset === 'freestyle') return 'Freestyle Carrom';
+    }
+    return 'Classic Carrom';
+  }
   if (entry.game !== 'ludo') return entry.game;
   if (
     typeof entry.result_summary === 'object' &&

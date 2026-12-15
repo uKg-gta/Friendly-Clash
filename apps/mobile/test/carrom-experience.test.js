@@ -114,3 +114,23 @@ test('CarromGameScreen uses 3D default, optional 2.5D switch in MORE menu, and u
   assert.match(rooms, /Start Carrom/);
   assert.match(rooms, /type: 'shoot'/);
 });
+
+test('Checkpoint 4 enables Carrom across feature flags, room creation, Home, Rooms, Profile, and bumps versionCode', () => {
+  const flags = read('../src/features/featureAvailability.ts');
+  const client = read('../src/lib/cloudflare-room-client.ts');
+  const home = read('../src/features/home/HomeScreen.tsx');
+  const rooms = read('../src/features/rooms/RoomsScreen.tsx');
+  const profile = read('../app/(tabs)/profile.tsx');
+  const appJson = JSON.parse(read('../app.json'));
+
+  assert.match(flags, /\bcarrom: true\b/);
+  assert.match(client, /gameType !== 'ludo' && gameType !== 'uno' && gameType !== 'carrom'/);
+  assert.match(home, /params: \{ mode: 'host', game: 'carrom' \}/);
+  assert.match(home, /3D Carrom/);
+  assert.match(rooms, /featureAvailability\.carrom/);
+  assert.match(rooms, /3D Carrom Room Settings/);
+  assert.match(rooms, /item\.game === 'carrom'/);
+  assert.match(profile, /if \(entry\.game === 'carrom'\)/);
+  assert.match(profile, /shotsTaken/);
+  assert.ok(appJson.expo.android.versionCode >= 18);
+});

@@ -142,9 +142,13 @@ export default function HomeScreen() {
             {invitations[0]!.sender_display_name} invited you to{' '}
             {invitations[0]!.game === 'uno'
               ? 'UNO'
-              : invitations[0]!.ruleset === 'quick_clash'
-                ? 'Quick Clash Ludo'
-                : 'Classic Ludo'}{' '}
+              : invitations[0]!.game === 'carrom'
+                ? invitations[0]!.ruleset === 'freestyle'
+                  ? 'Freestyle Carrom'
+                  : 'Classic Carrom'
+                : invitations[0]!.ruleset === 'quick_clash'
+                  ? 'Quick Clash Ludo'
+                  : 'Classic Ludo'}{' '}
             ({invitations[0]!.room_code})
           </Text>
           <View style={styles.heroActions}>
@@ -195,7 +199,7 @@ export default function HomeScreen() {
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Pick your game</Text>
         <View style={styles.liveTagPill}>
-          <Text style={styles.sectionLink}>3D Ludo is live</Text>
+          <Text style={styles.sectionLink}>3 games live</Text>
         </View>
       </View>
       <View style={styles.gameRow}>
@@ -236,6 +240,26 @@ export default function HomeScreen() {
           </Button>
         </Card>
       </View>
+      <Card featured style={styles.featuredGameCard}>
+        <View style={styles.gameCardTop}>
+          <View style={styles.featuredGameHeader}>
+            <View style={styles.gameIcon}>
+              <Text style={styles.gameIconText}>◎</Text>
+            </View>
+            <View style={styles.featuredGameCopy}>
+              <Text style={styles.gameTitle}>3D Carrom</Text>
+              <Text style={styles.muted}>Classic &amp; Freestyle · 2 or 4 players · 3D &amp; 2.5D</Text>
+            </View>
+          </View>
+          <Text style={styles.readyBadge}>LIVE</Text>
+        </View>
+        <Button
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/(tabs)/games', params: { mode: 'host', game: 'carrom' } })}
+        >
+          Play Carrom
+        </Button>
+      </Card>
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Your circle</Text>
@@ -384,6 +408,9 @@ const styles = StyleSheet.create({
   },
   gameCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   gameCardBody: { flex: 1, gap: 4 },
+  featuredGameCard: { gap: spacing[3], padding: spacing[4] },
+  featuredGameHeader: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  featuredGameCopy: { flex: 1, gap: 2 },
   gameIcon: {
     width: 44,
     height: 44,

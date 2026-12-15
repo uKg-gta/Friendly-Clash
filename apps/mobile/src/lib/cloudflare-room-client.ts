@@ -369,16 +369,16 @@ export class CloudflareClient {
   constructor(private readonly serverUrl: string) {}
 
   async create(
-    gameType: 'ludo' | 'uno' | string,
+    gameType: 'ludo' | 'uno' | 'carrom' | string,
     options?: {
       maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
       turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
-      ruleset?: 'classic' | 'quick_clash';
+      ruleset?: 'classic' | 'quick_clash' | 'freestyle';
       allowSpectators?: boolean;
     },
   ): Promise<CloudflareRoom> {
-    if (gameType !== 'ludo' && gameType !== 'uno') {
-      throw new Error('Only Ludo and UNO rooms are currently supported.');
+    if (gameType !== 'ludo' && gameType !== 'uno' && gameType !== 'carrom') {
+      throw new Error('Only Ludo, UNO, and Carrom rooms are currently supported.');
     }
     const payload = { gameId: gameType, ...(options ?? {}) };
     const response = await fetchWithTimeout(`${this.serverUrl.replace(/\/$/, '')}/api/rooms`, {
