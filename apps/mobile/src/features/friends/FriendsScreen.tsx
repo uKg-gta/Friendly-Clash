@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Clipboard, Image, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { Avatar, Button, Card, Screen } from '@/components';
@@ -71,7 +71,15 @@ export function FriendsScreen() {
   const [invitingFriendId, setInvitingFriendId] = useState<string | null>(null);
   const [inviteRoomCode, setInviteRoomCode] = useState('');
   const [friendCode, setFriendCode] = useState(profile?.friend_code ?? '');
+  const [copiedCode, setCopiedCode] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const friendIds = useMemo(
     () => connections.filter((item) => item.status === 'accepted').map((item) => item.user_id),
@@ -218,6 +226,14 @@ export function FriendsScreen() {
     }
   };
 
+  const copyFriendCode = () => {
+    if (!friendCode) return;
+    Clipboard.setString(friendCode);
+    setCopiedCode(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedCode(false), 2000);
+  };
+
   const shareInvite = async () => {
     if (!friendCode || !profile) return;
     const message = [
@@ -344,13 +360,17 @@ export function FriendsScreen() {
 
       <Card featured style={styles.inviteCard}>
         <Text style={styles.sectionTitle}>Your friend code</Text>
-        <View style={styles.codeBox}>
-          <Text selectable style={styles.code}>
-            {friendCode || '••••••••••••••••'}
-          </Text>
+        <View style={styles.codeRow}>
+          <View style={styles.codeBox}>
+            <Text selectable style={styles.code}>
+              {friendCode || '••••••••••••••••'}
+            </Text>
+          </View>
+          <Button variant="secondary" style={styles.copyButton} onPress={copyFriendCode} disabled={!friendCode}>
+            {copiedCode ? 'Copied' : 'Copy'}
+          </Button>
         </View>
-        <Text style={styles.muted}>Share your code so friends can find you.</Text>
-        <Button onPress={() => void shareInvite()} disabled={!friendCode}>
+        <Button style={styles.inviteButton} onPress={() => void shareInvite()} disabled={!friendCode}>
           Invite friends
         </Button>
       </Card>
@@ -691,7 +711,8 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_800ExtraBold',
   },
   inviteItemCard: { gap: spacing[2], borderColor: colors.gold },
-  inviteCard: { gap: spacing[3] },
+  inviteCard: { gap: spacing[2], padding: spacing[3] },
+  codeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing[2] },
   leaderboardCard: { gap: spacing[3] },
   leaderboardRow: {
     minHeight: 52,
@@ -735,15 +756,20 @@ const styles = StyleSheet.create({
   leaderboardStreak: { color: colors.gold, fontSize: typography.size.xs, fontFamily: 'Manrope_800ExtraBold' },
   searchCard: { gap: spacing[3] },
   codeBox: {
-    paddingVertical: spacing[3],
-    paddingHorizontal: spacing[4],
+    flex: 1,
+    minHeight: 42,
+    justifyContent: 'center',
+    paddingVertical: spacing[2],
+    paddingHorizontal: spacing[3],
     borderRadius: radii.control,
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.goldBorder,
     alignItems: 'center',
   },
-  code: { color: colors.gold, fontSize: 22, letterSpacing: 2, fontWeight: '800', fontFamily: 'Manrope_800ExtraBold' },
+  code: { color: colors.gold, fontSize: 16, letterSpacing: 1.5, fontWeight: '800', fontFamily: 'Manrope_800ExtraBold' },
+  copyButton: { minHeight: 42, paddingHorizontal: spacing[3] },
+  inviteButton: { minHeight: 44 },
   muted: { color: colors.textMuted, fontSize: typography.size.sm, lineHeight: 21, fontFamily: 'Manrope_400Regular' },
   input: {
     minHeight: 50,
