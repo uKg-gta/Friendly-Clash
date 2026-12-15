@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
   Pressable,
@@ -23,7 +23,7 @@ import {
   type LudoRuleset,
   type ServerPayload,
 } from '@friendly-clash/protocol';
-import { Button, Card, Chip, ComingSoonControl, EmptyCollection, Screen } from '@/components';
+import { Button, Card, Chip, ComingSoonControl, Screen } from '@/components';
 import { featureAvailability } from '@/features/featureAvailability';
 import { useAudioPlayer } from 'expo-audio';
 import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
@@ -33,9 +33,7 @@ import { UnoGameScreen } from './UnoGameScreen';
 import { CarromGameScreen } from './CarromGameScreen';
 import { extractDiceRollFromEvents, type DiceRollRecord } from './diceRollHelper';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
-import { useLowDataMode } from '@/context/LowDataModeContext';
 import { supabase } from '@/lib/supabase';
-import type { LiveCircleRoom } from '@/lib/database.types';
 import { buildRoomShareMessage } from '@/lib/notifications-helper';
 import { runtimeConfig } from '@/lib/runtime-config';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -46,7 +44,6 @@ type LobbySnapshot = LobbyView;
 
 export function RoomsScreen() {
   const { session, profile } = useAuth();
-  const { refreshIntervalMs } = useLowDataMode();
   const routeParams = useLocalSearchParams<{ mode?: string; code?: string; game?: string }>();
   const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
   const [hostGame, setHostGame] = useState<'ludo' | 'uno' | 'carrom'>(
@@ -60,8 +57,6 @@ export function RoomsScreen() {
   const [hostCarromRuleset, setHostCarromRuleset] = useState<'classic' | 'freestyle'>('classic');
   const [hostAllowSpectators, setHostAllowSpectators] = useState(true);
   const [hostVisibility, setHostVisibility] = useState<'friends' | 'invite_only'>('friends');
-  const [liveRooms, setLiveRooms] = useState<LiveCircleRoom[]>([]);
-  const [loadingLiveRooms, setLoadingLiveRooms] = useState(false);
   useEffect(() => {
     if (routeParams.mode === 'host' || routeParams.mode === 'join') setGamesMode(routeParams.mode);
     if (routeParams.game === 'carrom' && featureAvailability.carrom) setHostGame('carrom');
@@ -427,25 +422,6 @@ export function RoomsScreen() {
     return () => clearTimeout(timeout);
   }, [latestInteraction]);
 
-  const refreshLiveRooms = useCallback(async () => {
-    if (!session?.user.id || roomRef.current) return;
-    setLoadingLiveRooms(true);
-    try {
-      const { data, error: rpcError } = await supabase.rpc('get_friends_live_rooms');
-      if (!rpcError && Array.isArray(data)) setLiveRooms(data);
-    } finally {
-      setLoadingLiveRooms(false);
-    }
-  }, [session?.user.id]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void refreshLiveRooms();
-      const timer = setInterval(() => void refreshLiveRooms(), refreshIntervalMs);
-      return () => clearInterval(timer);
-    }, [refreshLiveRooms, refreshIntervalMs]),
-  );
-
   useEffect(() => {
     if (!room || !lobby || !session?.user.id) return;
     const activity = lobby.phase === 'playing' ? 'in_match' : 'in_lobby';
@@ -480,9 +456,7 @@ export function RoomsScreen() {
       <View style={styles.header}>
         <Text style={styles.eyebrow}>THE PLAYGROUND</Text>
         <Text style={styles.title}>Game Rooms</Text>
-        <Text style={styles.muted}>
-          Host a private Ludo, UNO, or Carrom room, or join with a code shared by your circle.
-        </Text>
+        <Text style={styles.muted}>Host a room or join with a code shared by your circle.</Text>
       </View>
 
       {!room ? (
@@ -610,7 +584,6 @@ export function RoomsScreen() {
                         style={[styles.ruleTile, hostRuleset === 'classic' && styles.ruleTileSelected]}
                       >
                         <Text style={styles.ruleTileTitle}>Classic</Text>
-                        <Text style={styles.muted}>All 4 tokens home</Text>
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
@@ -618,7 +591,6 @@ export function RoomsScreen() {
                         style={[styles.ruleTile, hostRuleset === 'quick_clash' && styles.ruleTileSelected]}
                       >
                         <Text style={styles.ruleTileTitle}>Quick Clash</Text>
-                        <Text style={styles.muted}>First 2 tokens home</Text>
                       </Pressable>
                     </View>
                   </>
@@ -632,7 +604,6 @@ export function RoomsScreen() {
                         style={[styles.ruleTile, hostCarromRuleset === 'classic' && styles.ruleTileSelected]}
                       >
                         <Text style={styles.ruleTileTitle}>Classic</Text>
-                        <Text style={styles.muted}>Black &amp; White · Queen + Cover</Text>
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
@@ -640,15 +611,10 @@ export function RoomsScreen() {
                         style={[styles.ruleTile, hostCarromRuleset === 'freestyle' && styles.ruleTileSelected]}
                       >
                         <Text style={styles.ruleTileTitle}>Freestyle</Text>
-                        <Text style={styles.muted}>Points race · 29 pts to win</Text>
                       </Pressable>
                     </View>
                   </>
-                ) : (
-                  <Text style={styles.muted}>
-                    108-card deck · 7 cards dealt · Same-tier +2/+4 stacking · Auto-UNO · 2–10 players.
-                  </Text>
-                )}
+                ) : null}
                 <Text style={styles.optionLabel}>VISIBILITY</Text>
                 <View style={styles.chips}>
                   <Chip
@@ -665,9 +631,6 @@ export function RoomsScreen() {
                 <View style={styles.switchRow}>
                   <View style={styles.switchCopy}>
                     <Text style={styles.ruleTileTitle}>Allow spectators</Text>
-                    <Text style={styles.muted}>
-                      When off, only seated players can connect and spectators are blocked.
-                    </Text>
                   </View>
                   <Switch
                     accessibilityLabel="Allow spectators"
@@ -687,68 +650,6 @@ export function RoomsScreen() {
                   Create Private Room
                 </Button>
               </Card>
-
-              <View style={styles.liveSection}>
-                <View style={styles.liveHeader}>
-                  <Text style={styles.optionLabel}>LIVE IN YOUR CIRCLE</Text>
-                  <Text style={styles.liveCount}>{liveRooms.length} open</Text>
-                </View>
-                {loadingLiveRooms && liveRooms.length === 0 ? (
-                  <ActivityIndicator color={colors.gold} />
-                ) : liveRooms.length === 0 ? (
-                  <EmptyCollection
-                    title="No live rooms right now"
-                    description="When accepted friends host a Friends circle room, it appears here so you can join in one tap."
-                  />
-                ) : (
-                  liveRooms.map((item) => {
-                    const canJoinAsPlayer = item.phase === 'lobby' && item.player_count < item.max_players;
-                    return (
-                      <Card key={item.room_code} style={styles.liveRoomCard}>
-                        <View style={styles.liveRoomTop}>
-                          <Text style={styles.ruleTileTitle}>{item.host_display_name}'s table</Text>
-                          <Text style={styles.gameTag}>
-                            {item.game === 'uno'
-                              ? 'UNO'
-                              : item.game === 'carrom'
-                                ? item.ruleset === 'freestyle'
-                                  ? 'CARROM · FREESTYLE'
-                                  : 'CARROM'
-                                : item.ruleset === 'quick_clash'
-                                  ? 'QUICK CLASH'
-                                  : 'CLASSIC'}
-                          </Text>
-                        </View>
-                        <Text style={styles.muted}>
-                          @{item.host_username} · {item.player_count}/{item.max_players} players ·{' '}
-                          {item.phase === 'lobby' ? 'Waiting in lobby' : 'Match in progress'}
-                        </Text>
-                        <View style={styles.modeSwitch}>
-                          {canJoinAsPlayer ? (
-                            <Button
-                              style={styles.modeButton}
-                              disabled={busy || !client || !session}
-                              onPress={() => void joinRoom(false, item.room_code)}
-                            >
-                              Join Table
-                            </Button>
-                          ) : null}
-                          {item.allow_spectators ? (
-                            <Button
-                              style={styles.modeButton}
-                              variant="secondary"
-                              disabled={busy || !client || !session}
-                              onPress={() => void joinRoom(true, item.room_code)}
-                            >
-                              Watch
-                            </Button>
-                          ) : null}
-                        </View>
-                      </Card>
-                    );
-                  })
-                )}
-              </View>
             </>
           ) : (
             <Card style={styles.card}>
@@ -1353,11 +1254,6 @@ const styles = StyleSheet.create({
   },
   ruleTileSelected: { borderColor: colors.gold, backgroundColor: 'rgba(242,193,78,0.12)' },
   ruleTileTitle: { color: colors.text, fontSize: typography.size.sm, fontFamily: 'Manrope_800ExtraBold' },
-  liveSection: { gap: spacing[2] },
-  liveHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  liveCount: { color: colors.textMuted, fontSize: typography.size.xs, fontFamily: 'Manrope_600SemiBold' },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[3] },
   switchCopy: { flex: 1, gap: 2 },
-  liveRoomCard: { gap: spacing[2] },
-  liveRoomTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
 });
