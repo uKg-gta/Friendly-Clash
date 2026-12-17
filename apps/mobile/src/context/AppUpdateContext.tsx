@@ -267,8 +267,7 @@ export function AppUpdateProvider({ children }: { readonly children: ReactNode }
             <Text style={styles.eyebrow}>UI UPDATE READY</Text>
             <Text style={styles.title}>Quick update downloaded</Text>
             <Text style={styles.notes}>
-              A lightweight update is ready to apply without downloading a full APK. Restart Friendly Clash to use the
-              latest fixes.
+              A lightweight update is ready to apply without downloading a full APK. Restart Friendly Clash to apply it.
             </Text>
             <View style={styles.actions}>
               <Button onPress={() => void applyOtaUpdate()}>Restart Now</Button>
