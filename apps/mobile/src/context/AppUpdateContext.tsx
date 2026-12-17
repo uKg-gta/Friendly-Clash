@@ -51,6 +51,13 @@ export function AppUpdateProvider({ children }: { readonly children: ReactNode }
   const [otaModalVisible, setOtaModalVisible] = useState(false);
   const dismissedVersionRef = useRef<number | null>(null);
 
+  const checkOtaInBackground = useCallback(async () => {
+    const otaResult = await checkAndFetchOtaUpdate();
+    if (otaResult.status !== 'downloaded') return;
+    setOtaReady(true);
+    setOtaModalVisible(true);
+  }, []);
+
   const checkNow = useCallback(async (options?: { readonly silent?: boolean }) => {
     setChecking(true);
     if (!options?.silent) setCheckError(null);
@@ -66,27 +73,15 @@ export function AppUpdateProvider({ children }: { readonly children: ReactNode }
       } else if (result.status === 'up_to_date') {
         setAvailableUpdate(null);
         setCheckError(null);
-        const otaResult = await checkAndFetchOtaUpdate();
-        if (otaResult.status === 'downloaded') {
-          setOtaReady(true);
-          setOtaModalVisible(true);
-        } else if (otaResult.status === 'error' && !options?.silent) {
-          setCheckError(otaResult.reason);
-        }
-      } else {
-        const otaResult = await checkAndFetchOtaUpdate();
-        if (otaResult.status === 'downloaded') {
-          setOtaReady(true);
-          setOtaModalVisible(true);
-          setCheckError(null);
-        } else if (!options?.silent) {
-          setCheckError(result.reason);
-        }
+        // Keep the native APK check primary; OTA downloads must not hold up the settings UI.
+        void checkOtaInBackground();
+      } else if (!options?.silent) {
+        setCheckError(result.reason);
       }
     } finally {
       setChecking(false);
     }
-  }, []);
+  }, [checkOtaInBackground]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;

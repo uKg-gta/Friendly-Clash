@@ -1,0 +1,68 @@
+name: Publish OTA UI Update (Expo Updates)
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: EAS Update channel to publish to
+        type: choice
+        options:
+          - preview
+          - production
+        default: preview
+        required: true
+      message:
+        description: Update message shown in Expo dashboards
+        type: string
+        default: UI and gameplay update
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish-ota:
+    name: Publish Android OTA UI update
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared workspace packages
+        working-directory: apps/mobile
+        run: node scripts/build-workspace-packages.mjs
+
+      - name: Verify Expo authentication
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add EXPO_TOKEN under GitHub repository Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          npx --yes eas-cli@28.2.0 whoami
+
+      - name: Publish Android OTA update
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          OTA_CHANNEL: ${{ inputs.channel }}
+          OTA_MESSAGE: ${{ inputs.message }}
+        run: |
+          npx --yes eas-cli@28.2.0 update \
+            --branch "$OTA_CHANNEL" \
+            --platform android \
+            --message "$OTA_MESSAGE" \
+            --non-interactive
