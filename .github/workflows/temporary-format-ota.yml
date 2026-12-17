@@ -1,0 +1,44 @@
+name: Temporary OTA Context Formatter
+
+on:
+  push:
+    branches:
+      - feat/expo-updates-ota
+
+permissions:
+  contents: write
+
+jobs:
+  format-ota-context:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/expo-updates-ota
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install repository dependencies
+        run: npm ci
+
+      - name: Format OTA context with repository Prettier
+        run: npx prettier --write apps/mobile/src/context/AppUpdateContext.tsx
+
+      - name: Commit formatted source when changed
+        shell: bash
+        run: |
+          if git diff --quiet -- apps/mobile/src/context/AppUpdateContext.tsx; then
+            echo "The OTA context was already formatted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/mobile/src/context/AppUpdateContext.tsx
+          git commit -m "style(mobile): apply Prettier to OTA update context"
+          git push origin HEAD:feat/expo-updates-ota
