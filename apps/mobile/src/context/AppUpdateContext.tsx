@@ -13,6 +13,7 @@ import {
   type ApkDownloadProgress,
   type AppUpdateInfo,
 } from '@/lib/app-updater';
+import { checkAndFetchOtaUpdate, reloadToApplyOtaUpdate } from '@/lib/ota-updates';
 import { colors, radii, spacing, typography } from '@/theme';
 
 type DownloadState = 'idle' | 'downloading' | 'permission_required' | 'error';
@@ -27,8 +28,10 @@ type AppUpdateContextValue = {
   readonly downloadState: DownloadState;
   readonly downloadProgress: ApkDownloadProgress | null;
   readonly downloadError: string | null;
+  readonly otaReady: boolean;
   readonly checkNow: (options?: { readonly silent?: boolean }) => Promise<void>;
   readonly openUpdateModal: () => void;
+  readonly applyOtaUpdate: () => Promise<void>;
 };
 
 const AppUpdateContext = createContext<AppUpdateContextValue | null>(null);
@@ -44,30 +47,44 @@ export function AppUpdateProvider({ children }: { readonly children: ReactNode }
   const [downloadState, setDownloadState] = useState<DownloadState>('idle');
   const [downloadProgress, setDownloadProgress] = useState<ApkDownloadProgress | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [otaReady, setOtaReady] = useState(false);
+  const [otaModalVisible, setOtaModalVisible] = useState(false);
   const dismissedVersionRef = useRef<number | null>(null);
 
-  const checkNow = useCallback(async (options?: { readonly silent?: boolean }) => {
-    setChecking(true);
-    if (!options?.silent) setCheckError(null);
-    try {
-      const result = await checkForInstalledAppUpdate();
-      setLastCheckedAt(Date.now());
-      if (result.status === 'update_available') {
-        setAvailableUpdate(result.update);
-        setCheckError(null);
-        if (!options?.silent || dismissedVersionRef.current !== result.update.versionCode) {
-          setModalVisible(true);
-        }
-      } else if (result.status === 'up_to_date') {
-        setAvailableUpdate(null);
-        setCheckError(null);
-      } else if (!options?.silent) {
-        setCheckError(result.reason);
-      }
-    } finally {
-      setChecking(false);
-    }
+  const checkOtaInBackground = useCallback(async () => {
+    const otaResult = await checkAndFetchOtaUpdate();
+    if (otaResult.status !== 'downloaded') return;
+    setOtaReady(true);
+    setOtaModalVisible(true);
   }, []);
+
+  const checkNow = useCallback(
+    async (options?: { readonly silent?: boolean }) => {
+      setChecking(true);
+      if (!options?.silent) setCheckError(null);
+      try {
+        const result = await checkForInstalledAppUpdate();
+        setLastCheckedAt(Date.now());
+        if (result.status === 'update_available') {
+          setAvailableUpdate(result.update);
+          setCheckError(null);
+          if (!options?.silent || dismissedVersionRef.current !== result.update.versionCode) {
+            setModalVisible(true);
+          }
+        } else if (result.status === 'up_to_date') {
+          setAvailableUpdate(null);
+          setCheckError(null);
+          // Keep the native APK check primary; OTA downloads must not hold up the settings UI.
+          void checkOtaInBackground();
+        } else if (!options?.silent) {
+          setCheckError(result.reason);
+        }
+      } finally {
+        setChecking(false);
+      }
+    },
+    [checkOtaInBackground],
+  );
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -116,8 +133,15 @@ export function AppUpdateProvider({ children }: { readonly children: ReactNode }
     if (availableUpdate) {
       setDownloadError(null);
       setModalVisible(true);
+    } else if (otaReady) {
+      setOtaModalVisible(true);
     }
-  }, [availableUpdate]);
+  }, [availableUpdate, otaReady]);
+
+  const applyOtaUpdate = useCallback(async () => {
+    setOtaModalVisible(false);
+    await reloadToApplyOtaUpdate();
+  }, []);
 
   const value = useMemo<AppUpdateContextValue>(
     () => ({
@@ -130,10 +154,13 @@ export function AppUpdateProvider({ children }: { readonly children: ReactNode }
       downloadState,
       downloadProgress,
       downloadError,
+      otaReady,
       checkNow,
       openUpdateModal,
+      applyOtaUpdate,
     }),
     [
+      applyOtaUpdate,
       availableUpdate,
       checkError,
       checkNow,
@@ -145,6 +172,7 @@ export function AppUpdateProvider({ children }: { readonly children: ReactNode }
       downloadState,
       lastCheckedAt,
       openUpdateModal,
+      otaReady,
     ],
   );
 
@@ -227,6 +255,30 @@ export function AppUpdateProvider({ children }: { readonly children: ReactNode }
               </View>
             </View>
           ) : null}
+        </View>
+      </Modal>
+      <Modal
+        visible={otaModalVisible && otaReady && availableUpdate === null}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setOtaModalVisible(false)}
+      >
+        <View style={styles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOtaModalVisible(false)} />
+          <View style={styles.card}>
+            <Text style={styles.eyebrow}>UI UPDATE READY</Text>
+            <Text style={styles.title}>Quick update downloaded</Text>
+            <Text style={styles.notes}>
+              A lightweight update is ready to apply without downloading a full APK. Restart Friendly Clash to apply it.
+            </Text>
+            <View style={styles.actions}>
+              <Button onPress={() => void applyOtaUpdate()}>Restart Now</Button>
+              <Button variant="secondary" onPress={() => setOtaModalVisible(false)}>
+                Later
+              </Button>
+            </View>
+          </View>
         </View>
       </Modal>
     </AppUpdateContext.Provider>
