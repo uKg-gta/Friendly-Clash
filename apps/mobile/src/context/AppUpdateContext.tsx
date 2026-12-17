@@ -58,30 +58,33 @@ export function AppUpdateProvider({ children }: { readonly children: ReactNode }
     setOtaModalVisible(true);
   }, []);
 
-  const checkNow = useCallback(async (options?: { readonly silent?: boolean }) => {
-    setChecking(true);
-    if (!options?.silent) setCheckError(null);
-    try {
-      const result = await checkForInstalledAppUpdate();
-      setLastCheckedAt(Date.now());
-      if (result.status === 'update_available') {
-        setAvailableUpdate(result.update);
-        setCheckError(null);
-        if (!options?.silent || dismissedVersionRef.current !== result.update.versionCode) {
-          setModalVisible(true);
+  const checkNow = useCallback(
+    async (options?: { readonly silent?: boolean }) => {
+      setChecking(true);
+      if (!options?.silent) setCheckError(null);
+      try {
+        const result = await checkForInstalledAppUpdate();
+        setLastCheckedAt(Date.now());
+        if (result.status === 'update_available') {
+          setAvailableUpdate(result.update);
+          setCheckError(null);
+          if (!options?.silent || dismissedVersionRef.current !== result.update.versionCode) {
+            setModalVisible(true);
+          }
+        } else if (result.status === 'up_to_date') {
+          setAvailableUpdate(null);
+          setCheckError(null);
+          // Keep the native APK check primary; OTA downloads must not hold up the settings UI.
+          void checkOtaInBackground();
+        } else if (!options?.silent) {
+          setCheckError(result.reason);
         }
-      } else if (result.status === 'up_to_date') {
-        setAvailableUpdate(null);
-        setCheckError(null);
-        // Keep the native APK check primary; OTA downloads must not hold up the settings UI.
-        void checkOtaInBackground();
-      } else if (!options?.silent) {
-        setCheckError(result.reason);
+      } finally {
+        setChecking(false);
       }
-    } finally {
-      setChecking(false);
-    }
-  }, [checkOtaInBackground]);
+    },
+    [checkOtaInBackground],
+  );
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
