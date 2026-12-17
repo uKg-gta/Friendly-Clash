@@ -155,3 +155,16 @@ test('withApkUpdater plugin loads as CommonJS function and injects Android insta
   assert.match(pluginSource, /ACTION_MANAGE_UNKNOWN_APP_SOURCES/);
   assert.match(pluginSource, /application\/vnd\.android\.package-archive/);
 });
+
+test('Expo Updates OTA config is wired in app.json and eas.json', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { URL } = await import('node:url');
+  const appConfig = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  const easConfig = JSON.parse(readFileSync(new URL('../eas.json', import.meta.url), 'utf8'));
+
+  assert.equal(appConfig.expo.updates.enabled, true);
+  assert.equal(appConfig.expo.updates.url, `https://u.expo.dev/${appConfig.expo.extra.eas.projectId}`);
+  assert.deepEqual(appConfig.expo.runtimeVersion, { policy: 'fingerprint' });
+  assert.equal(easConfig.build.preview.channel, 'preview');
+  assert.equal(easConfig.build.production.channel, 'production');
+});

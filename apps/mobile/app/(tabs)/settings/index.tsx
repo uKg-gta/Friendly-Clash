@@ -31,7 +31,9 @@ export default function SettingsScreen() {
     lastCheckedAt,
     checkError,
     checkNow,
+    otaReady,
     openUpdateModal,
+    applyOtaUpdate,
   } = useAppUpdate();
   const [roomInviteAlerts, setRoomInviteAlerts] = useState(true);
   const [shareActivity, setShareActivity] = useState(profile?.share_activity ?? true);
@@ -207,13 +209,17 @@ export default function SettingsScreen() {
             Installed: v{currentVersion} · Build {currentVersionCode}
             {availableUpdate
               ? ` · Update available (Build ${availableUpdate.versionCode})`
-              : lastCheckedAt && !checkError
-                ? ' · Up to date'
-                : ''}
+              : otaReady
+                ? ' · UI update ready'
+                : lastCheckedAt && !checkError
+                  ? ' · Up to date'
+                  : ''}
           </Text>
           {checkError ? <Text style={styles.error}>{checkError}</Text> : null}
           {availableUpdate ? (
             <Button onPress={openUpdateModal}>{`Install Build ${availableUpdate.versionCode}`}</Button>
+          ) : otaReady ? (
+            <Button onPress={() => void applyOtaUpdate()}>Restart to apply UI update</Button>
           ) : (
             <Button variant="secondary" disabled={checkingUpdate} onPress={() => void checkNow({ silent: false })}>
               {checkingUpdate ? 'Checking for updates…' : 'Check for updates'}
