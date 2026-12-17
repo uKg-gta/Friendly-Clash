@@ -1,0 +1,44 @@
+name: Temporary OTA Dependency and Test Verification
+
+on:
+  push:
+    branches:
+      - feat/expo-updates-ota
+
+permissions:
+  contents: write
+
+jobs:
+  verify-ota-lock-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/expo-updates-ota
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Regenerate lockfile with npm install
+        run: npm install
+
+      - name: Run standalone app updater tests
+        run: node --experimental-strip-types --test apps/mobile/test/app-updater.test.js
+
+      - name: Commit npm-generated lockfile when changed
+        shell: bash
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "npm install confirmed the committed package-lock.json is current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "chore: regenerate npm lockfile for Expo Updates"
+          git push origin HEAD:feat/expo-updates-ota
