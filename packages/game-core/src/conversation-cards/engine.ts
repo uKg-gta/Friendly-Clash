@@ -128,7 +128,7 @@ export const conversationCardsGame: GameModule<
       options.ruleset === 'round_robin' ? 'round_robin' : DEFAULT_CONVERSATION_RULESET;
 
     const hostId = options.hostId && ids.has(options.hostId) ? options.hostId : options.players[0]!.id;
-    const rng: RandomSource = options.rng ?? Math.random;
+    const rng: RandomSource = options.rng ?? (() => 0.5);
     const deck = buildShuffledConversationDeck(packId, intensity, rng);
     const firstCard = deck[0] ?? null;
 
