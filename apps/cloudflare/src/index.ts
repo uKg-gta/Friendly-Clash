@@ -4,15 +4,36 @@ import type { DeadLetterResultRecord } from './result-outbox.js';
 import { parseAdminRequestHeaders, verifyAdminRequest } from './result-signature.js';
 import { createLiveKitAccessToken, parseLiveKitConfig, type LiveKitEnvLike } from './livekit-token.js';
 
+type ConversationPackId =
+  | 'deep_talks'
+  | 'getting_to_know'
+  | 'friendship'
+  | 'relationships'
+  | 'would_you_rather'
+  | 'midnight_talks';
+type ConversationIntensityFilter = 'all' | 'light' | 'medium' | 'deep';
+
+const CONVERSATION_PACKS = new Set<string>([
+  'deep_talks',
+  'getting_to_know',
+  'friendship',
+  'relationships',
+  'would_you_rather',
+  'midnight_talks',
+]);
+const CONVERSATION_INTENSITIES = new Set<string>(['all', 'light', 'medium', 'deep']);
+
 type RoomInitOptions = {
   roomCode: string;
   matchId: string;
   host: PlayerIdentity;
-  gameId?: 'ludo' | 'uno' | 'carrom';
+  gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards';
   maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
-  ruleset?: 'classic' | 'quick_clash' | 'freestyle';
+  ruleset?: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin';
   allowSpectators?: boolean;
+  packId?: ConversationPackId;
+  intensity?: ConversationIntensityFilter;
 };
 
 type RoomStub = {
@@ -217,11 +238,13 @@ export default {
       if (!bodyResult.ok) {
         return json({ error: bodyResult.error }, bodyResult.status);
       }
-      let gameId: 'ludo' | 'uno' | 'carrom' | undefined;
+      let gameId: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | undefined;
       let maxPlayers: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | undefined;
       let turnTimerSeconds: 0 | 30 | 45 | 60 | 90 | undefined;
-      let ruleset: 'classic' | 'quick_clash' | 'freestyle' | undefined;
+      let ruleset: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin' | undefined;
       let allowSpectators: boolean | undefined;
+      let packId: ConversationPackId | undefined;
+      let intensity: ConversationIntensityFilter | undefined;
       if (bodyResult.rawBody.trim().length > 0) {
         let parsed: unknown;
         try {
@@ -235,14 +258,19 @@ export default {
         const input = parsed as Record<string, unknown>;
         const requestedGame = input.game ?? input.gameId;
         if (requestedGame !== undefined) {
-          if (requestedGame !== 'ludo' && requestedGame !== 'uno' && requestedGame !== 'carrom') {
-            return json({ error: 'Choose a supported game (ludo, uno, or carrom).' }, 400);
+          if (
+            requestedGame !== 'ludo' &&
+            requestedGame !== 'uno' &&
+            requestedGame !== 'carrom' &&
+            requestedGame !== 'conversation_cards'
+          ) {
+            return json({ error: 'Choose a supported game (ludo, uno, carrom, or conversation_cards).' }, 400);
           }
           gameId = requestedGame;
         }
         const effectiveGame = gameId ?? 'ludo';
         if (input.maxPlayers !== undefined) {
-          const maxAllowed = effectiveGame === 'uno' ? 10 : 4;
+          const maxAllowed = effectiveGame === 'uno' || effectiveGame === 'conversation_cards' ? 10 : 4;
           const invalidCarromCount = effectiveGame === 'carrom' && input.maxPlayers !== 2 && input.maxPlayers !== 4;
           if (
             typeof input.maxPlayers !== 'number' ||
@@ -254,7 +282,7 @@ export default {
             return json(
               {
                 error:
-                  effectiveGame === 'uno'
+                  effectiveGame === 'uno' || effectiveGame === 'conversation_cards'
                     ? 'Choose a player limit between 2 and 10.'
                     : effectiveGame === 'carrom'
                       ? 'Choose a player limit of 2 or 4 for Carrom.'
@@ -281,25 +309,41 @@ export default {
           const validRuleset =
             effectiveGame === 'carrom'
               ? input.ruleset === 'classic' || input.ruleset === 'freestyle'
-              : input.ruleset === 'classic' || input.ruleset === 'quick_clash';
+              : effectiveGame === 'conversation_cards'
+                ? input.ruleset === 'group_discussion' || input.ruleset === 'round_robin'
+                : input.ruleset === 'classic' || input.ruleset === 'quick_clash';
           if (!validRuleset) {
             return json(
               {
                 error:
                   effectiveGame === 'carrom'
                     ? 'Choose classic or freestyle ruleset for Carrom.'
-                    : 'Choose classic or quick_clash ruleset.',
+                    : effectiveGame === 'conversation_cards'
+                      ? 'Choose group_discussion or round_robin mode for Conversation Cards.'
+                      : 'Choose classic or quick_clash ruleset.',
               },
               400,
             );
           }
-          ruleset = input.ruleset as 'classic' | 'quick_clash' | 'freestyle';
+          ruleset = input.ruleset as 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin';
         }
         if (input.allowSpectators !== undefined) {
           if (typeof input.allowSpectators !== 'boolean') {
             return json({ error: 'allowSpectators must be true or false.' }, 400);
           }
           allowSpectators = input.allowSpectators;
+        }
+        if (input.packId !== undefined) {
+          if (typeof input.packId !== 'string' || !CONVERSATION_PACKS.has(input.packId)) {
+            return json({ error: 'Choose a valid conversation pack.' }, 400);
+          }
+          packId = input.packId as ConversationPackId;
+        }
+        if (input.intensity !== undefined) {
+          if (typeof input.intensity !== 'string' || !CONVERSATION_INTENSITIES.has(input.intensity)) {
+            return json({ error: 'Choose a valid intensity filter.' }, 400);
+          }
+          intensity = input.intensity as ConversationIntensityFilter;
         }
       }
 
@@ -315,6 +359,8 @@ export default {
         ...(turnTimerSeconds !== undefined ? { turnTimerSeconds } : {}),
         ...(ruleset !== undefined ? { ruleset } : {}),
         ...(allowSpectators !== undefined ? { allowSpectators } : {}),
+        ...(packId !== undefined ? { packId } : {}),
+        ...(intensity !== undefined ? { intensity } : {}),
       });
       return json({ roomCode });
     }

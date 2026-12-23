@@ -1,13 +1,14 @@
 /**
  * Central availability flags for redesigned UI features.
  * Phase 9B2 features are backed by Supabase + Cloudflare Worker implementations.
- * Phase 10 voiceChat, Phase 12 UNO, and Phase 13 Carrom are now enabled; keep moreGames false for future games.
+ * Phase 10 voiceChat, Phase 12 UNO, Phase 13 Carrom, and Phase 14 Conversation Cards are now enabled; keep moreGames false for future games.
  */
 export const featureAvailability = {
   quickClash: true,
   roomSpectatorRestrictions: true,
   uno: true,
   carrom: true,
+  conversationCards: true,
   moreGames: false,
   liveCircleRooms: true,
   inviteToRoom: true,

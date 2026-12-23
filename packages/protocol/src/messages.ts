@@ -1,13 +1,24 @@
 import type {
   CarromEvent,
   CarromPublicView,
+  ConversationCardsEvent,
+  ConversationCardsPublicView,
+  ConversationIntensityFilter,
+  ConversationPackId,
   LudoEvent,
   LudoPublicView,
   UnoColor,
   UnoEvent,
   UnoPublicView,
 } from '@friendly-clash/game-core';
-export type { CarromRuleset, LudoRuleset, UnoColor } from '@friendly-clash/game-core';
+export type {
+  CarromRuleset,
+  ConversationCardsRuleset,
+  ConversationIntensityFilter,
+  ConversationPackId,
+  LudoRuleset,
+  UnoColor,
+} from '@friendly-clash/game-core';
 import type {
   LobbyView,
   PlayerLimit,
@@ -34,7 +45,16 @@ export type {
 } from '@friendly-clash/room-core';
 
 const UNO_COLORS_SET = new Set<string>(['red', 'yellow', 'green', 'blue']);
-const ROOM_RULESETS_SET = new Set<string>(['classic', 'quick_clash', 'freestyle']);
+const ROOM_RULESETS_SET = new Set<string>(['classic', 'quick_clash', 'freestyle', 'group_discussion', 'round_robin']);
+const CONVERSATION_PACKS_SET = new Set<string>([
+  'deep_talks',
+  'getting_to_know',
+  'friendship',
+  'relationships',
+  'would_you_rather',
+  'midnight_talks',
+]);
+const CONVERSATION_INTENSITIES_SET = new Set<string>(['all', 'light', 'medium', 'deep']);
 
 export type ClientMessage =
   | { readonly type: 'sync' }
@@ -45,6 +65,8 @@ export type ClientMessage =
       readonly turnTimerSeconds: 0 | 30 | 45 | 60 | 90;
       readonly ruleset?: RoomRuleset;
       readonly allowSpectators?: boolean;
+      readonly packId?: ConversationPackId;
+      readonly intensity?: ConversationIntensityFilter;
     }
   | { readonly type: 'start' }
   | {
@@ -146,7 +168,11 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
           value.turnTimerSeconds === 60 ||
           value.turnTimerSeconds === 90) &&
         (value.ruleset === undefined || (typeof value.ruleset === 'string' && ROOM_RULESETS_SET.has(value.ruleset))) &&
-        (value.allowSpectators === undefined || typeof value.allowSpectators === 'boolean')
+        (value.allowSpectators === undefined || typeof value.allowSpectators === 'boolean') &&
+        (value.packId === undefined ||
+          (typeof value.packId === 'string' && CONVERSATION_PACKS_SET.has(value.packId))) &&
+        (value.intensity === undefined ||
+          (typeof value.intensity === 'string' && CONVERSATION_INTENSITIES_SET.has(value.intensity)))
       ) {
         return {
           type: 'set_options',
@@ -154,6 +180,8 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
           turnTimerSeconds: value.turnTimerSeconds,
           ...(value.ruleset !== undefined ? { ruleset: value.ruleset as RoomRuleset } : {}),
           ...(value.allowSpectators !== undefined ? { allowSpectators: value.allowSpectators } : {}),
+          ...(value.packId !== undefined ? { packId: value.packId as ConversationPackId } : {}),
+          ...(value.intensity !== undefined ? { intensity: value.intensity as ConversationIntensityFilter } : {}),
         };
       }
       return null;
@@ -243,6 +271,47 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
             power: value.action.power,
           },
         };
+      }
+      if (value.action.type === 'next_card' || value.action.type === 'skip_card') {
+        const expectedCardId = value.action.expectedCardId;
+        if (
+          expectedCardId !== undefined &&
+          (typeof expectedCardId !== 'string' || expectedCardId.length === 0 || expectedCardId.length > 64)
+        ) {
+          return null;
+        }
+        return {
+          type: 'game_action',
+          action:
+            expectedCardId !== undefined ? { type: value.action.type, expectedCardId } : { type: value.action.type },
+        };
+      }
+      if (
+        value.action.type === 'change_pack' &&
+        typeof value.action.packId === 'string' &&
+        CONVERSATION_PACKS_SET.has(value.action.packId)
+      ) {
+        const intensity = value.action.intensity;
+        if (
+          intensity !== undefined &&
+          (typeof intensity !== 'string' || !CONVERSATION_INTENSITIES_SET.has(intensity))
+        ) {
+          return null;
+        }
+        return {
+          type: 'game_action',
+          action:
+            intensity !== undefined
+              ? {
+                  type: 'change_pack',
+                  packId: value.action.packId as ConversationPackId,
+                  intensity: intensity as ConversationIntensityFilter,
+                }
+              : { type: 'change_pack', packId: value.action.packId as ConversationPackId },
+        };
+      }
+      if (value.action.type === 'end_session' && Object.keys(value.action).length === 1) {
+        return { type: 'game_action', action: { type: 'end_session' } };
       }
       return null;
     default:
@@ -462,7 +531,58 @@ export function parseCarromGameView(value: unknown): CarromGameViewParseResult {
   return { ok: true, value: value as CarromPublicView };
 }
 
-export type { CarromEvent, LudoEvent, UnoEvent };
+export type ConversationCardsGameViewParseResult =
+  | { readonly ok: true; readonly value: ConversationCardsPublicView }
+  | { readonly ok: false; readonly message: string; readonly issues: readonly string[] };
+
+/** Validate an untrusted Conversation Cards game view payload before rendering in the client. */
+export function parseConversationCardsGameView(value: unknown): ConversationCardsGameViewParseResult {
+  const record = isRecord(value) ? value : null;
+  const issues: string[] = [];
+
+  if (!record) {
+    issues.push('game view must be a JSON object');
+  } else {
+    if (record.gameId !== 'conversation_cards') issues.push('gameId: expected "conversation_cards"');
+    if (record.ruleset !== 'group_discussion' && record.ruleset !== 'round_robin') {
+      issues.push('ruleset: expected group_discussion or round_robin');
+    }
+    if (typeof record.packId !== 'string' || !CONVERSATION_PACKS_SET.has(record.packId)) {
+      issues.push('packId: expected a valid conversation pack');
+    }
+    if (typeof record.intensity !== 'string' || !CONVERSATION_INTENSITIES_SET.has(record.intensity)) {
+      issues.push('intensity: expected a valid intensity filter');
+    }
+    if (!Array.isArray(record.players) || record.players.length < 2 || record.players.length > 10) {
+      issues.push('players: expected an array of 2 to 10 players');
+    } else {
+      record.players.forEach((player, idx) => {
+        if (!isRecord(player) || typeof player.id !== 'string') {
+          issues.push(`players[${idx}]: expected a valid player object`);
+        }
+      });
+    }
+    if (record.currentCard !== null) {
+      if (
+        !isRecord(record.currentCard) ||
+        typeof record.currentCard.id !== 'string' ||
+        typeof record.currentCard.prompt !== 'string'
+      ) {
+        issues.push('currentCard: expected null or a valid card object');
+      }
+    }
+    if (record.phase !== 'discussing' && record.phase !== 'finished') {
+      issues.push('phase: expected discussing or finished');
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, message: `Invalid Conversation Cards game view: ${issues.join('; ')}`, issues };
+  }
+  return { ok: true, value: value as ConversationCardsPublicView };
+}
+
+export type { CarromEvent, ConversationCardsEvent, LudoEvent, UnoEvent };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -1,5 +1,5 @@
 import { carromGame, ludoGame, unoGame, type CarromPlayerStats, type UnoPlayerStats } from '@friendly-clash/game-core';
-import { isCarromGameState, isUnoGameState } from './room.js';
+import { isCarromGameState, isConversationCardsGameState, isUnoGameState } from './room.js';
 import type { GameId, RoomRuleset, RoomSnapshot } from './types.js';
 
 export type MatchResultStatus = 'finished' | 'abandoned';
@@ -41,6 +41,11 @@ export function buildMatchResultPayload(
     (startedAt !== null && endedAt < startedAt)
   )
     return null;
+
+  // Conversation Cards sessions are non-competitive and never enter match results or leaderboards.
+  if (isConversationCardsGameState(snapshot.gameState)) {
+    return null;
+  }
 
   if (isUnoGameState(snapshot.gameState)) {
     const unoState = snapshot.gameState;
