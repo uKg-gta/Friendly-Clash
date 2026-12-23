@@ -100,10 +100,21 @@ export function ConversationCardsScreen({
   const chatScrollRef = useRef<ScrollView | null>(null);
 
   const voice = useVoiceChat({
-    enabled: visible,
-    roomCode: lobby?.roomCode ?? null,
-    onRequestToken: onRequestVoiceToken,
+    roomCode: visible && game.phase !== 'finished' ? (lobby?.roomCode ?? null) : null,
+    spectator,
+    fetchToken: async () => {
+      if (!onRequestVoiceToken) {
+        const err = new Error('Voice chat is unavailable in this room. Text chat remains available.') as Error & {
+          code?: string;
+        };
+        err.code = 'VOICE_NOT_CONFIGURED';
+        throw err;
+      }
+      return onRequestVoiceToken();
+    },
   });
+  const voiceConnected = voice.state.status === 'connected';
+  const voiceMuted = voice.state.muted;
 
   useEffect(() => {
     void loadFavoriteCardIds().then(setFavoriteIds);
@@ -230,7 +241,7 @@ export function ConversationCardsScreen({
 
         {activeSticker && stickerBanner ? (
           <View style={styles.stickerToast}>
-            <Image source={activeSticker.source} style={styles.stickerToastImg} resizeMode="contain" />
+            <Image source={{ uri: activeSticker.uri }} style={styles.stickerToastImg} resizeMode="contain" />
             <Text style={styles.toastText}>{stickerBanner.senderName}</Text>
           </View>
         ) : null}
@@ -311,16 +322,16 @@ export function ConversationCardsScreen({
           <Pressable
             accessibilityRole="button"
             onPress={() => {
-              if (!voice.connected) {
+              if (!voiceConnected) {
                 void voice.join();
               } else {
                 void voice.toggleMute();
               }
             }}
-            style={[styles.hudButton, voice.connected && !voice.muted && styles.hudButtonActive]}
+            style={[styles.hudButton, voiceConnected && !voiceMuted && styles.hudButtonActive]}
           >
-            <Text style={styles.hudGlyph}>{voice.connected ? (voice.muted ? '🔇' : '🎙️') : '🎧'}</Text>
-            <Text style={styles.hudLabel}>{voice.connected ? (voice.muted ? 'Muted' : 'Voice On') : 'Voice'}</Text>
+            <Text style={styles.hudGlyph}>{voiceConnected ? (voiceMuted ? '🔇' : '🎙️') : '🎧'}</Text>
+            <Text style={styles.hudLabel}>{voiceConnected ? (voiceMuted ? 'Muted' : 'Voice On') : 'Voice'}</Text>
           </Pressable>
 
           <Pressable accessibilityRole="button" onPress={() => setMoreOpen(true)} style={styles.hudButton}>
@@ -406,7 +417,7 @@ export function ConversationCardsScreen({
                       }}
                       style={styles.stickerTile}
                     >
-                      <Image source={sticker.source} style={styles.stickerImg} resizeMode="contain" />
+                      <Image source={{ uri: sticker.uri }} style={styles.stickerImg} resizeMode="contain" />
                       <Text style={styles.stickerLabel} numberOfLines={1}>
                         {sticker.label}
                       </Text>
@@ -447,7 +458,7 @@ export function ConversationCardsScreen({
                   </Pressable>
                 </View>
 
-                {voice.connected ? (
+                {voiceConnected ? (
                   <Pressable onPress={() => void voice.leave()} style={styles.secondaryAction}>
                     <Text style={styles.secondaryActionText}>Leave Voice Chat</Text>
                   </Pressable>
