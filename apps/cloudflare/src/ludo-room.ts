@@ -14,6 +14,9 @@ import {
   getLudoRuleError,
   getUnoRuleError,
   getCarromRuleError,
+  getConversationCardsRuleError,
+  type ConversationIntensityFilter,
+  type ConversationPackId,
   leavePlayer,
   setPlayerReady,
   setRoomOptions,
@@ -76,6 +79,7 @@ function errorCode(error: unknown): string {
   if (getLudoRuleError(error)) return error.code;
   if (getUnoRuleError(error)) return error.code;
   if (getCarromRuleError(error)) return error.code;
+  if (getConversationCardsRuleError(error)) return error.code;
   if (error instanceof SocialRuleError) return error.code;
   return 'ROOM_ACTION_FAILED';
 }
@@ -156,7 +160,11 @@ export class LudoRoom extends DurableObject<Env> {
           ? 'quick_clash'
           : this.snapshot.ruleset === 'freestyle'
             ? 'freestyle'
-            : 'classic';
+            : this.snapshot.ruleset === 'group_discussion'
+              ? 'group_discussion'
+              : this.snapshot.ruleset === 'round_robin'
+                ? 'round_robin'
+                : 'classic';
       const snapshotAllowSpectators =
         typeof this.snapshot.allowSpectators === 'boolean' ? this.snapshot.allowSpectators : true;
       if (
@@ -202,11 +210,13 @@ export class LudoRoom extends DurableObject<Env> {
     roomCode: string;
     matchId: string;
     host: PlayerIdentity;
-    gameId?: 'ludo' | 'uno' | 'carrom';
+    gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards';
     maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
     turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
-    ruleset?: 'classic' | 'quick_clash' | 'freestyle';
+    ruleset?: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin';
     allowSpectators?: boolean;
+    packId?: ConversationPackId;
+    intensity?: ConversationIntensityFilter;
   }): Promise<void> {
     await this.initialized;
     if (this.snapshot) throw new Error('This room code is already in use.');
@@ -343,6 +353,8 @@ export class LudoRoom extends DurableObject<Env> {
           const next = setRoomOptions(state, attachment.userId, command.maxPlayers, command.turnTimerSeconds, {
             ruleset: command.ruleset,
             allowSpectators: command.allowSpectators,
+            packId: command.packId,
+            intensity: command.intensity,
           });
           this.commit(next);
           this.publishLobby();
