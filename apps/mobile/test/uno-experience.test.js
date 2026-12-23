@@ -59,7 +59,7 @@ test('Home, Live Circle Rooms, Profile match history, and Settings reflect live 
   assert.match(home, /invitations\[0\]!\.game === 'uno'/);
   assert.doesNotMatch(home, /Pick your game/);
   assert.match(rooms, /p_game: lobby\.gameId/);
-  assert.match(rooms, /hostGame === 'uno' \? 'UNO'/);
+  assert.match(rooms, /hostGame === 'uno'\s*\?\s*'UNO'/);
   assert.doesNotMatch(rooms, /108-card deck · 7 cards dealt/);
   assert.match(profile, /if \(entry\.game === 'uno'\) return 'UNO'/);
   assert.match(profile, /cardsPlayed/);

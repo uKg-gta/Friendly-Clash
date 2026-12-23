@@ -29,6 +29,7 @@ test('Phase 9B2 enabled features are active while future Phase 10/12+ features s
     'voiceChat',
     'uno',
     'carrom',
+    'conversationCards',
   ]) {
     assert.match(flags, new RegExp(`\\b${key}: true\\b`));
   }

@@ -24,14 +24,14 @@ As of **2026-12-15**, the owner explicitly verified that **Phases 1 through 12 a
 
 Phases 13–15 remain paused until explicitly authorized by the owner.
 
-| Phase | Recorded status                                                                                                                                                                                                                                                                                            |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1–9B  | Complete — merged into `main` and verified in APK (owner-confirmed 2026-12-10).                                                                                                                                                                                                                            |
-| 9B2   | Complete — merged into `main` (PR #42), live Supabase migrations applied, Cloudflare Worker deployed, and owner-verified (2026-12-14).                                                                                                                                                                     |
-| 10    | Complete — merged into `main` (PR #43, `24afe56`), LiveKit Worker secrets configured, native transport/UI polished (PRs #45–#48), and owner-verified (2026-12-14).                                                                                                                                         |
-| 11    | Complete — backend, deep links, and Settings merged (PR #44, `945b968`); Android FCM credentials, `expo-notifications` client, token registration/unregistration, tap-to-room routing, and Settings status merged (PR #54, `2208ec9`, Build 16 / Preview #9) and owner-verified (2026-12-14). Optional `turn_alert` and `friend_online` triggers remain intentionally deferred. |
+| Phase | Recorded status                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1–9B  | Complete — merged into `main` and verified in APK (owner-confirmed 2026-12-10).                                                                                                                                                                                                                                                                                                                                                   |
+| 9B2   | Complete — merged into `main` (PR #42), live Supabase migrations applied, Cloudflare Worker deployed, and owner-verified (2026-12-14).                                                                                                                                                                                                                                                                                            |
+| 10    | Complete — merged into `main` (PR #43, `24afe56`), LiveKit Worker secrets configured, native transport/UI polished (PRs #45–#48), and owner-verified (2026-12-14).                                                                                                                                                                                                                                                                |
+| 11    | Complete — backend, deep links, and Settings merged (PR #44, `945b968`); Android FCM credentials, `expo-notifications` client, token registration/unregistration, tap-to-room routing, and Settings status merged (PR #54, `2208ec9`, Build 16 / Preview #9) and owner-verified (2026-12-14). Optional `turn_alert` and `friend_online` triggers remain intentionally deferred.                                                   |
 | 12    | Complete — UNO engine, multi-game Worker/protocol, Royal Lounge mobile UI, full-app integration, and Supabase multi-game migration merged (PRs #56–#58, `6ada84f`), live Supabase migration `20261214180000_phase12_uno_multi_game_support` applied, Cloudflare Worker v21 deployed, and **owner-verified** on Preview #10 (`preview-10-1`, Build 17, 2026-12-15). Post-release updater sorting fix merged in PR #59 (`c10fb47`). |
-| 13–15 | Paused — out of scope until explicitly authorized by the owner.                                                                                                                                                                                                                                            |
+| 13–15 | Paused — out of scope until explicitly authorized by the owner.                                                                                                                                                                                                                                                                                                                                                                   |
 
 ## History (superseded): Completion record (owner attestation 2026-12-08)
 
@@ -280,7 +280,7 @@ Acceptance criteria:
 
 ## Phase 13 — Game 3: Carrom
 
-**Owner decision required before implementation:** choose the authoritative physics approach.
+**Status:** Complete and owner-verified (2026-12-23) on Preview #13 (`preview-13-1`, Build 19). Deterministic 2D rigid-body physics engine (`Classic` + `Freestyle`), 3D/2.5D Carrom UI with slingshot aiming and shared 4-button social HUD, multi-game room/protocol/Cloudflare backend, and Supabase migration (`20261215120000_phase13_carrom_multi_game_support`) deployed to production.
 
 Acceptance criteria:
 
@@ -289,15 +289,15 @@ Acceptance criteria:
 - Add mobile board and flick interactions (retaining the shared bottom social bar).
 - Validate fairness and performance.
 
-## Phase 14 — 2-Player Games
+## Phase 14 — Game 4: Conversation Cards
 
-**Owner decision required before implementation:** owner will specify the exact 2-player game(s) and rule set when Phase 14 begins (replaces the earlier Hide & Seek plan).
+**Status:** Implemented (2026-12-23, Build 20; awaiting on-device verification). Flamingo-inspired social conversation card game for 2–10 players with 6 bundled offline packs (300 original questions across Light, Medium, and Deep tiers), Group Discussion & Round Robin modes, authoritative server deck with `expectedCardId` race guard, swipeable Royal Lounge card UI with local favorites and shared 4-button social HUD, and additive Supabase migration (`20261224120000_phase14_conversation_cards_support`) for live circle rooms and room invitations (competitive match tables untouched).
 
 Acceptance criteria:
 
-- Confirm the selected 2-player game(s), rules and visual direction with the owner before coding.
+- Confirm the selected game, rules and visual direction with the owner before coding.
 - Add pure TypeScript game-core logic, server-authoritative room/protocol handling and focused tests.
-- Add mobile UI (retaining the shared bottom social bar), reconnect behaviour and match-result/history support.
+- Add mobile UI (retaining the shared bottom social bar), reconnect behaviour and additive live-room/invite support.
 
 ## Phase 15 — Full-app testing and bug fixes
 
