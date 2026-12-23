@@ -51,12 +51,16 @@ export function ConversationCard({
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_evt, gesture) =>
-          canSwipeRef.current && Math.abs(gesture.dx) > 16 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onMoveShouldSetPanResponder: (_evt, gesture) => {
+          void _evt;
+          return canSwipeRef.current && Math.abs(gesture.dx) > 16 && Math.abs(gesture.dx) > Math.abs(gesture.dy);
+        },
         onPanResponderMove: (_evt, gesture) => {
+          void _evt;
           translateX.setValue(gesture.dx * 0.6);
         },
         onPanResponderRelease: (_evt, gesture) => {
+          void _evt;
           if (canSwipeRef.current && gesture.dx < -72) {
             Animated.timing(translateX, { toValue: -260, duration: 150, useNativeDriver: true }).start(() => {
               onSwipeNextRef.current();
