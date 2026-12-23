@@ -1,20 +1,34 @@
 import {
   CARROM_RULESETS,
+  CONVERSATION_CARDS_RULESETS,
   CarromRuleError,
+  ConversationCardsRuleError,
+  DEFAULT_CONVERSATION_INTENSITY,
+  DEFAULT_CONVERSATION_PACK,
+  DEFAULT_CONVERSATION_RULESET,
   LUDO_PLAYER_COLORS,
   LUDO_RULESETS,
   LudoRuleError,
   UnoRuleError,
   carromGame,
+  conversationCardsGame,
   findNearestValidStrikerPosition,
   getBaselineSide,
   getCarromSpectatorView,
+  getConversationCardsSpectatorView,
   getLudoSpectatorView,
   getUnoSpectatorView,
+  isConversationIntensityFilter,
+  isConversationPackId,
   ludoGame,
   unoGame,
   type CarromRuleset,
   type CarromState,
+  type ConversationCardsAction,
+  type ConversationCardsRuleset,
+  type ConversationCardsState,
+  type ConversationIntensityFilter,
+  type ConversationPackId,
   type LudoAction,
   type LudoRuleset,
   type LudoState,
@@ -50,11 +64,13 @@ export const DEFAULT_ALLOW_SPECTATORS = true;
 const LUDO_PLAYER_LIMITS = [2, 3, 4] as const;
 const CARROM_PLAYER_LIMITS = [2, 4] as const;
 const UNO_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const CONVERSATION_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
 
 export function getRoomGameId(snapshot: Pick<RoomSnapshot, 'gameId'>): GameId {
   if (snapshot.gameId === 'uno') return 'uno';
   if (snapshot.gameId === 'carrom') return 'carrom';
+  if (snapshot.gameId === 'conversation_cards') return 'conversation_cards';
   return 'ludo';
 }
 
@@ -66,18 +82,31 @@ export function isCarromGameState(state: RoomGameState | null): state is CarromS
   return Boolean(state && 'pieces' in state && 'queenState' in state);
 }
 
+export function isConversationCardsGameState(state: RoomGameState | null): state is ConversationCardsState {
+  return Boolean(state && 'deck' in state && 'packId' in state && 'currentSpeakerIndex' in state);
+}
+
 export function isLudoGameState(state: RoomGameState | null): state is LudoState {
   return Boolean(state && 'tokens' in state);
 }
 
 function isValidPlayerLimit(gameId: GameId, maxPlayers: number): maxPlayers is PlayerLimit {
   const limits: readonly number[] =
-    gameId === 'uno' ? UNO_PLAYER_LIMITS : gameId === 'carrom' ? CARROM_PLAYER_LIMITS : LUDO_PLAYER_LIMITS;
+    gameId === 'uno'
+      ? UNO_PLAYER_LIMITS
+      : gameId === 'carrom'
+        ? CARROM_PLAYER_LIMITS
+        : gameId === 'conversation_cards'
+          ? CONVERSATION_PLAYER_LIMITS
+          : LUDO_PLAYER_LIMITS;
   return limits.includes(maxPlayers);
 }
 
 function isValidRuleset(gameId: GameId, ruleset: RoomRuleset): boolean {
   if (gameId === 'carrom') return CARROM_RULESETS.includes(ruleset as CarromRuleset);
+  if (gameId === 'conversation_cards') {
+    return CONVERSATION_CARDS_RULESETS.includes(ruleset as ConversationCardsRuleset);
+  }
   return LUDO_RULESETS.includes(ruleset as LudoRuleset);
 }
 
@@ -90,18 +119,28 @@ export function createRoomSnapshot(input: {
   readonly turnTimerSeconds?: TurnTimerSeconds;
   readonly ruleset?: RoomRuleset;
   readonly allowSpectators?: boolean;
+  readonly packId?: ConversationPackId;
+  readonly intensity?: ConversationIntensityFilter;
 }): RoomSnapshot {
   const gameId = input.gameId ?? DEFAULT_GAME_ID;
-  const maxPlayers = input.maxPlayers ?? DEFAULT_MAX_PLAYERS;
-  const turnTimerSeconds = input.turnTimerSeconds ?? DEFAULT_TURN_TIMER_SECONDS;
-  const ruleset = input.ruleset ?? DEFAULT_RULESET;
-  const allowSpectators = input.allowSpectators ?? DEFAULT_ALLOW_SPECTATORS;
+  const isConversation = gameId === 'conversation_cards';
+  const maxPlayers = input.maxPlayers ?? (isConversation ? 2 : DEFAULT_MAX_PLAYERS);
+  const turnTimerSeconds: TurnTimerSeconds = isConversation
+    ? 0
+    : (input.turnTimerSeconds ?? DEFAULT_TURN_TIMER_SECONDS);
+  const ruleset = input.ruleset ?? (isConversation ? DEFAULT_CONVERSATION_RULESET : DEFAULT_RULESET);
+  const allowSpectators = input.allowSpectators ?? (isConversation ? false : DEFAULT_ALLOW_SPECTATORS);
+  const packId = isConversation ? (input.packId ?? DEFAULT_CONVERSATION_PACK) : undefined;
+  const intensity = isConversation ? (input.intensity ?? DEFAULT_CONVERSATION_INTENSITY) : undefined;
+
   if (
     !GAME_IDS.includes(gameId) ||
     !isValidPlayerLimit(gameId, maxPlayers) ||
     !TURN_TIMER_OPTIONS.includes(turnTimerSeconds) ||
     !isValidRuleset(gameId, ruleset) ||
-    typeof allowSpectators !== 'boolean'
+    typeof allowSpectators !== 'boolean' ||
+    (packId !== undefined && !isConversationPackId(packId)) ||
+    (intensity !== undefined && !isConversationIntensityFilter(intensity))
   ) {
     throw new RoomRuleError('INVALID_ROOM_OPTIONS', 'Choose valid room options.');
   }
@@ -125,6 +164,8 @@ export function createRoomSnapshot(input: {
     turnTimerSeconds,
     ruleset,
     allowSpectators,
+    ...(packId !== undefined ? { packId } : {}),
+    ...(intensity !== undefined ? { intensity } : {}),
     gameState: null,
     offlineUntil: {},
     turnDeadlineAt: null,
@@ -133,21 +174,27 @@ export function createRoomSnapshot(input: {
 }
 
 export function getLobbyView(snapshot: RoomSnapshot): LobbyView {
+  const gameId = getRoomGameId(snapshot);
   return {
-    gameId: getRoomGameId(snapshot),
+    gameId,
     roomCode: snapshot.roomCode,
     hostUserId: snapshot.hostUserId || null,
     phase: snapshot.phase,
     players: snapshot.players.map((player) => ({ ...player })),
     maxPlayers: snapshot.maxPlayers,
     turnTimerSeconds: snapshot.turnTimerSeconds,
-    ruleset: snapshot.ruleset ?? DEFAULT_RULESET,
-    allowSpectators: snapshot.allowSpectators ?? DEFAULT_ALLOW_SPECTATORS,
+    ruleset: snapshot.ruleset ?? (gameId === 'conversation_cards' ? DEFAULT_CONVERSATION_RULESET : DEFAULT_RULESET),
+    allowSpectators: snapshot.allowSpectators ?? (gameId === 'conversation_cards' ? false : DEFAULT_ALLOW_SPECTATORS),
+    ...(snapshot.packId !== undefined ? { packId: snapshot.packId } : {}),
+    ...(snapshot.intensity !== undefined ? { intensity: snapshot.intensity } : {}),
   };
 }
 
 export function getCurrentPlayerId(state: RoomGameState | null): string | null {
   if (!state) return null;
+  if (isConversationCardsGameState(state)) {
+    return state.ruleset === 'round_robin' ? (state.players[state.currentSpeakerIndex]?.id ?? null) : null;
+  }
   return state.players[state.currentPlayerIndex]?.id ?? null;
 }
 
@@ -158,6 +205,9 @@ export function getPlayerPublicView(snapshot: RoomSnapshot, userId: string): Roo
   }
   if (isCarromGameState(snapshot.gameState)) {
     return carromGame.getPublicView(snapshot.gameState, userId);
+  }
+  if (isConversationCardsGameState(snapshot.gameState)) {
+    return conversationCardsGame.getPublicView(snapshot.gameState, userId);
   }
   return ludoGame.getPublicView(snapshot.gameState, userId);
 }
@@ -170,6 +220,9 @@ export function getSpectatorPublicView(snapshot: RoomSnapshot, userId: string): 
   }
   if (isCarromGameState(snapshot.gameState)) {
     return getCarromSpectatorView(snapshot.gameState);
+  }
+  if (isConversationCardsGameState(snapshot.gameState)) {
+    return getConversationCardsSpectatorView(snapshot.gameState);
   }
   return getLudoSpectatorView(snapshot.gameState, userId);
 }
@@ -205,6 +258,9 @@ function removeLobbyPlayer(snapshot: RoomSnapshot, userId: string): RoomSnapshot
 }
 
 function withTurnDeadline(snapshot: RoomSnapshot, now: number): RoomSnapshot {
+  if (getRoomGameId(snapshot) === 'conversation_cards' || isConversationCardsGameState(snapshot.gameState)) {
+    return { ...snapshot, turnDeadlineAt: null };
+  }
   const playerId = getCurrentPlayerId(snapshot.gameState);
   if (snapshot.phase !== 'playing' || snapshot.turnTimerSeconds === 0 || !playerId) {
     return { ...snapshot, turnDeadlineAt: null };
@@ -255,7 +311,7 @@ export function connectPlayer(
 
   const gameId = getRoomGameId(next);
   const color =
-    gameId === 'uno'
+    gameId === 'uno' || gameId === 'conversation_cards'
       ? LUDO_PLAYER_COLORS[next.players.length % LUDO_PLAYER_COLORS.length]!
       : LUDO_PLAYER_COLORS.find((candidate) => !next.players.some((player) => player.color === candidate));
   if (!color) {
@@ -298,21 +354,36 @@ export function setRoomOptions(
   userId: string,
   maxPlayers: number,
   turnTimerSeconds: number,
-  options?: { readonly ruleset?: RoomRuleset; readonly allowSpectators?: boolean },
+  options?: {
+    readonly ruleset?: RoomRuleset;
+    readonly allowSpectators?: boolean;
+    readonly packId?: ConversationPackId;
+    readonly intensity?: ConversationIntensityFilter;
+  },
 ): RoomSnapshot {
   requireLobby(snapshot);
   requireHost(snapshot, userId);
 
   const gameId = getRoomGameId(snapshot);
-  const nextRuleset = options?.ruleset ?? snapshot.ruleset ?? DEFAULT_RULESET;
-  const nextAllowSpectators = options?.allowSpectators ?? snapshot.allowSpectators ?? DEFAULT_ALLOW_SPECTATORS;
+  const isConversation = gameId === 'conversation_cards';
+  const nextRuleset =
+    options?.ruleset ?? snapshot.ruleset ?? (isConversation ? DEFAULT_CONVERSATION_RULESET : DEFAULT_RULESET);
+  const nextAllowSpectators =
+    options?.allowSpectators ?? snapshot.allowSpectators ?? (isConversation ? false : DEFAULT_ALLOW_SPECTATORS);
+  const nextTurnTimer: number = isConversation ? 0 : turnTimerSeconds;
+  const nextPackId = isConversation ? (options?.packId ?? snapshot.packId ?? DEFAULT_CONVERSATION_PACK) : undefined;
+  const nextIntensity = isConversation
+    ? (options?.intensity ?? snapshot.intensity ?? DEFAULT_CONVERSATION_INTENSITY)
+    : undefined;
 
   if (
     !isValidPlayerLimit(gameId, maxPlayers) ||
     maxPlayers < snapshot.players.length ||
-    !TURN_TIMER_OPTIONS.includes(turnTimerSeconds as TurnTimerSeconds) ||
+    !TURN_TIMER_OPTIONS.includes(nextTurnTimer as TurnTimerSeconds) ||
     !isValidRuleset(gameId, nextRuleset) ||
-    typeof nextAllowSpectators !== 'boolean'
+    typeof nextAllowSpectators !== 'boolean' ||
+    (nextPackId !== undefined && !isConversationPackId(nextPackId)) ||
+    (nextIntensity !== undefined && !isConversationIntensityFilter(nextIntensity))
   ) {
     throw new RoomRuleError(
       'INVALID_ROOM_OPTIONS',
@@ -323,9 +394,11 @@ export function setRoomOptions(
   return {
     ...snapshot,
     maxPlayers,
-    turnTimerSeconds: turnTimerSeconds as TurnTimerSeconds,
+    turnTimerSeconds: nextTurnTimer as TurnTimerSeconds,
     ruleset: nextRuleset,
     allowSpectators: nextAllowSpectators,
+    ...(nextPackId !== undefined ? { packId: nextPackId } : {}),
+    ...(nextIntensity !== undefined ? { intensity: nextIntensity } : {}),
   };
 }
 
@@ -341,7 +414,11 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
   } else if (snapshot.players.length < 2) {
     throw new RoomRuleError(
       'NOT_ENOUGH_PLAYERS',
-      gameId === 'uno' ? 'UNO needs at least two players.' : 'Classic Ludo needs at least two players.',
+      gameId === 'uno'
+        ? 'UNO needs at least two players.'
+        : gameId === 'conversation_cards'
+          ? 'Conversation Cards needs at least two players.'
+          : 'Classic Ludo needs at least two players.',
     );
   }
   if (snapshot.players.some((player) => !player.ready || !player.connected)) {
@@ -359,10 +436,19 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
             players: snapshot.players.map((player) => ({ id: player.userId })),
             ruleset: snapshot.ruleset === 'freestyle' ? 'freestyle' : 'classic',
           })
-        : ludoGame.createInitialState({
-            players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
-            ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
-          });
+        : gameId === 'conversation_cards'
+          ? conversationCardsGame.createInitialState({
+              players: snapshot.players.map((player) => ({ id: player.userId })),
+              ruleset: snapshot.ruleset === 'round_robin' ? 'round_robin' : 'group_discussion',
+              packId: snapshot.packId ?? DEFAULT_CONVERSATION_PACK,
+              intensity: snapshot.intensity ?? DEFAULT_CONVERSATION_INTENSITY,
+              hostId: snapshot.hostUserId,
+              ...(rng ? { rng } : {}),
+            })
+          : ludoGame.createInitialState({
+              players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
+              ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
+            });
 
   return withTurnDeadline({ ...snapshot, phase: 'playing', gameState, startedAt: now, endedAt: null }, now);
 }
@@ -443,6 +529,43 @@ export function applyPlayerAction(
     return { snapshot: next, events: transition.events };
   }
 
+  if (isConversationCardsGameState(state)) {
+    let convAction: ConversationCardsAction;
+    if (action.type === 'next_card') {
+      convAction =
+        action.expectedCardId !== undefined
+          ? { type: 'next_card', playerId: userId, expectedCardId: action.expectedCardId }
+          : { type: 'next_card', playerId: userId };
+    } else if (action.type === 'skip_card') {
+      convAction =
+        action.expectedCardId !== undefined
+          ? { type: 'skip_card', playerId: userId, expectedCardId: action.expectedCardId }
+          : { type: 'skip_card', playerId: userId };
+    } else if (action.type === 'change_pack') {
+      convAction =
+        action.intensity !== undefined
+          ? { type: 'change_pack', playerId: userId, packId: action.packId, intensity: action.intensity }
+          : { type: 'change_pack', playerId: userId, packId: action.packId };
+    } else if (action.type === 'end_session') {
+      convAction = { type: 'end_session', playerId: userId };
+    } else {
+      throw new ConversationCardsRuleError('NOT_ALLOWED', `Action ${action.type} is not valid for Conversation Cards.`);
+    }
+
+    const transition = conversationCardsGame.applyAction(state, convAction, rng);
+    const finished = conversationCardsGame.isFinished(transition.state);
+    const next: RoomSnapshot = {
+      ...snapshot,
+      gameState: transition.state,
+      packId: transition.state.packId,
+      intensity: transition.state.intensity,
+      phase: finished ? 'finished' : 'playing',
+      endedAt: finished ? now : snapshot.endedAt,
+      turnDeadlineAt: null,
+    };
+    return { snapshot: next, events: transition.events };
+  }
+
   if (action.type !== 'roll' && action.type !== 'move_token') {
     throw new LudoRuleError('INVALID_ACTION', `Action ${action.type} is not valid for Ludo.`);
   }
@@ -492,6 +615,12 @@ function autoPlayCurrentTurn(
 ): { readonly snapshot: RoomSnapshot; readonly events: readonly RoomGameEvent[] } {
   const state = snapshot.gameState;
   if (!state) return { snapshot, events: [] };
+
+  // Conversation Cards never auto-skips on timeout.
+  if (isConversationCardsGameState(state)) {
+    return { snapshot: { ...snapshot, turnDeadlineAt: null }, events: [] };
+  }
+
   const initialPlayerId = getCurrentPlayerId(state);
   if (!initialPlayerId) return { snapshot, events: [] };
 
@@ -615,4 +744,8 @@ export function getUnoRuleError(error: unknown): error is UnoRuleError {
 
 export function getCarromRuleError(error: unknown): error is CarromRuleError {
   return error instanceof CarromRuleError;
+}
+
+export function getConversationCardsRuleError(error: unknown): error is ConversationCardsRuleError {
+  return error instanceof ConversationCardsRuleError;
 }
