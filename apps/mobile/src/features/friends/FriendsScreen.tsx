@@ -331,9 +331,13 @@ export function FriendsScreen() {
                     ? invite.ruleset === 'freestyle'
                       ? 'Freestyle Carrom'
                       : 'Classic Carrom'
-                    : invite.ruleset === 'quick_clash'
-                      ? 'Quick Clash Ludo'
-                      : 'Classic Ludo'}{' '}
+                    : invite.game === 'conversation_cards'
+                      ? invite.ruleset === 'round_robin'
+                        ? 'Conversation Cards (Round Robin)'
+                        : 'Conversation Cards'
+                      : invite.ruleset === 'quick_clash'
+                        ? 'Quick Clash Ludo'
+                        : 'Classic Ludo'}{' '}
                 · Room {invite.room_code}
               </Text>
               <View style={styles.actions}>

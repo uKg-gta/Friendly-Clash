@@ -146,9 +146,13 @@ export default function HomeScreen() {
                 ? invitations[0]!.ruleset === 'freestyle'
                   ? 'Freestyle Carrom'
                   : 'Classic Carrom'
-                : invitations[0]!.ruleset === 'quick_clash'
-                  ? 'Quick Clash Ludo'
-                  : 'Classic Ludo'}{' '}
+                : invitations[0]!.game === 'conversation_cards'
+                  ? invitations[0]!.ruleset === 'round_robin'
+                    ? 'Conversation Cards (Round Robin)'
+                    : 'Conversation Cards'
+                  : invitations[0]!.ruleset === 'quick_clash'
+                    ? 'Quick Clash Ludo'
+                    : 'Classic Ludo'}{' '}
             ({invitations[0]!.room_code})
           </Text>
           <View style={styles.heroActions}>
