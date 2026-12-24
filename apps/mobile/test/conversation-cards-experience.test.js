@@ -84,5 +84,5 @@ test('Phase 14/15B wires Conversation Cards across mobile screens and bumps vers
 
   assert.match(home, /invitations\[0\]!\.game === 'conversation_cards'/);
   assert.match(friends, /invite\.game === 'conversation_cards'/);
-  assert.ok(appJson.expo.android.versionCode >= 21);
+  assert.ok(appJson.expo.android.versionCode >= 22);
 });
