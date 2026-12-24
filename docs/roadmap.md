@@ -4,7 +4,7 @@ This roadmap follows the approved Android-first product mission. Work proceeds o
 
 ## Product goal
 
-A private social gaming app for invited friends. Players sign in, create profiles, add friends, create private game rooms and play small multiplayer games. Ludo is first; UNO, Carrom and 2-Player Games follow. The platform supports games with per-game limits within an overall 2–10 player range. Match results are saved over time. The experience should feel personal through chat, voice, reactions and small interactions. Android is the primary client.
+A private social gaming app for invited friends. Players sign in, create profiles, add friends, create private game rooms and play small multiplayer games. Ludo is first, followed by UNO, Carrom, Conversation Cards, Scribble, Guess the Person, Darts, Truth or Dare, and Pen Fight (9 games total). The platform supports games with per-game limits within an overall 2–10 player range. Match results are saved over time. The experience should feel personal through chat, voice, reactions, universal stickers, multi-game audio and small interactions. Android is the primary client.
 
 ## Target architecture (owner-approved)
 
@@ -18,20 +18,23 @@ A private social gaming app for invited friends. Players sign in, create profile
 - LiveKit: hosted WebRTC voice, introduced in Phase 10.
 - Server owns dice, shuffled decks, hidden hands, board state and all authoritative match state.
 
-## Authoritative project status (owner confirmation 2026-12-15)
+## Authoritative project status (owner confirmation 2026-12-25)
 
-As of **2026-12-15**, the owner explicitly verified that **Phases 1 through 12 are complete, merged into `main`, deployed to production, and verified on-device** — Phases 1–11 in Preview #9 (Build 16, commit `2208ec9`) and Phase 12 (UNO) in Preview #10 (`preview-10-1`, Build 17, commit `6ada84f`). Post-Phase-11 polish PRs `#45`–`#54` and the post-Phase-12 in-app updater release-sorting fix (PR `#59`, `c10fb47`) are also merged into `main`.
+As of **2026-12-25**, **Phases 1 through 15B are recorded as complete, merged into `main`, deployed to production, and verified** — including Phase 14 Conversation Cards (PRs `#75`–`#76`, Build 20 / `preview-15-1`) and Phase 15A/15B universal stickers, 14 multi-game offline WAV sound effects, Conversation Cards Answers Tray with Blind Reveal default and Host toggle, and distinct Next/Skip pacing rules (PRs `#77`–`#78`, `749cb98`, Build 21).
 
-Phases 13–15 remain paused until explicitly authorized by the owner.
+Phases 16–20 are approved on the roadmap and proceed one phase at a time after explicit owner authorization.
 
-| Phase | Recorded status                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1–9B  | Complete — merged into `main` and verified in APK (owner-confirmed 2026-12-10).                                                                                                                                                                                                                                                                                                                                                   |
-| 9B2   | Complete — merged into `main` (PR #42), live Supabase migrations applied, Cloudflare Worker deployed, and owner-verified (2026-12-14).                                                                                                                                                                                                                                                                                            |
-| 10    | Complete — merged into `main` (PR #43, `24afe56`), LiveKit Worker secrets configured, native transport/UI polished (PRs #45–#48), and owner-verified (2026-12-14).                                                                                                                                                                                                                                                                |
-| 11    | Complete — backend, deep links, and Settings merged (PR #44, `945b968`); Android FCM credentials, `expo-notifications` client, token registration/unregistration, tap-to-room routing, and Settings status merged (PR #54, `2208ec9`, Build 16 / Preview #9) and owner-verified (2026-12-14). Optional `turn_alert` and `friend_online` triggers remain intentionally deferred.                                                   |
-| 12    | Complete — UNO engine, multi-game Worker/protocol, Royal Lounge mobile UI, full-app integration, and Supabase multi-game migration merged (PRs #56–#58, `6ada84f`), live Supabase migration `20261214180000_phase12_uno_multi_game_support` applied, Cloudflare Worker v21 deployed, and **owner-verified** on Preview #10 (`preview-10-1`, Build 17, 2026-12-15). Post-release updater sorting fix merged in PR #59 (`c10fb47`). |
-| 13–15 | Paused — out of scope until explicitly authorized by the owner.                                                                                                                                                                                                                                                                                                                                                                   |
+| Phase | Recorded status |
+| --- | --- |
+| 1–9B | Complete — merged into `main` and verified in APK (owner-confirmed 2026-12-10). |
+| 9B2 | Complete — merged into `main` (PR `#42`), live Supabase migrations applied, Cloudflare Worker deployed, and owner-verified (2026-12-14). |
+| 10 | Complete — merged into `main` (PR `#43`, `24afe56`), LiveKit Worker secrets configured, native transport/UI polished (PRs `#45`–`#48`), and owner-verified (2026-12-14). |
+| 11 | Complete — backend, deep links, Settings, Android FCM credentials, `expo-notifications` client, and tap-to-room routing merged (PR `#44`, PR `#54`, Build 16 / Preview #9) and owner-verified (2026-12-14). |
+| 12 | Complete — UNO engine, multi-game Worker/protocol, Royal Lounge mobile UI, full-app integration, and Supabase migration merged (PRs `#56`–`#58`), deployed, and owner-verified on Preview #10 (Build 17, 2026-12-15). Updater sorting fix merged in PR `#59`. |
+| 13 | Complete — Carrom deterministic 2D physics, 3D/2.5D UI, Rules Book, full-app integration, and Supabase migration merged (PRs `#61`–`#73`), deployed, and owner-verified on Preview #13 (Build 19, 2026-12-23). |
+| 14 | Complete — `expo-updates` OTA integration (PR `#74`), Conversation Cards 6-pack/300-question social deck game (PR `#75`), Supabase migration `phase14_conversation_cards_support`, and Android Gradle `MaxMetaspaceSize=1024m` fix (PR `#76`) merged, deployed, and owner-verified on Preview #15 (Build 20, 2026-12-24). |
+| 15A–15B | Complete — universal 8-sticker Royal Lounge pack + 14 multi-game offline WAV SFX (PR `#77`, `e1c3dac`) and Conversation Cards dedicated Answers Tray, Blind Reveal default + Host toggle, Ready/Skip/Pass/Voice-Done pacing rules, and Build 21 bump (PR `#78`, `749cb98`) merged, Worker deployed, and recorded verified (2026-12-25). |
+| 16–20 | Planned — Scribble (16), Guess the Person & Darts (17A/17B), Truth or Dare (18), Pen Fight (19), and final full-app testing & bug fixes (20). Each phase begins only after explicit owner authorization. |
 
 ## History (superseded): Completion record (owner attestation 2026-12-08)
 
@@ -291,7 +294,7 @@ Acceptance criteria:
 
 ## Phase 14 — Game 4: Conversation Cards
 
-**Status:** Implemented (2026-12-23, Build 20; awaiting on-device verification). Flamingo-inspired social conversation card game for 2–10 players with 6 bundled offline packs (300 original questions across Light, Medium, and Deep tiers), Group Discussion & Round Robin modes, authoritative server deck with `expectedCardId` race guard, swipeable Royal Lounge card UI with local favorites and shared 4-button social HUD, and additive Supabase migration (`20261224120000_phase14_conversation_cards_support`) for live circle rooms and room invitations (competitive match tables untouched).
+**Status:** Complete and owner-verified (2026-12-24) on Preview #15 (`preview-15-1`, Build 20, PRs `#74`–`#76`). Flamingo-inspired social conversation card game for 2–10 players with 6 bundled offline packs (300 original questions across Light, Medium, and Deep tiers), Group Discussion & Round Robin modes, authoritative server deck with `expectedCardId` race guard, swipeable Royal Lounge card UI with local favorites and shared 4-button social HUD, `expo-updates` OTA support, Gradle `MaxMetaspaceSize=1024m` fix, and additive Supabase migration (`20261223225343_phase14_conversation_cards_support`) for live circle rooms and room invitations (competitive match tables untouched).
 
 Acceptance criteria:
 
@@ -299,15 +302,74 @@ Acceptance criteria:
 - Add pure TypeScript game-core logic, server-authoritative room/protocol handling and focused tests.
 - Add mobile UI (retaining the shared bottom social bar), reconnect behaviour and additive live-room/invite support.
 
-## Phase 15 — Full-app testing and bug fixes
+## Phase 15 — Cross-Game Polish: Universal Stickers, Multi-Game Audio & Conversation Cards Upgrades (15A & 15B)
 
-**Scope note (owner decision 2026-12-15):** Focus exclusively on full-app testing and fixing any bugs found across all games and core flows. **No final launch or store release for now.**
+**Status:** Complete and recorded verified (2026-12-25, Build 21, PRs `#77`–`#78`, `749cb98`).
+
+- **Phase 15A (PR `#77`, `e1c3dac`):** Replaced Ludo-only stickers with a universal 8-sticker Royal Lounge pack working across all games and added 14 synthesized offline WAV sound effects wired across Ludo, UNO, Carrom, Conversation Cards, and social events.
+- **Phase 15B (PR `#78`, `749cb98`):** Added a dedicated Card Answers Tray below the question card on `ConversationCardsScreen` (keeping the 4-button bottom social HUD `Chat | React | Voice | More` unchanged), Blind Reveal as default in every mode with a Host toggle to Instant Reveal, distinct Next vs Skip pacing rules (Ready-check + Mutual Skip Vote in Group Discussion; Answer or Voice Done Speaking + 3 Pass Tokens per player in Round Robin; Host Force Next override), Conversation Cards sound cues, and Android `versionCode` bump to `21`.
+
+## Phase 16 — Game 5: Scribble (Draw & Guess)
+
+**Status:** Planned (awaiting explicit owner authorization).
 
 Acceptance criteria:
 
-- Run end-to-end QA across all implemented games (Ludo, UNO, Carrom, 2-Player Games), accounts, friends, rooms, voice/chat/stickers, notifications and the in-app updater.
-- Profile performance, accessibility, offline and reconnect edge cases on real Android devices.
-- Fix any bugs, regressions or UX friction uncovered during testing and record known limitations.
+- Support 2–10 players on the existing Cloudflare `LudoRoom` Durable Object with server-authoritative secret word assignment (never leaked in guesser public views) and 3-word drawer selection each turn.
+- Stream compact batched stroke coordinates (`stroke_start`, `stroke_points`, `stroke_end`, `undo`, `clear`) over WebSocket with smooth mobile canvas rendering (Skia/SVG) and shared 4-button bottom social HUD.
+- Provide a bundled offline word bank (Easy / Medium / Hard, with optional Indian/Hinglish pack) and a dedicated Guess input tray below the canvas (separate from Room Chat) with close-guess hints and masked correct guesses.
+- Add time-weighted scoring for guessers and drawer, additive Supabase migration for live rooms/invites/match history, sound cues, and focused tests.
+
+## Phase 17 — Games 6 & 7: Guess the Person (17A) and Darts (17B)
+
+**Status:** Planned (awaiting explicit owner authorization; split into 17A and 17B for clean PRs and testing). Both are 2-player games.
+
+### Phase 17A — Guess the Person (2 Players)
+
+Acceptance criteria:
+
+- Bundle 24 original illustrated character tiles with distinct visual traits (glasses, hats, facial hair, accessories, hair color) for offline rendering with no third-party copyright risk.
+- Server assigns each player's secret character without leaking it in public views.
+- Support Yes/No questioning via live Voice or a structured Ask / Yes / No tray, local tap-to-flip board elimination, and authoritative final Guess resolution while keeping the shared 4-button social HUD.
+
+### Phase 17B — Darts (2 Players)
+
+Acceptance criteria:
+
+- Support **301 / 501** countdown (3 darts per visit) and quick **High Score (3 rounds)** modes.
+- Implement skill-based moving crosshair or 2-step aim-and-release input on mobile (`{ aimX, aimY, releaseTiming }`) with deterministic server-authoritative dartboard segment scoring (single, double, triple, bullseye).
+- Render a Royal Lounge dartboard with dart-stick audio cues, additive Supabase support, shared 4-button social HUD, and focused tests.
+
+## Phase 18 — Game 8: Truth or Dare
+
+**Status:** Planned (awaiting explicit owner authorization).
+
+Acceptance criteria:
+
+- Support 2–10 players reusing the Conversation Cards offline deck architecture with Light / Medium / Spicy intensity tiers and shared 4-button social HUD.
+- Add a Spin-the-Bottle / wheel selector (or Round Robin) to pick the active player, Truth vs Dare choice with an anti-dodge limit (e.g., max 2 consecutive Truths), and 2 Pass/Skip tokens per player.
+- Support dedicated text Answers Tray or Voice completion with group/Host **Completed ✓** confirmation, optional custom prompts, audio cues, and additive Supabase live-room/invite support.
+
+## Phase 19 — Game 9: Pen Fight
+
+**Status:** Planned (awaiting explicit owner authorization).
+
+Acceptance criteria:
+
+- Extend the deterministic fixed-timestep 2D physics engine from Carrom (`packages/game-core`) to oriented 2D rigid-body capsules/rods with spin (angular velocity) on a wall-less wooden school desk.
+- Support 2-player (and optional 2–4 player) rounds where flicking off-center whips/spins the pen and flicking dead-center drives straight; knocking opponents' pens off the desk edge wins the round (best of 3 or 5).
+- Include purely cosmetic pen styles (Ballpoint, Gel, Fountain, Heavy Metal) for fair play, wooden desk impact/clack SFX, shared 4-button social HUD, additive Supabase support, and deterministic physics tests.
+
+## Phase 20 — Final Full-App Testing and Bug Fixes
+
+**Scope note (updated 2026-12-25):** Previously scheduled as Phase 15; shifted to Phase 20 after expanding the hub to 9 games. Focus exclusively on full-app testing and fixing any bugs found across all games and core flows. **No final launch or store release for now.**
+
+Acceptance criteria:
+
+- Run end-to-end QA across all 9 implemented games (Ludo, UNO, Carrom, Conversation Cards, Scribble, Guess the Person, Darts, Truth or Dare, Pen Fight), accounts, friends, rooms, voice/chat/stickers/SFX, notifications, and the APK/OTA updaters.
+- Profile performance, memory (3D + Skia + audio), accessibility, offline, and reconnect edge cases on real Android devices.
+- Clean up non-blocking Supabase security/performance advisor warnings while keeping competitive match tables and RLS intact.
+- Fix any bugs, regressions, or UX friction uncovered during testing and record known limitations.
 
 ## Definition of done for every phase
 
