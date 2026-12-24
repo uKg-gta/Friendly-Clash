@@ -7,6 +7,8 @@ import type {
   ConversationPackId,
   LudoEvent,
   LudoPublicView,
+  ScribbleEvent,
+  ScribblePublicView,
   UnoColor,
   UnoEvent,
   UnoPublicView,
@@ -17,6 +19,8 @@ export type {
   ConversationIntensityFilter,
   ConversationPackId,
   LudoRuleset,
+  ScribbleRuleset,
+  ScribbleStroke,
   UnoColor,
 } from '@friendly-clash/game-core';
 import type {
@@ -45,7 +49,14 @@ export type {
 } from '@friendly-clash/room-core';
 
 const UNO_COLORS_SET = new Set<string>(['red', 'yellow', 'green', 'blue']);
-const ROOM_RULESETS_SET = new Set<string>(['classic', 'quick_clash', 'freestyle', 'group_discussion', 'round_robin']);
+const ROOM_RULESETS_SET = new Set<string>([
+  'classic',
+  'quick_clash',
+  'freestyle',
+  'group_discussion',
+  'round_robin',
+  'indian_mix',
+]);
 const CONVERSATION_PACKS_SET = new Set<string>([
   'deep_talks',
   'getting_to_know',
@@ -361,6 +372,69 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (value.action.type === 'end_session' && Object.keys(value.action).length === 1) {
         return { type: 'game_action', action: { type: 'end_session' } };
       }
+      if (
+        value.action.type === 'choose_word' &&
+        typeof value.action.wordIndex === 'number' &&
+        Number.isSafeInteger(value.action.wordIndex) &&
+        value.action.wordIndex >= 0 &&
+        value.action.wordIndex <= 2
+      ) {
+        return { type: 'game_action', action: { type: 'choose_word', wordIndex: value.action.wordIndex } };
+      }
+      if (value.action.type === 'draw_stroke' && isRecord(value.action.stroke)) {
+        const stroke = value.action.stroke;
+        if (
+          typeof stroke.id === 'string' &&
+          stroke.id.trim().length > 0 &&
+          stroke.id.length <= 64 &&
+          typeof stroke.color === 'string' &&
+          /^#[0-9a-fA-F]{6}$/.test(stroke.color) &&
+          typeof stroke.width === 'number' &&
+          Number.isFinite(stroke.width) &&
+          stroke.width >= 2 &&
+          stroke.width <= 24 &&
+          Array.isArray(stroke.points) &&
+          stroke.points.length > 0 &&
+          stroke.points.length <= 120 &&
+          stroke.points.every(
+            (pt) =>
+              Array.isArray(pt) &&
+              pt.length === 2 &&
+              typeof pt[0] === 'number' &&
+              typeof pt[1] === 'number' &&
+              Number.isFinite(pt[0]) &&
+              Number.isFinite(pt[1]),
+          )
+        ) {
+          return {
+            type: 'game_action',
+            action: {
+              type: 'draw_stroke',
+              stroke: {
+                id: stroke.id.trim(),
+                color: stroke.color.toLowerCase(),
+                width: stroke.width,
+                points: stroke.points.map((pt) => [pt[0] as number, pt[1] as number] as const),
+              },
+            },
+          };
+        }
+        return null;
+      }
+      if (value.action.type === 'undo_stroke' && Object.keys(value.action).length === 1) {
+        return { type: 'game_action', action: { type: 'undo_stroke' } };
+      }
+      if (value.action.type === 'clear_canvas' && Object.keys(value.action).length === 1) {
+        return { type: 'game_action', action: { type: 'clear_canvas' } };
+      }
+      if (value.action.type === 'submit_guess' && typeof value.action.text === 'string') {
+        const trimmed = value.action.text.trim();
+        if (trimmed.length === 0 || trimmed.length > 64) return null;
+        return { type: 'game_action', action: { type: 'submit_guess', text: trimmed } };
+      }
+      if (value.action.type === 'advance_turn' && Object.keys(value.action).length === 1) {
+        return { type: 'game_action', action: { type: 'advance_turn' } };
+      }
       return null;
     default:
       return null;
@@ -630,7 +704,52 @@ export function parseConversationCardsGameView(value: unknown): ConversationCard
   return { ok: true, value: value as ConversationCardsPublicView };
 }
 
-export type { CarromEvent, ConversationCardsEvent, LudoEvent, UnoEvent };
+export type ScribbleGameViewParseResult =
+  | { readonly ok: true; readonly value: ScribblePublicView }
+  | { readonly ok: false; readonly message: string; readonly issues: readonly string[] };
+
+/** Validate an untrusted Scribble game view payload before rendering in the client. */
+export function parseScribbleGameView(value: unknown): ScribbleGameViewParseResult {
+  const record = isRecord(value) ? value : null;
+  const issues: string[] = [];
+
+  if (!record) {
+    issues.push('game view must be a JSON object');
+  } else {
+    if (record.gameId !== 'scribble') issues.push('gameId: expected "scribble"');
+    if (record.ruleset !== 'classic' && record.ruleset !== 'indian_mix') {
+      issues.push('ruleset: expected classic or indian_mix');
+    }
+    if (!Array.isArray(record.players) || record.players.length < 2 || record.players.length > 10) {
+      issues.push('players: expected an array of 2 to 10 players');
+    } else {
+      record.players.forEach((player, idx) => {
+        if (!isRecord(player) || typeof player.id !== 'string' || typeof player.score !== 'number') {
+          issues.push(`players[${idx}]: expected a valid player object`);
+        }
+      });
+    }
+    if (!Array.isArray(record.strokes)) issues.push('strokes: expected an array');
+    if (!Array.isArray(record.guesses)) issues.push('guesses: expected an array');
+    if (!Array.isArray(record.wordChoices)) issues.push('wordChoices: expected an array');
+    if (typeof record.currentPlayerId !== 'string') issues.push('currentPlayerId: expected a string');
+    if (
+      record.phase !== 'choosing_word' &&
+      record.phase !== 'drawing' &&
+      record.phase !== 'round_summary' &&
+      record.phase !== 'finished'
+    ) {
+      issues.push('phase: expected choosing_word, drawing, round_summary, or finished');
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, message: `Invalid Scribble game view: ${issues.join('; ')}`, issues };
+  }
+  return { ok: true, value: value as ScribblePublicView };
+}
+
+export type { CarromEvent, ConversationCardsEvent, LudoEvent, ScribbleEvent, UnoEvent };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

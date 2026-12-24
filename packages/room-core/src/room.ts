@@ -9,6 +9,8 @@ import {
   LUDO_PLAYER_COLORS,
   LUDO_RULESETS,
   LudoRuleError,
+  SCRIBBLE_RULESETS,
+  ScribbleRuleError,
   UnoRuleError,
   carromGame,
   conversationCardsGame,
@@ -17,10 +19,12 @@ import {
   getCarromSpectatorView,
   getConversationCardsSpectatorView,
   getLudoSpectatorView,
+  getScribbleSpectatorView,
   getUnoSpectatorView,
   isConversationIntensityFilter,
   isConversationPackId,
   ludoGame,
+  scribbleGame,
   unoGame,
   type CarromRuleset,
   type CarromState,
@@ -33,6 +37,9 @@ import {
   type LudoRuleset,
   type LudoState,
   type RandomSource,
+  type ScribbleAction,
+  type ScribbleRuleset,
+  type ScribbleState,
   type UnoAction,
   type UnoState,
 } from '@friendly-clash/game-core';
@@ -65,12 +72,16 @@ const LUDO_PLAYER_LIMITS = [2, 3, 4] as const;
 const CARROM_PLAYER_LIMITS = [2, 4] as const;
 const UNO_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const CONVERSATION_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const SCRIBBLE_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
+export const SCRIBBLE_CHOOSE_WORD_MS = 15_000;
+export const SCRIBBLE_ROUND_SUMMARY_MS = 6_000;
 
 export function getRoomGameId(snapshot: Pick<RoomSnapshot, 'gameId'>): GameId {
   if (snapshot.gameId === 'uno') return 'uno';
   if (snapshot.gameId === 'carrom') return 'carrom';
   if (snapshot.gameId === 'conversation_cards') return 'conversation_cards';
+  if (snapshot.gameId === 'scribble') return 'scribble';
   return 'ludo';
 }
 
@@ -86,6 +97,10 @@ export function isConversationCardsGameState(state: RoomGameState | null): state
   return Boolean(state && 'deck' in state && 'packId' in state && 'currentSpeakerIndex' in state);
 }
 
+export function isScribbleGameState(state: RoomGameState | null): state is ScribbleState {
+  return Boolean(state && 'strokes' in state && 'wordChoices' in state && 'hintRevealOrder' in state);
+}
+
 export function isLudoGameState(state: RoomGameState | null): state is LudoState {
   return Boolean(state && 'tokens' in state);
 }
@@ -98,7 +113,9 @@ function isValidPlayerLimit(gameId: GameId, maxPlayers: number): maxPlayers is P
         ? CARROM_PLAYER_LIMITS
         : gameId === 'conversation_cards'
           ? CONVERSATION_PLAYER_LIMITS
-          : LUDO_PLAYER_LIMITS;
+          : gameId === 'scribble'
+            ? SCRIBBLE_PLAYER_LIMITS
+            : LUDO_PLAYER_LIMITS;
   return limits.includes(maxPlayers);
 }
 
@@ -106,6 +123,9 @@ function isValidRuleset(gameId: GameId, ruleset: RoomRuleset): boolean {
   if (gameId === 'carrom') return CARROM_RULESETS.includes(ruleset as CarromRuleset);
   if (gameId === 'conversation_cards') {
     return CONVERSATION_CARDS_RULESETS.includes(ruleset as ConversationCardsRuleset);
+  }
+  if (gameId === 'scribble') {
+    return SCRIBBLE_RULESETS.includes(ruleset as ScribbleRuleset);
   }
   return LUDO_RULESETS.includes(ruleset as LudoRuleset);
 }
@@ -209,6 +229,9 @@ export function getPlayerPublicView(snapshot: RoomSnapshot, userId: string): Roo
   if (isConversationCardsGameState(snapshot.gameState)) {
     return conversationCardsGame.getPublicView(snapshot.gameState, userId);
   }
+  if (isScribbleGameState(snapshot.gameState)) {
+    return scribbleGame.getPublicView(snapshot.gameState, userId);
+  }
   return ludoGame.getPublicView(snapshot.gameState, userId);
 }
 
@@ -223,6 +246,9 @@ export function getSpectatorPublicView(snapshot: RoomSnapshot, userId: string): 
   }
   if (isConversationCardsGameState(snapshot.gameState)) {
     return getConversationCardsSpectatorView(snapshot.gameState);
+  }
+  if (isScribbleGameState(snapshot.gameState)) {
+    return getScribbleSpectatorView(snapshot.gameState);
   }
   return getLudoSpectatorView(snapshot.gameState, userId);
 }
@@ -257,9 +283,39 @@ function removeLobbyPlayer(snapshot: RoomSnapshot, userId: string): RoomSnapshot
   return { ...snapshot, players, hostUserId, offlineUntil };
 }
 
+function getScribbleNextHintAt(snapshot: RoomSnapshot): number | null {
+  if (
+    snapshot.phase !== 'playing' ||
+    !isScribbleGameState(snapshot.gameState) ||
+    snapshot.gameState.phase !== 'drawing' ||
+    snapshot.turnDeadlineAt === null ||
+    snapshot.turnTimerSeconds === 0
+  ) {
+    return null;
+  }
+  const state = snapshot.gameState;
+  if (state.hintStep >= state.hintRevealOrder.length || state.hintStep >= 2) {
+    return null;
+  }
+  const drawDurationMs = snapshot.turnTimerSeconds * 1_000;
+  const remainingFraction = state.hintStep === 0 ? 0.5 : 0.25;
+  return snapshot.turnDeadlineAt - Math.round(drawDurationMs * remainingFraction);
+}
+
 function withTurnDeadline(snapshot: RoomSnapshot, now: number): RoomSnapshot {
   if (getRoomGameId(snapshot) === 'conversation_cards' || isConversationCardsGameState(snapshot.gameState)) {
     return { ...snapshot, turnDeadlineAt: null };
+  }
+  if (isScribbleGameState(snapshot.gameState)) {
+    if (snapshot.phase !== 'playing') return { ...snapshot, turnDeadlineAt: null };
+    if (snapshot.gameState.phase === 'round_summary') {
+      return { ...snapshot, turnDeadlineAt: now + SCRIBBLE_ROUND_SUMMARY_MS };
+    }
+    if (snapshot.turnTimerSeconds === 0) return { ...snapshot, turnDeadlineAt: null };
+    if (snapshot.gameState.phase === 'choosing_word') {
+      return { ...snapshot, turnDeadlineAt: now + SCRIBBLE_CHOOSE_WORD_MS };
+    }
+    return { ...snapshot, turnDeadlineAt: now + snapshot.turnTimerSeconds * 1_000 };
   }
   const playerId = getCurrentPlayerId(snapshot.gameState);
   if (snapshot.phase !== 'playing' || snapshot.turnTimerSeconds === 0 || !playerId) {
@@ -311,7 +367,7 @@ export function connectPlayer(
 
   const gameId = getRoomGameId(next);
   const color =
-    gameId === 'uno' || gameId === 'conversation_cards'
+    gameId === 'uno' || gameId === 'conversation_cards' || gameId === 'scribble'
       ? LUDO_PLAYER_COLORS[next.players.length % LUDO_PLAYER_COLORS.length]!
       : LUDO_PLAYER_COLORS.find((candidate) => !next.players.some((player) => player.color === candidate));
   if (!color) {
@@ -418,7 +474,9 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
         ? 'UNO needs at least two players.'
         : gameId === 'conversation_cards'
           ? 'Conversation Cards needs at least two players.'
-          : 'Classic Ludo needs at least two players.',
+          : gameId === 'scribble'
+            ? 'Scribble needs at least two players.'
+            : 'Classic Ludo needs at least two players.',
     );
   }
   if (snapshot.players.some((player) => !player.ready || !player.connected)) {
@@ -445,10 +503,16 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
               hostId: snapshot.hostUserId,
               ...(rng ? { rng } : {}),
             })
-          : ludoGame.createInitialState({
-              players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
-              ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
-            });
+          : gameId === 'scribble'
+            ? scribbleGame.createInitialState({
+                players: snapshot.players.map((player) => ({ id: player.userId })),
+                ruleset: snapshot.ruleset === 'indian_mix' ? 'indian_mix' : 'classic',
+                ...(rng ? { rng } : {}),
+              })
+            : ludoGame.createInitialState({
+                players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
+                ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
+              });
 
   return withTurnDeadline({ ...snapshot, phase: 'playing', gameState, startedAt: now, endedAt: null }, now);
 }
@@ -580,6 +644,50 @@ export function applyPlayerAction(
     return { snapshot: next, events: transition.events };
   }
 
+  if (isScribbleGameState(state)) {
+    let scribbleAction: ScribbleAction;
+    if (action.type === 'choose_word') {
+      scribbleAction = { type: 'choose_word', playerId: userId, wordIndex: action.wordIndex };
+    } else if (action.type === 'draw_stroke') {
+      scribbleAction = { type: 'draw_stroke', playerId: userId, stroke: action.stroke };
+    } else if (action.type === 'undo_stroke') {
+      scribbleAction = { type: 'undo_stroke', playerId: userId };
+    } else if (action.type === 'clear_canvas') {
+      scribbleAction = { type: 'clear_canvas', playerId: userId };
+    } else if (action.type === 'submit_guess') {
+      const drawDurationMs = snapshot.turnTimerSeconds > 0 ? snapshot.turnTimerSeconds * 1_000 : 60_000;
+      const timeRemainingRatio =
+        snapshot.turnDeadlineAt !== null && drawDurationMs > 0
+          ? Math.max(0, Math.min(1, (snapshot.turnDeadlineAt - now) / drawDurationMs))
+          : 0.5;
+      scribbleAction = { type: 'submit_guess', playerId: userId, text: action.text, timeRemainingRatio };
+    } else if (action.type === 'advance_turn') {
+      const drawerId = getCurrentPlayerId(state);
+      if (userId !== drawerId && userId !== snapshot.hostUserId) {
+        throw new ScribbleRuleError('NOT_ALLOWED', 'Only the active drawer or room host can advance the turn early.');
+      }
+      scribbleAction = { type: 'advance_turn', playerId: userId };
+    } else {
+      throw new ScribbleRuleError('NOT_ALLOWED', `Action ${action.type} is not valid for Scribble.`);
+    }
+
+    const previousPhase = state.phase;
+    const transition = scribbleGame.applyAction(state, scribbleAction, rng);
+    const finished = scribbleGame.isFinished(transition.state);
+    let next: RoomSnapshot = {
+      ...snapshot,
+      gameState: transition.state,
+      phase: finished ? 'finished' : 'playing',
+      endedAt: finished ? now : snapshot.endedAt,
+    };
+
+    if (finished || previousPhase !== transition.state.phase) {
+      next = withTurnDeadline(next, now);
+    }
+
+    return { snapshot: next, events: transition.events };
+  }
+
   if (action.type !== 'roll' && action.type !== 'move_token') {
     throw new LudoRuleError('INVALID_ACTION', `Action ${action.type} is not valid for Ludo.`);
   }
@@ -677,6 +785,27 @@ function autoPlayCurrentTurn(
     return { snapshot: { ...snapshot, gameState: transition.state, phase }, events: transition.events };
   }
 
+  if (isScribbleGameState(state)) {
+    if (state.phase === 'choosing_word') {
+      const transition = scribbleGame.applyAction(
+        state,
+        { type: 'choose_word', playerId: initialPlayerId, wordIndex: 0 },
+        rng,
+      );
+      return { snapshot: { ...snapshot, gameState: transition.state }, events: transition.events };
+    }
+    if (state.phase === 'drawing') {
+      const transition = scribbleGame.applyAction(state, { type: 'end_turn', reason: 'timeout' }, rng);
+      return { snapshot: { ...snapshot, gameState: transition.state }, events: transition.events };
+    }
+    if (state.phase === 'round_summary') {
+      const transition = scribbleGame.applyAction(state, { type: 'advance_turn' }, rng);
+      const phase = scribbleGame.isFinished(transition.state) ? 'finished' : snapshot.phase;
+      return { snapshot: { ...snapshot, gameState: transition.state, phase }, events: transition.events };
+    }
+    return { snapshot, events: [] };
+  }
+
   const events: RoomGameEvent[] = [];
   let gameState: LudoState = state;
   let phase = snapshot.phase;
@@ -715,12 +844,23 @@ export function applyRoomAlarm(snapshot: RoomSnapshot, now: number, rng: RandomS
   let timedOutPlayerId: string | null = null;
   let events: readonly RoomGameEvent[] = [];
   if (next.phase === 'playing' && next.turnDeadlineAt !== null && next.turnDeadlineAt <= now) {
-    timedOutPlayerId = getCurrentPlayerId(next.gameState);
+    const isScribbleSummary = isScribbleGameState(next.gameState) && next.gameState.phase === 'round_summary';
+    timedOutPlayerId = isScribbleSummary ? null : getCurrentPlayerId(next.gameState);
     const timeout = autoPlayCurrentTurn(next, rng);
     next = withTurnDeadline(timeout.snapshot, now);
     if (next.phase === 'finished') next = { ...next, endedAt: now };
     events = timeout.events;
     changed = true;
+  } else if (next.phase === 'playing' && isScribbleGameState(next.gameState)) {
+    const nextHintAt = getScribbleNextHintAt(next);
+    if (nextHintAt !== null && nextHintAt <= now) {
+      const hintTransition = scribbleGame.applyAction(next.gameState, { type: 'reveal_hint' }, rng);
+      if (hintTransition.events.length > 0) {
+        next = { ...next, gameState: hintTransition.state };
+        events = hintTransition.events;
+        changed = true;
+      }
+    }
   }
 
   return { snapshot: next, changed, timedOutPlayerId, events };
@@ -738,7 +878,8 @@ export function leavePlayer(
 }
 
 export function getNextAlarmAt(snapshot: RoomSnapshot, now: number): number | null {
-  const deadlines = [snapshot.turnDeadlineAt, ...Object.values(snapshot.offlineUntil)].filter(
+  const hintAt = getScribbleNextHintAt(snapshot);
+  const deadlines = [snapshot.turnDeadlineAt, hintAt, ...Object.values(snapshot.offlineUntil)].filter(
     (value): value is number => typeof value === 'number' && value > now,
   );
   return deadlines.length > 0 ? Math.min(...deadlines) : null;
@@ -762,4 +903,8 @@ export function getCarromRuleError(error: unknown): error is CarromRuleError {
 
 export function getConversationCardsRuleError(error: unknown): error is ConversationCardsRuleError {
   return error instanceof ConversationCardsRuleError;
+}
+
+export function getScribbleRuleError(error: unknown): error is ScribbleRuleError {
+  return error instanceof ScribbleRuleError;
 }

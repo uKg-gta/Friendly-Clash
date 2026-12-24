@@ -27,10 +27,10 @@ type RoomInitOptions = {
   roomCode: string;
   matchId: string;
   host: PlayerIdentity;
-  gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards';
+  gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble';
   maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
-  ruleset?: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin';
+  ruleset?: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin' | 'indian_mix';
   allowSpectators?: boolean;
   packId?: ConversationPackId;
   intensity?: ConversationIntensityFilter;
@@ -238,10 +238,17 @@ export default {
       if (!bodyResult.ok) {
         return json({ error: bodyResult.error }, bodyResult.status);
       }
-      let gameId: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | undefined;
+      let gameId: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | undefined;
       let maxPlayers: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | undefined;
       let turnTimerSeconds: 0 | 30 | 45 | 60 | 90 | undefined;
-      let ruleset: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin' | undefined;
+      let ruleset:
+        | 'classic'
+        | 'quick_clash'
+        | 'freestyle'
+        | 'group_discussion'
+        | 'round_robin'
+        | 'indian_mix'
+        | undefined;
       let allowSpectators: boolean | undefined;
       let packId: ConversationPackId | undefined;
       let intensity: ConversationIntensityFilter | undefined;
@@ -262,15 +269,20 @@ export default {
             requestedGame !== 'ludo' &&
             requestedGame !== 'uno' &&
             requestedGame !== 'carrom' &&
-            requestedGame !== 'conversation_cards'
+            requestedGame !== 'conversation_cards' &&
+            requestedGame !== 'scribble'
           ) {
-            return json({ error: 'Choose a supported game (ludo, uno, carrom, or conversation_cards).' }, 400);
+            return json(
+              { error: 'Choose a supported game (ludo, uno, carrom, conversation_cards, or scribble).' },
+              400,
+            );
           }
           gameId = requestedGame;
         }
         const effectiveGame = gameId ?? 'ludo';
         if (input.maxPlayers !== undefined) {
-          const maxAllowed = effectiveGame === 'uno' || effectiveGame === 'conversation_cards' ? 10 : 4;
+          const maxAllowed =
+            effectiveGame === 'uno' || effectiveGame === 'conversation_cards' || effectiveGame === 'scribble' ? 10 : 4;
           const invalidCarromCount = effectiveGame === 'carrom' && input.maxPlayers !== 2 && input.maxPlayers !== 4;
           if (
             typeof input.maxPlayers !== 'number' ||
@@ -282,7 +294,7 @@ export default {
             return json(
               {
                 error:
-                  effectiveGame === 'uno' || effectiveGame === 'conversation_cards'
+                  effectiveGame === 'uno' || effectiveGame === 'conversation_cards' || effectiveGame === 'scribble'
                     ? 'Choose a player limit between 2 and 10.'
                     : effectiveGame === 'carrom'
                       ? 'Choose a player limit of 2 or 4 for Carrom.'
@@ -311,7 +323,9 @@ export default {
               ? input.ruleset === 'classic' || input.ruleset === 'freestyle'
               : effectiveGame === 'conversation_cards'
                 ? input.ruleset === 'group_discussion' || input.ruleset === 'round_robin'
-                : input.ruleset === 'classic' || input.ruleset === 'quick_clash';
+                : effectiveGame === 'scribble'
+                  ? input.ruleset === 'classic' || input.ruleset === 'indian_mix'
+                  : input.ruleset === 'classic' || input.ruleset === 'quick_clash';
           if (!validRuleset) {
             return json(
               {
@@ -320,12 +334,20 @@ export default {
                     ? 'Choose classic or freestyle ruleset for Carrom.'
                     : effectiveGame === 'conversation_cards'
                       ? 'Choose group_discussion or round_robin mode for Conversation Cards.'
-                      : 'Choose classic or quick_clash ruleset.',
+                      : effectiveGame === 'scribble'
+                        ? 'Choose classic or indian_mix word pack for Scribble.'
+                        : 'Choose classic or quick_clash ruleset.',
               },
               400,
             );
           }
-          ruleset = input.ruleset as 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin';
+          ruleset = input.ruleset as
+            | 'classic'
+            | 'quick_clash'
+            | 'freestyle'
+            | 'group_discussion'
+            | 'round_robin'
+            | 'indian_mix';
         }
         if (input.allowSpectators !== undefined) {
           if (typeof input.allowSpectators !== 'boolean') {
