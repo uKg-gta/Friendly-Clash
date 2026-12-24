@@ -54,6 +54,15 @@ test('pickSoundForGameEvents maps Ludo, Carrom, UNO, and Conversation Cards even
   assert.equal(pickSoundForGameEvents([{ type: 'pack_changed', playerId: 'p1' }]), 'chime_positive');
   assert.equal(pickSoundForGameEvents([{ type: 'game_won', playerId: 'p1' }]), 'victory_fanfare');
   assert.equal(pickSoundForGameEvents([{ type: 'session_ended', playerId: 'p1' }]), 'victory_fanfare');
+  assert.equal(
+    pickSoundForGameEvents([
+      { type: 'word_guessed', playerId: 'p2', pointsAwarded: 250, drawerBonus: 120, isFirstGuesser: true },
+    ]),
+    'chime_positive',
+  );
+  assert.equal(pickSoundForGameEvents([{ type: 'hint_revealed', hintStep: 1 }]), 'card_flip');
+  assert.equal(pickSoundForGameEvents([{ type: 'guess_submitted', playerId: 'p2', status: 'close' }]), 'social_pop');
+  assert.equal(pickSoundForGameEvents([{ type: 'match_finished', winnerId: 'p1' }]), 'victory_fanfare');
 });
 
 test('RoomsScreen wires useGameSounds, pickSoundForGameEvents, and social_pop cues', () => {

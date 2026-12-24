@@ -41,7 +41,7 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
   if (!events || events.length === 0) return null;
 
   // 1. Victory / session end
-  if (events.some((e) => e.type === 'game_won')) return 'victory_fanfare';
+  if (events.some((e) => e.type === 'game_won' || e.type === 'match_finished')) return 'victory_fanfare';
 
   // 2. High-impact game milestones
   if (events.some((e) => e.type === 'uno_shouted')) return 'uno_shout';
@@ -86,6 +86,13 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
     return 'social_pop';
   }
   if (events.some((e) => e.type === 'session_ended')) return 'victory_fanfare';
+
+  // 7. Scribble actions
+  if (events.some((e) => e.type === 'word_guessed')) return 'chime_positive';
+  if (events.some((e) => e.type === 'word_chosen' || e.type === 'hint_revealed' || e.type === 'turn_started')) {
+    return 'card_flip';
+  }
+  if (events.some((e) => e.type === 'guess_submitted' && e.status === 'close')) return 'social_pop';
 
   return null;
 }
