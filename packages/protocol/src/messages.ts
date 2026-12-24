@@ -280,10 +280,58 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         ) {
           return null;
         }
+        if (value.action.type === 'next_card') {
+          const force = value.action.force;
+          if (force !== undefined && typeof force !== 'boolean') return null;
+          return {
+            type: 'game_action',
+            action: {
+              type: 'next_card',
+              ...(expectedCardId !== undefined ? { expectedCardId } : {}),
+              ...(force !== undefined ? { force } : {}),
+            },
+          };
+        }
+        return {
+          type: 'game_action',
+          action: expectedCardId !== undefined ? { type: 'skip_card', expectedCardId } : { type: 'skip_card' },
+        };
+      }
+      if (value.action.type === 'submit_answer' && typeof value.action.text === 'string') {
+        const trimmed = value.action.text.trim();
+        if (trimmed.length === 0 || trimmed.length > 280) return null;
+        const expectedCardId = value.action.expectedCardId;
+        if (
+          expectedCardId !== undefined &&
+          (typeof expectedCardId !== 'string' || expectedCardId.length === 0 || expectedCardId.length > 64)
+        ) {
+          return null;
+        }
         return {
           type: 'game_action',
           action:
-            expectedCardId !== undefined ? { type: value.action.type, expectedCardId } : { type: value.action.type },
+            expectedCardId !== undefined
+              ? { type: 'submit_answer', text: trimmed, expectedCardId }
+              : { type: 'submit_answer', text: trimmed },
+        };
+      }
+      if (value.action.type === 'mark_spoken') {
+        const expectedCardId = value.action.expectedCardId;
+        if (
+          expectedCardId !== undefined &&
+          (typeof expectedCardId !== 'string' || expectedCardId.length === 0 || expectedCardId.length > 64)
+        ) {
+          return null;
+        }
+        return {
+          type: 'game_action',
+          action: expectedCardId !== undefined ? { type: 'mark_spoken', expectedCardId } : { type: 'mark_spoken' },
+        };
+      }
+      if (value.action.type === 'set_blind_reveal' && typeof value.action.enabled === 'boolean') {
+        return {
+          type: 'game_action',
+          action: { type: 'set_blind_reveal', enabled: value.action.enabled },
         };
       }
       if (

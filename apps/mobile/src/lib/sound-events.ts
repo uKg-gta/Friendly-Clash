@@ -72,8 +72,19 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
   if (events.some((e) => e.type === 'cards_drawn' || e.type === 'turn_passed')) return 'uno_card_draw';
 
   // 6. Conversation Cards actions
-  if (events.some((e) => e.type === 'pack_changed')) return 'chime_positive';
+  if (events.some((e) => e.type === 'pack_changed' || e.type === 'answers_revealed')) return 'chime_positive';
   if (events.some((e) => e.type === 'card_advanced' || e.type === 'card_skipped')) return 'card_flip';
+  if (
+    events.some(
+      (e) =>
+        e.type === 'answer_submitted' ||
+        e.type === 'next_ready_updated' ||
+        e.type === 'skip_vote_updated' ||
+        e.type === 'speaker_marked_done',
+    )
+  ) {
+    return 'social_pop';
+  }
   if (events.some((e) => e.type === 'session_ended')) return 'victory_fanfare';
 
   return null;
