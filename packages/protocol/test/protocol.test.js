@@ -15,7 +15,7 @@ test('accepts every supported client message shape', () => {
     { type: 'leave_room' },
     { type: 'send_chat', text: 'Hello friends' },
     { type: 'send_reaction', emoji: '👏' },
-    { type: 'send_sticker', stickerId: 'chhakka' },
+    { type: 'send_sticker', stickerId: 'oh_nice' },
     { type: 'send_interaction', interaction: 'wave', targetPlayerId: 'player-2' },
     { type: 'set_mute', targetUserId: 'player-2', muted: true },
   ];
