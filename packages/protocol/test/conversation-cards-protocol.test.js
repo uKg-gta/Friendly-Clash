@@ -18,6 +18,58 @@ test('parseClientMessage accepts Conversation Cards actions and options, rejecti
   assert.deepEqual(
     parseClientMessage({
       type: 'game_action',
+      action: { type: 'next_card', expectedCardId: 'deep_talks_01', force: true },
+    }),
+    {
+      type: 'game_action',
+      action: { type: 'next_card', expectedCardId: 'deep_talks_01', force: true },
+    },
+  );
+
+  assert.deepEqual(
+    parseClientMessage({
+      type: 'game_action',
+      action: { type: 'submit_answer', text: '  Coffee over tea  ', expectedCardId: 'deep_talks_01' },
+    }),
+    {
+      type: 'game_action',
+      action: { type: 'submit_answer', text: 'Coffee over tea', expectedCardId: 'deep_talks_01' },
+    },
+  );
+
+  assert.equal(
+    parseClientMessage({
+      type: 'game_action',
+      action: { type: 'submit_answer', text: '   ' },
+    }),
+    null,
+  );
+
+  assert.deepEqual(
+    parseClientMessage({
+      type: 'game_action',
+      action: { type: 'mark_spoken', expectedCardId: 'deep_talks_01' },
+    }),
+    {
+      type: 'game_action',
+      action: { type: 'mark_spoken', expectedCardId: 'deep_talks_01' },
+    },
+  );
+
+  assert.deepEqual(
+    parseClientMessage({
+      type: 'game_action',
+      action: { type: 'set_blind_reveal', enabled: false },
+    }),
+    {
+      type: 'game_action',
+      action: { type: 'set_blind_reveal', enabled: false },
+    },
+  );
+
+  assert.deepEqual(
+    parseClientMessage({
+      type: 'game_action',
       action: { type: 'skip_card' },
     }),
     {
@@ -87,6 +139,7 @@ test('parseConversationCardsGameView validates ConversationCardsPublicView and r
   if (parsed.ok) {
     assert.equal(parsed.value.gameId, 'conversation_cards');
     assert.equal(parsed.value.packId, 'deep_talks');
+    assert.equal(parsed.value.blindReveal, true);
     assert.ok(parsed.value.currentCard);
   }
 

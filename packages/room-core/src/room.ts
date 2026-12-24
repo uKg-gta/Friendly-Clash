@@ -532,15 +532,29 @@ export function applyPlayerAction(
   if (isConversationCardsGameState(state)) {
     let convAction: ConversationCardsAction;
     if (action.type === 'next_card') {
-      convAction =
-        action.expectedCardId !== undefined
-          ? { type: 'next_card', playerId: userId, expectedCardId: action.expectedCardId }
-          : { type: 'next_card', playerId: userId };
+      convAction = {
+        type: 'next_card',
+        playerId: userId,
+        ...(action.expectedCardId !== undefined ? { expectedCardId: action.expectedCardId } : {}),
+        ...(action.force !== undefined ? { force: action.force } : {}),
+      };
     } else if (action.type === 'skip_card') {
       convAction =
         action.expectedCardId !== undefined
           ? { type: 'skip_card', playerId: userId, expectedCardId: action.expectedCardId }
           : { type: 'skip_card', playerId: userId };
+    } else if (action.type === 'submit_answer') {
+      convAction =
+        action.expectedCardId !== undefined
+          ? { type: 'submit_answer', playerId: userId, text: action.text, expectedCardId: action.expectedCardId }
+          : { type: 'submit_answer', playerId: userId, text: action.text };
+    } else if (action.type === 'mark_spoken') {
+      convAction =
+        action.expectedCardId !== undefined
+          ? { type: 'mark_spoken', playerId: userId, expectedCardId: action.expectedCardId }
+          : { type: 'mark_spoken', playerId: userId };
+    } else if (action.type === 'set_blind_reveal') {
+      convAction = { type: 'set_blind_reveal', playerId: userId, enabled: action.enabled };
     } else if (action.type === 'change_pack') {
       convAction =
         action.intensity !== undefined

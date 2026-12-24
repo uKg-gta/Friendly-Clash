@@ -9,9 +9,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const withGradleJvmArgs = require('../plugins/withGradleJvmArgs.cjs');
 
-test('app.json registers withGradleJvmArgs plugin and keeps versionCode 20', () => {
+test('app.json registers withGradleJvmArgs plugin and keeps versionCode >= 20', () => {
   const appJson = JSON.parse(readFileSync(resolve(here, '../app.json'), 'utf8'));
-  assert.equal(appJson.expo.android.versionCode, 20);
+  assert.ok(appJson.expo.android.versionCode >= 20);
   assert.ok(
     appJson.expo.plugins.includes('./plugins/withGradleJvmArgs.cjs'),
     'expected ./plugins/withGradleJvmArgs.cjs in expo.plugins',

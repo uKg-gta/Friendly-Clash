@@ -15,7 +15,7 @@ test('Conversation Cards bundles 6 packs with 300 unique offline questions', () 
   assert.equal(uniquePrompts.size, 300);
 });
 
-test('ConversationCardsScreen renders swipeable card, favorites, host pack switching, and unified 4-button HUD', () => {
+test('ConversationCardsScreen renders answers tray, blind reveal, pacing, and 4-button HUD', () => {
   const screen = read('../src/features/conversation-cards/ConversationCardsScreen.tsx');
   const card = read('../src/features/conversation-cards/ConversationCard.tsx');
   const selector = read('../src/features/conversation-cards/QuestionPackSelector.tsx');
@@ -40,9 +40,18 @@ test('ConversationCardsScreen renders swipeable card, favorites, host pack switc
   assert.match(screen, /STICKER_PACK/);
   assert.match(screen, /Session Complete/);
   assert.match(screen, /End Session/);
+
+  // Phase 15B: Dedicated Card Answers Tray, Blind Reveal, and distinct Next/Skip controls
+  assert.match(screen, /Card Answers/);
+  assert.match(screen, /Blind Reveal/);
+  assert.match(screen, /onSubmitAnswer/);
+  assert.match(screen, /onMarkSpoken/);
+  assert.match(screen, /onSetBlindReveal/);
+  assert.match(screen, /Done Speaking \(Voice\)/);
+  assert.match(screen, /Host: Force Next Card/);
 });
 
-test('Phase 14 enables Conversation Cards across feature flags, room client, Rooms, Home, Friends, types, and bumps versionCode', () => {
+test('Phase 14/15B wires Conversation Cards across mobile screens and bumps versionCode', () => {
   const flags = read('../src/features/featureAvailability.ts');
   const client = read('../src/lib/cloudflare-room-client.ts');
   const dbTypes = read('../src/lib/database.types.ts');
@@ -64,6 +73,9 @@ test('Phase 14 enables Conversation Cards across feature flags, room client, Roo
   assert.match(rooms, /featureAvailability\.conversationCards/);
   assert.match(rooms, /Conversation Cards Settings/);
   assert.match(rooms, /Start Conversation/);
+  assert.match(rooms, /type: 'submit_answer'/);
+  assert.match(rooms, /type: 'mark_spoken'/);
+  assert.match(rooms, /type: 'set_blind_reveal'/);
   assert.match(rooms, /type: 'next_card'/);
   assert.match(rooms, /type: 'skip_card'/);
   assert.match(rooms, /type: 'change_pack'/);
@@ -72,5 +84,5 @@ test('Phase 14 enables Conversation Cards across feature flags, room client, Roo
 
   assert.match(home, /invitations\[0\]!\.game === 'conversation_cards'/);
   assert.match(friends, /invite\.game === 'conversation_cards'/);
-  assert.ok(appJson.expo.android.versionCode >= 20);
+  assert.ok(appJson.expo.android.versionCode >= 21);
 });

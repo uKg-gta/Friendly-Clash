@@ -67,6 +67,12 @@ export interface ConversationCardsOptions {
 
 export type ConversationCardsPhase = 'discussing' | 'finished';
 
+export interface ConversationCardPublicAnswer {
+  readonly playerId: string;
+  readonly text: string | null;
+  readonly hidden: boolean;
+}
+
 export interface ConversationCardsState {
   readonly ruleset: ConversationCardsRuleset;
   readonly packId: ConversationPackId;
@@ -83,11 +89,31 @@ export interface ConversationCardsState {
   readonly turnNumber: number;
   readonly phase: ConversationCardsPhase;
   readonly endedBy: string | null;
+  readonly blindReveal: boolean;
+  readonly currentAnswers: Readonly<Record<string, string>>;
+  readonly answersRevealed: boolean;
+  readonly readyToAdvanceIds: readonly string[];
+  readonly skipVoteIds: readonly string[];
+  readonly speakerDone: boolean;
+  readonly passTokensByPlayer: Readonly<Record<string, number>>;
 }
 
 export type ConversationCardsAction =
-  | { readonly type: 'next_card'; readonly playerId: string; readonly expectedCardId?: string }
+  | {
+      readonly type: 'next_card';
+      readonly playerId: string;
+      readonly expectedCardId?: string;
+      readonly force?: boolean;
+    }
   | { readonly type: 'skip_card'; readonly playerId: string; readonly expectedCardId?: string }
+  | {
+      readonly type: 'submit_answer';
+      readonly playerId: string;
+      readonly text: string;
+      readonly expectedCardId?: string;
+    }
+  | { readonly type: 'mark_spoken'; readonly playerId: string; readonly expectedCardId?: string }
+  | { readonly type: 'set_blind_reveal'; readonly playerId: string; readonly enabled: boolean }
   | {
       readonly type: 'change_pack';
       readonly playerId: string;
@@ -112,6 +138,40 @@ export type ConversationCardsEvent =
       readonly speakerId: string | null;
     }
   | {
+      readonly type: 'answer_submitted';
+      readonly playerId: string;
+      readonly cardId: string;
+      readonly revealed: boolean;
+    }
+  | {
+      readonly type: 'answers_revealed';
+      readonly cardId: string;
+    }
+  | {
+      readonly type: 'next_ready_updated';
+      readonly playerId: string;
+      readonly cardId: string;
+      readonly readyCount: number;
+      readonly requiredCount: number;
+    }
+  | {
+      readonly type: 'skip_vote_updated';
+      readonly playerId: string;
+      readonly cardId: string;
+      readonly voteCount: number;
+      readonly requiredCount: number;
+    }
+  | {
+      readonly type: 'speaker_marked_done';
+      readonly playerId: string;
+      readonly cardId: string;
+    }
+  | {
+      readonly type: 'blind_reveal_changed';
+      readonly playerId: string;
+      readonly enabled: boolean;
+    }
+  | {
       readonly type: 'pack_changed';
       readonly playerId: string;
       readonly packId: ConversationPackId;
@@ -131,6 +191,10 @@ export interface ConversationCardsPublicPlayerView {
   readonly seat: number;
   readonly isHost: boolean;
   readonly isCurrentSpeaker: boolean;
+  readonly hasAnswered: boolean;
+  readonly readyToAdvance: boolean;
+  readonly votedSkip: boolean;
+  readonly passTokensRemaining: number;
 }
 
 export interface ConversationCardsPublicView {
@@ -153,6 +217,13 @@ export interface ConversationCardsPublicView {
   readonly turnNumber: number;
   readonly phase: ConversationCardsPhase;
   readonly endedBy: string | null;
+  readonly blindReveal: boolean;
+  readonly answersRevealed: boolean;
+  readonly currentAnswers: readonly ConversationCardPublicAnswer[];
+  readonly readyToAdvanceIds: readonly string[];
+  readonly skipVoteIds: readonly string[];
+  readonly skipVotesRequired: number;
+  readonly speakerDone: boolean;
 }
 
 export interface ConversationCardsResult {
@@ -168,6 +239,9 @@ export type ConversationCardsErrorCode =
   | 'DUPLICATE_PLAYER'
   | 'INVALID_PACK'
   | 'INVALID_INTENSITY'
+  | 'INVALID_ANSWER'
+  | 'NO_PASS_TOKENS'
+  | 'SPEAKER_NOT_DONE'
   | 'SESSION_FINISHED'
   | 'NOT_ALLOWED'
   | 'STALE_CARD'

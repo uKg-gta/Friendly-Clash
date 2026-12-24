@@ -1296,10 +1296,50 @@ export function RoomsScreen() {
           hapticsEnabled={hapticsEnabled}
           onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
           onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
-          onNextCard={(expectedCardId?: string) => {
+          onSubmitAnswer={(text: string, expectedCardId?: string) => {
             const sent = send({
               type: 'game_action',
-              action: { type: 'next_card', ...(expectedCardId ? { expectedCardId } : {}) },
+              action: { type: 'submit_answer', text, ...(expectedCardId ? { expectedCardId } : {}) },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your answer was not submitted yet. Try again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onMarkSpoken={(expectedCardId?: string) => {
+            const sent = send({
+              type: 'game_action',
+              action: { type: 'mark_spoken', ...(expectedCardId ? { expectedCardId } : {}) },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try marking done speaking again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSetBlindReveal={(enabled: boolean) => {
+            const sent = send({
+              type: 'game_action',
+              action: { type: 'set_blind_reveal', enabled },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try changing Blind Reveal again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onNextCard={(expectedCardId?: string, force?: boolean) => {
+            const sent = send({
+              type: 'game_action',
+              action: {
+                type: 'next_card',
+                ...(expectedCardId ? { expectedCardId } : {}),
+                ...(force ? { force: true } : {}),
+              },
             });
             if (!sent) {
               setSocialError('Reconnecting to room… Try moving to the next card again in a moment.');
@@ -1521,8 +1561,14 @@ export function RoomsScreen() {
                   Midnight Talks — 300 bundled questions across Light, Medium, and Deep intensity tiers.
                 </Text>
                 <Text style={styles.rulesBody}>
-                  • Group Discussion vs. Round Robin: In Group Discussion, everyone sees the same card and anyone can
-                  swipe or tap Next Card. In Round Robin, players take turns in the spotlight answering the card.
+                  • Card Answers &amp; Blind Reveal: Answer each prompt directly in the Card Answers tray (keeping Room
+                  Chat clean). Blind Reveal is on by default so answers reveal together once everyone submits; the host
+                  can toggle it off anytime.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Distinct Next &amp; Skip: In Group Discussion, Next is a ready check and Skip requires a mutual vote
+                  (2/2 in 2P or majority in 3+P). In Round Robin, the active speaker answers (or taps Done Speaking for
+                  voice) to unlock Next, and each player gets 3 Pass tokens to skip tough prompts.
                 </Text>
                 <Text style={styles.rulesBody}>
                   • No Scores or Timers: Pure conversation using your room&apos;s built-in voice chat, text chat, and

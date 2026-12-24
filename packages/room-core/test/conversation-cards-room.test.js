@@ -55,7 +55,7 @@ test('Conversation Cards room defaults: 2P, timer 0, spectators off, group_discu
   });
 });
 
-test('Conversation Cards lifecycle: start, advance/skip, no timeout auto-skip, end session, null match result', () => {
+test('Conversation Cards lifecycle: start, answers, ready-check advance, no timeout auto-skip, end session', () => {
   let snap = createRoomSnapshot({
     roomCode: 'conv000002',
     matchId: '22222222-2222-4222-8222-222222222222',
@@ -81,14 +81,29 @@ test('Conversation Cards lifecycle: start, advance/skip, no timeout auto-skip, e
   const p2View = getPlayerPublicView(snap, guest.userId);
   assert.equal(p1View?.gameId, 'conversation_cards');
   assert.equal(p1View?.currentCard?.id, p2View?.currentCard?.id);
+  assert.equal(p1View?.blindReveal, true);
 
   const specView = getSpectatorPublicView(snap, 'u-spec');
   assert.equal(specView?.gameId, 'conversation_cards');
   assert.equal(specView?.viewerId, null);
 
-  // Guest advances card in Group Discussion
+  // Guest submits answer (hidden from host until host answers), then both ready up to advance
   const firstId = p1View.currentCard.id;
-  const adv = applyPlayerAction(snap, guest.userId, { type: 'next_card', expectedCardId: firstId }, 3000, fixedRng);
+  const ans = applyPlayerAction(
+    snap,
+    guest.userId,
+    { type: 'submit_answer', text: 'Definitely mountains', expectedCardId: firstId },
+    2500,
+    fixedRng,
+  );
+  snap = ans.snapshot;
+  assert.equal(ans.events[0]?.type, 'answer_submitted');
+
+  const ready1 = applyPlayerAction(snap, guest.userId, { type: 'next_card', expectedCardId: firstId }, 3000, fixedRng);
+  snap = ready1.snapshot;
+  assert.equal(ready1.events[0]?.type, 'next_ready_updated');
+
+  const adv = applyPlayerAction(snap, host.userId, { type: 'next_card', expectedCardId: firstId }, 3200, fixedRng);
   snap = adv.snapshot;
   assert.equal(adv.events[0]?.type, 'card_advanced');
   assert.equal(snap.turnDeadlineAt, null);

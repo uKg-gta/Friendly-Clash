@@ -52,7 +52,10 @@ type Props = {
   hapticsEnabled: boolean;
   onToggleSound: () => void;
   onToggleHaptics: () => void;
-  onNextCard: (expectedCardId?: string) => boolean | void;
+  onSubmitAnswer: (text: string, expectedCardId?: string) => boolean | void;
+  onMarkSpoken: (expectedCardId?: string) => boolean | void;
+  onSetBlindReveal: (enabled: boolean) => boolean | void;
+  onNextCard: (expectedCardId?: string, force?: boolean) => boolean | void;
   onSkipCard: (expectedCardId?: string) => boolean | void;
   onChangePack: (packId: ConversationPackId, intensity: ConversationIntensityFilter) => boolean | void;
   onEndSession: () => boolean | void;
@@ -79,6 +82,9 @@ export function ConversationCardsScreen({
   hapticsEnabled,
   onToggleSound,
   onToggleHaptics,
+  onSubmitAnswer,
+  onMarkSpoken,
+  onSetBlindReveal,
   onNextCard,
   onSkipCard,
   onChangePack,
@@ -91,6 +97,7 @@ export function ConversationCardsScreen({
   const [moreOpen, setMoreOpen] = useState(false);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
+  const [answerDraft, setAnswerDraft] = useState('');
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [reactionBanner, setReactionBanner] = useState<string | null>(null);
   const [stickerBanner, setStickerBanner] = useState<{ senderName: string; stickerId: RoomSocialStickerId } | null>(
@@ -119,6 +126,10 @@ export function ConversationCardsScreen({
   useEffect(() => {
     void loadFavoriteCardIds().then(setFavoriteIds);
   }, []);
+
+  useEffect(() => {
+    setAnswerDraft('');
+  }, [game.currentCard?.id]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -151,22 +162,42 @@ export function ConversationCardsScreen({
 
   const packMeta = getConversationPackMeta(game.packId);
   const isHost = !spectator && currentUserId === game.hostId;
+  const playerNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const player of game.players) {
+      const lobbyPlayer = lobby?.players.find((p) => p.userId === player.id);
+      map.set(player.id, lobbyPlayer?.displayName ?? lobbyPlayer?.username ?? `Player ${player.seat + 1}`);
+    }
+    return map;
+  }, [game.players, lobby?.players]);
+
   const activeSpeaker = useMemo(() => {
     if (game.ruleset !== 'round_robin') return null;
     const speaker = game.players[game.currentSpeakerIndex];
     if (!speaker) return null;
-    const lobbyPlayer = lobby?.players.find((p) => p.userId === speaker.id);
-    return {
-      id: speaker.id,
-      name: lobbyPlayer?.displayName ?? lobbyPlayer?.username ?? `Player ${speaker.seat + 1}`,
-    };
-  }, [game.currentSpeakerIndex, game.players, game.ruleset, lobby?.players]);
+    return { id: speaker.id, name: playerNames.get(speaker.id) ?? `Player ${speaker.seat + 1}` };
+  }, [game.currentSpeakerIndex, game.players, game.ruleset, playerNames]);
 
-  const canAdvance =
-    !spectator &&
-    game.phase === 'discussing' &&
-    Boolean(game.currentCard) &&
-    (game.ruleset === 'group_discussion' || isHost || activeSpeaker?.id === currentUserId);
+  const myPlayer = useMemo(
+    () => game.players.find((p) => p.id === currentUserId) ?? null,
+    [currentUserId, game.players],
+  );
+  const myPassTokens = myPlayer?.passTokensRemaining ?? 0;
+  const meReady = game.readyToAdvanceIds.includes(currentUserId);
+  const meVotedSkip = game.skipVoteIds.includes(currentUserId);
+  const myAnswer = useMemo(
+    () => game.currentAnswers.find((a) => a.playerId === currentUserId) ?? null,
+    [currentUserId, game.currentAnswers],
+  );
+  const isActiveSpeaker = game.ruleset === 'round_robin' && activeSpeaker?.id === currentUserId;
+  const canSubmitAnswer = !spectator && game.phase === 'discussing' && Boolean(game.currentCard);
+  const isGroupMode = game.ruleset === 'group_discussion';
+  const canControlRoundRobin = isActiveSpeaker || isHost;
+  const canTapNext = canSubmitAnswer && (isGroupMode || (game.speakerDone && canControlRoundRobin));
+  const canTapSkip = canSubmitAnswer && (isGroupMode || (canControlRoundRobin && myPassTokens > 0));
+  const needsAdvance = isGroupMode ? game.readyToAdvanceIds.length < game.players.length : !game.speakerDone;
+  const showHostForceNext = isHost && game.phase === 'discussing' && Boolean(game.currentCard) && needsAdvance;
+  const revealLabel = !game.blindReveal ? 'Instant Reveal' : game.answersRevealed ? 'Revealed' : 'Blind Reveal';
 
   const favoriteCards = useMemo(
     () => CONVERSATION_QUESTION_BANK.filter((card) => favoriteIds.includes(card.id)),
@@ -190,6 +221,16 @@ export function ConversationCardsScreen({
     }
   };
 
+  const handleSubmitAnswer = () => {
+    const trimmed = answerDraft.trim();
+    if (!trimmed || !game.currentCard) return;
+    const sent = onSubmitAnswer(trimmed, game.currentCard.id);
+    if (sent !== false) {
+      setAnswerDraft('');
+      Keyboard.dismiss();
+    }
+  };
+
   const confirmEndSession = () => {
     Alert.alert('End conversation?', 'This will end the session for everyone in the room.', [
       { text: 'Cancel', style: 'cancel' },
@@ -205,6 +246,18 @@ export function ConversationCardsScreen({
   };
 
   const activeSticker = stickerBanner ? STICKER_BY_ID[stickerBanner.stickerId] : null;
+  const skipLabel =
+    game.ruleset === 'round_robin'
+      ? `Pass (${myPassTokens} left)`
+      : `Skip (${game.skipVoteIds.length}/${game.skipVotesRequired})`;
+  const nextLabel =
+    game.ruleset === 'round_robin'
+      ? game.speakerDone
+        ? 'Next Card →'
+        : 'Answer First'
+      : meReady
+        ? `Ready ✓ (${game.readyToAdvanceIds.length}/${game.players.length})`
+        : `Next (${game.readyToAdvanceIds.length}/${game.players.length})`;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onExit}>
@@ -252,7 +305,11 @@ export function ConversationCardsScreen({
           </View>
         ) : null}
 
-        <View style={styles.stage}>
+        <ScrollView
+          style={styles.stageScroll}
+          contentContainerStyle={[styles.stage, { paddingBottom: Math.max(keyboardHeight, 20) }]}
+          keyboardShouldPersistTaps="handled"
+        >
           {game.phase === 'finished' || !game.currentCard ? (
             <View style={styles.summaryCard}>
               <Text style={styles.summaryGlyph}>✦</Text>
@@ -271,36 +328,141 @@ export function ConversationCardsScreen({
                 position={game.cardPosition}
                 total={game.totalCards}
                 isFavorite={favoriteIds.includes(game.currentCard.id)}
-                canSwipe={canAdvance}
+                canSwipe={canTapNext}
                 onToggleFavorite={toggleFavorite}
                 onSwipeNext={() => onNextCard(game.currentCard?.id)}
               />
 
-              {!spectator ? (
-                <View style={styles.controlsRow}>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={!canAdvance}
-                    onPress={() => onSkipCard(game.currentCard?.id)}
-                    style={[styles.secondaryAction, !canAdvance && styles.actionDisabled]}
-                  >
-                    <Text style={styles.secondaryActionText}>Skip</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={!canAdvance}
-                    onPress={() => onNextCard(game.currentCard?.id)}
-                    style={[styles.primaryAction, !canAdvance && styles.actionDisabled]}
-                  >
-                    <Text style={styles.primaryActionText}>Next Card →</Text>
-                  </Pressable>
+              {/* Dedicated Card Answers Tray */}
+              <View style={styles.answersTray}>
+                <View style={styles.answersHeader}>
+                  <View style={styles.answersTitleRow}>
+                    <Text style={styles.answersTitle}>
+                      Card Answers ({game.currentAnswers.length}/{game.players.length})
+                    </Text>
+                    <View
+                      style={[styles.revealBadge, game.blindReveal && !game.answersRevealed && styles.revealBadgeBlind]}
+                    >
+                      <Text style={styles.revealBadgeText}>{revealLabel}</Text>
+                    </View>
+                  </View>
+                  {isHost ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => onSetBlindReveal(!game.blindReveal)}
+                      style={styles.blindTogglePill}
+                    >
+                      <Text style={styles.blindToggleText}>Blind: {game.blindReveal ? 'On' : 'Off'}</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
+
+                {game.currentAnswers.length === 0 ? (
+                  <Text style={styles.answersEmpty}>
+                    {game.blindReveal
+                      ? 'Answers stay hidden until everyone submits (Blind Reveal).'
+                      : 'Answer this card below so Room Chat stays uncluttered.'}
+                  </Text>
+                ) : (
+                  <View style={styles.answersList}>
+                    {game.currentAnswers.map((entry) => {
+                      const label = playerNames.get(entry.playerId) ?? 'Player';
+                      const isMine = entry.playerId === currentUserId;
+                      return (
+                        <View key={entry.playerId} style={[styles.answerCard, isMine && styles.answerCardMine]}>
+                          <Text style={styles.answerAuthor}>
+                            {label}
+                            {isMine ? ' (You)' : ''}
+                          </Text>
+                          {entry.hidden || entry.text === null ? (
+                            <Text style={styles.answerHidden}>Answered ✓ · Hidden until everyone submits</Text>
+                          ) : (
+                            <Text style={styles.answerBody}>{entry.text}</Text>
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {canSubmitAnswer ? (
+                  <View style={styles.answerComposer}>
+                    <TextInput
+                      value={answerDraft}
+                      onChangeText={setAnswerDraft}
+                      maxLength={280}
+                      placeholder={myAnswer ? 'Update your answer...' : 'Write your answer to this card...'}
+                      placeholderTextColor="#7C89A6"
+                      style={styles.answerInput}
+                      returnKeyType="send"
+                      onSubmitEditing={handleSubmitAnswer}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={!answerDraft.trim()}
+                      onPress={handleSubmitAnswer}
+                      style={[styles.answerSubmitBtn, !answerDraft.trim() && styles.actionDisabled]}
+                    >
+                      <Text style={styles.answerSubmitText}>{myAnswer ? 'Update' : 'Answer'}</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+
+              {isActiveSpeaker && !game.speakerDone ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => onMarkSpoken(game.currentCard?.id)}
+                  style={styles.voiceDoneButton}
+                >
+                  <Text style={styles.voiceDoneText}>🎙️ Done Speaking (Voice) — Unlock Next</Text>
+                </Pressable>
+              ) : null}
+
+              {!spectator ? (
+                <>
+                  <View style={styles.controlsRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={!canTapSkip}
+                      onPress={() => onSkipCard(game.currentCard?.id)}
+                      style={[
+                        styles.secondaryAction,
+                        meVotedSkip && styles.secondaryActionActive,
+                        !canTapSkip && styles.actionDisabled,
+                      ]}
+                    >
+                      <Text style={styles.secondaryActionText}>{skipLabel}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={!canTapNext}
+                      onPress={() => onNextCard(game.currentCard?.id)}
+                      style={[
+                        styles.primaryAction,
+                        meReady && styles.primaryActionReady,
+                        !canTapNext && styles.actionDisabled,
+                      ]}
+                    >
+                      <Text style={styles.primaryActionText}>{nextLabel}</Text>
+                    </Pressable>
+                  </View>
+                  {showHostForceNext ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => onNextCard(game.currentCard?.id, true)}
+                      style={styles.forceNextButton}
+                    >
+                      <Text style={styles.forceNextText}>Host: Force Next Card →</Text>
+                    </Pressable>
+                  ) : null}
+                </>
               ) : (
                 <Text style={styles.spectatorHint}>Viewing as spectator</Text>
               )}
             </>
           )}
-        </View>
+        </ScrollView>
 
         {/* Shared 4-button fixed bottom social HUD */}
         <View style={[styles.bottomHud, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -447,6 +609,11 @@ export function ConversationCardsScreen({
                   <Pressable onPress={onToggleHaptics} style={styles.toggleChip}>
                     <Text style={styles.toggleChipText}>Haptics: {hapticsEnabled ? 'On' : 'Off'}</Text>
                   </Pressable>
+                  {isHost && game.phase === 'discussing' ? (
+                    <Pressable onPress={() => onSetBlindReveal(!game.blindReveal)} style={styles.toggleChip}>
+                      <Text style={styles.toggleChipText}>Blind Reveal: {game.blindReveal ? 'On' : 'Off'}</Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     onPress={() => {
                       setMoreOpen(false);
@@ -565,8 +732,8 @@ const styles = StyleSheet.create({
   },
   speakerBanner: {
     marginHorizontal: 18,
-    marginTop: 12,
-    paddingVertical: 8,
+    marginTop: 10,
+    paddingVertical: 7,
     paddingHorizontal: 14,
     borderRadius: 999,
     backgroundColor: 'rgba(229, 185, 92, 0.16)',
@@ -617,12 +784,149 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_700Bold',
     textAlign: 'center',
   },
+  stageScroll: { flex: 1 },
   stage: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
-    gap: 20,
+    paddingTop: 14,
+    gap: 14,
+  },
+  answersTray: {
+    width: '100%',
+    borderRadius: 18,
+    padding: 14,
+    backgroundColor: '#10182E',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    gap: 10,
+  },
+  answersHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  answersTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  answersTitle: {
+    color: '#F7F9FF',
+    fontSize: 13,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
+  revealBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(72, 199, 142, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(72, 199, 142, 0.4)',
+  },
+  revealBadgeBlind: {
+    backgroundColor: 'rgba(229, 185, 92, 0.16)',
+    borderColor: 'rgba(229, 185, 92, 0.4)',
+  },
+  revealBadgeText: {
+    color: '#E5EBF8',
+    fontSize: 10,
+    fontFamily: 'Manrope_700Bold',
+  },
+  blindTogglePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 185, 92, 0.45)',
+    backgroundColor: 'rgba(229, 185, 92, 0.12)',
+  },
+  blindToggleText: {
+    color: '#F4D58D',
+    fontSize: 11,
+    fontFamily: 'Manrope_700Bold',
+  },
+  answersEmpty: {
+    color: '#9BA8C7',
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: 'Manrope_400Regular',
+  },
+  answersList: { gap: 8 },
+  answerCard: {
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    gap: 3,
+  },
+  answerCardMine: {
+    borderWidth: 1,
+    borderColor: 'rgba(229, 185, 92, 0.35)',
+    backgroundColor: 'rgba(229, 185, 92, 0.08)',
+  },
+  answerAuthor: {
+    color: '#E5B95C',
+    fontSize: 11,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
+  answerBody: {
+    color: '#F7F9FF',
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: 'Manrope_400Regular',
+  },
+  answerHidden: {
+    color: '#9BA8C7',
+    fontSize: 12,
+    fontStyle: 'italic',
+    fontFamily: 'Manrope_600SemiBold',
+  },
+  answerComposer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  answerInput: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    color: '#F7F9FF',
+    fontSize: 13,
+    fontFamily: 'Manrope_400Regular',
+  },
+  answerSubmitBtn: {
+    minHeight: 42,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#E5B95C',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  answerSubmitText: {
+    color: '#070B16',
+    fontSize: 13,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
+  voiceDoneButton: {
+    width: '100%',
+    minHeight: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(72, 199, 142, 0.45)',
+    backgroundColor: 'rgba(72, 199, 142, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  voiceDoneText: {
+    color: '#9CF2C8',
+    fontSize: 13,
+    fontFamily: 'Manrope_700Bold',
   },
   controlsRow: {
     flexDirection: 'row',
@@ -631,32 +935,53 @@ const styles = StyleSheet.create({
   },
   primaryAction: {
     flex: 2,
-    minHeight: 52,
+    minHeight: 50,
     borderRadius: 16,
     backgroundColor: '#E5B95C',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
+  },
+  primaryActionReady: {
+    backgroundColor: '#48C78E',
   },
   primaryActionText: {
     color: '#070B16',
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: 'Manrope_800ExtraBold',
   },
   secondaryAction: {
     flex: 1,
-    minHeight: 52,
+    minHeight: 50,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.16)',
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
+  },
+  secondaryActionActive: {
+    borderColor: 'rgba(229, 185, 92, 0.55)',
+    backgroundColor: 'rgba(229, 185, 92, 0.16)',
   },
   secondaryActionText: {
     color: '#F7F9FF',
-    fontSize: 14,
+    fontSize: 13,
+    fontFamily: 'Manrope_700Bold',
+  },
+  forceNextButton: {
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+  },
+  forceNextText: {
+    color: '#9BA8C7',
+    fontSize: 12,
     fontFamily: 'Manrope_700Bold',
   },
   actionDisabled: {

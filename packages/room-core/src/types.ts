@@ -60,8 +60,11 @@ export type RoomGameAction =
   | { readonly type: 'draw_card' }
   | { readonly type: 'pass_turn' }
   | { readonly type: 'shoot'; readonly strikerPos: number; readonly angle: number; readonly power: number }
-  | { readonly type: 'next_card'; readonly expectedCardId?: string }
+  | { readonly type: 'next_card'; readonly expectedCardId?: string; readonly force?: boolean }
   | { readonly type: 'skip_card'; readonly expectedCardId?: string }
+  | { readonly type: 'submit_answer'; readonly text: string; readonly expectedCardId?: string }
+  | { readonly type: 'mark_spoken'; readonly expectedCardId?: string }
+  | { readonly type: 'set_blind_reveal'; readonly enabled: boolean }
   | {
       readonly type: 'change_pack';
       readonly packId: ConversationPackId;
