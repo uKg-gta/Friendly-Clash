@@ -48,7 +48,8 @@ test('RoomsScreen and all four game screens wire the shared universal sticker pa
   const ludo = readFileSync(resolve(mobileRoot, 'src/features/rooms/LudoGameScreen.tsx'), 'utf8');
   const uno = readFileSync(resolve(mobileRoot, 'src/features/rooms/UnoGameScreen.tsx'), 'utf8');
   const carrom = readFileSync(resolve(mobileRoot, 'src/features/rooms/CarromGameScreen.tsx'), 'utf8');
-  const cards = readFileSync(resolve(mobileRoot, 'src/features/conversation-cards/ConversationCardsScreen.tsx'), 'utf8');
+  const cardsPath = resolve(mobileRoot, 'src/features/conversation-cards/ConversationCardsScreen.tsx');
+  const cards = readFileSync(cardsPath, 'utf8');
 
   assert.match(rooms, /joined\.onMessage\('sticker'/);
   assert.match(rooms, /type: 'send_sticker', stickerId/);
