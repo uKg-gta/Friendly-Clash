@@ -150,9 +150,13 @@ export default function HomeScreen() {
                   ? invitations[0]!.ruleset === 'round_robin'
                     ? 'Conversation Cards (Round Robin)'
                     : 'Conversation Cards'
-                  : invitations[0]!.ruleset === 'quick_clash'
-                    ? 'Quick Clash Ludo'
-                    : 'Classic Ludo'}{' '}
+                  : invitations[0]!.game === 'scribble'
+                    ? invitations[0]!.ruleset === 'indian_mix'
+                      ? 'Scribble (Indian Mix)'
+                      : 'Scribble'
+                    : invitations[0]!.ruleset === 'quick_clash'
+                      ? 'Quick Clash Ludo'
+                      : 'Classic Ludo'}{' '}
             ({invitations[0]!.room_code})
           </Text>
           <View style={styles.heroActions}>

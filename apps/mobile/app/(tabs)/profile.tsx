@@ -42,6 +42,14 @@ function describeMatchStats(value: Json, game?: string): string {
     };
     return `${stats.shotsTaken ?? 0} shots · ${stats.coinsPocketed ?? 0} pocketed · ${stats.pointsScored ?? 0} pts`;
   }
+  if (game === 'scribble') {
+    const stats = value as {
+      pointsScored?: number;
+      correctGuesses?: number;
+      wordsDrawn?: number;
+    };
+    return `${stats.pointsScored ?? 0} pts · ${stats.correctGuesses ?? 0} guessed · ${stats.wordsDrawn ?? 0} drawn`;
+  }
   const stats = value as { rolls?: number; sixes?: number; captures?: number };
   return `${stats.rolls ?? 0} rolls · ${stats.sixes ?? 0} sixes · ${stats.captures ?? 0} captures`;
 }
@@ -58,6 +66,17 @@ function describeMatchTitle(entry: MatchHistoryEntry): string {
       if (ruleset === 'freestyle') return 'Freestyle Carrom';
     }
     return 'Classic Carrom';
+  }
+  if (entry.game === 'scribble') {
+    if (
+      typeof entry.result_summary === 'object' &&
+      entry.result_summary !== null &&
+      !Array.isArray(entry.result_summary)
+    ) {
+      const ruleset = (entry.result_summary as { ruleset?: unknown }).ruleset;
+      if (ruleset === 'indian_mix') return 'Scribble (Indian Mix)';
+    }
+    return 'Scribble';
   }
   if (entry.game !== 'ludo') return entry.game;
   if (
