@@ -50,7 +50,8 @@
       "@livekit/react-native-expo-plugin",
       "@config-plugins/react-native-webrtc",
       "./plugins/withApkUpdater.cjs",
-      "./plugins/withOptionalGoogleServices.cjs"
+      "./plugins/withOptionalGoogleServices.cjs",
+      "./plugins/withGradleJvmArgs.cjs"
     ],
     "experiments": {
       "typedRoutes": true
