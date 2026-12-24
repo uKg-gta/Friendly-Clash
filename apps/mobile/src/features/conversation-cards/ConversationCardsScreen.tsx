@@ -341,10 +341,7 @@ export function ConversationCardsScreen({
                       Card Answers ({game.currentAnswers.length}/{game.players.length})
                     </Text>
                     <View
-                      style={[
-                        styles.revealBadge,
-                        game.blindReveal && !game.answersRevealed && styles.revealBadgeBlind,
-                      ]}
+                      style={[styles.revealBadge, game.blindReveal && !game.answersRevealed && styles.revealBadgeBlind]}
                     >
                       <Text style={styles.revealBadgeText}>{revealLabel}</Text>
                     </View>
