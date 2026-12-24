@@ -10,21 +10,27 @@ const mobileRoot = resolve(here, '..');
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const EXPECTED_STICKER_IDS = [
-  'chhakka',
-  'gaya_beta',
-  'jaldi_chal',
+  'oh_nice',
+  'are_yaar',
+  'jaldi_karo',
   'bach_gaya',
   'badla_lunga',
-  'are_yaar',
   'maza_aa_gaya',
-  'mat_kaat',
+  'sach_bolo',
+  'gg_respect',
 ];
 
-test('Hinglish sticker pack defines all 8 approved stickers with valid PNG data URIs', () => {
+const REMOVED_LUDO_ONLY_STICKER_IDS = ['chhakka', 'gaya_beta', 'jaldi_chal', 'mat_kaat'];
+
+test('Universal sticker pack defines all 8 game-agnostic stickers with valid PNG data URIs', () => {
   const packIndex = readFileSync(resolve(mobileRoot, 'src/features/rooms/stickers/stickerPack.ts'), 'utf8');
   const packA = readFileSync(resolve(mobileRoot, 'src/features/rooms/stickers/stickerPackA.ts'), 'utf8');
   const packB = readFileSync(resolve(mobileRoot, 'src/features/rooms/stickers/stickerPackB.ts'), 'utf8');
   const combinedData = `${packA}\n${packB}`;
+
+  for (const oldId of REMOVED_LUDO_ONLY_STICKER_IDS) {
+    assert.doesNotMatch(packIndex, new RegExp(`id: '${oldId}'`), `old Ludo sticker ${oldId} should be removed`);
+  }
 
   for (const id of EXPECTED_STICKER_IDS) {
     assert.match(packIndex, new RegExp(`id: '${id}'`), `STICKER_PACK should include ${id}`);
@@ -37,14 +43,23 @@ test('Hinglish sticker pack defines all 8 approved stickers with valid PNG data 
   }
 });
 
-test('RoomsScreen and LudoGameScreen wire sticker transport, Stickers tab, and animated board pop-up', () => {
+test('RoomsScreen and all four game screens wire the shared universal sticker pack', () => {
   const rooms = readFileSync(resolve(mobileRoot, 'src/features/rooms/RoomsScreen.tsx'), 'utf8');
-  const game = readFileSync(resolve(mobileRoot, 'src/features/rooms/LudoGameScreen.tsx'), 'utf8');
+  const ludo = readFileSync(resolve(mobileRoot, 'src/features/rooms/LudoGameScreen.tsx'), 'utf8');
+  const uno = readFileSync(resolve(mobileRoot, 'src/features/rooms/UnoGameScreen.tsx'), 'utf8');
+  const carrom = readFileSync(resolve(mobileRoot, 'src/features/rooms/CarromGameScreen.tsx'), 'utf8');
+  const cardsPath = resolve(mobileRoot, 'src/features/conversation-cards/ConversationCardsScreen.tsx');
+  const cards = readFileSync(cardsPath, 'utf8');
 
   assert.match(rooms, /joined\.onMessage\('sticker'/);
   assert.match(rooms, /type: 'send_sticker', stickerId/);
-  assert.match(game, /STICKER_PACK/);
-  assert.match(game, /STICKER_BY_ID/);
-  assert.match(game, /STICKERS/);
-  assert.match(game, /stickerToast/);
+  for (const [name, src] of [
+    ['LudoGameScreen', ludo],
+    ['UnoGameScreen', uno],
+    ['CarromGameScreen', carrom],
+    ['ConversationCardsScreen', cards],
+  ]) {
+    assert.match(src, /STICKER_PACK/, `${name} should use STICKER_PACK`);
+    assert.match(src, /STICKER_BY_ID/, `${name} should use STICKER_BY_ID`);
+  }
 });

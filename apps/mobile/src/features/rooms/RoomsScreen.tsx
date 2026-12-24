@@ -37,8 +37,8 @@ import {
 } from '@friendly-clash/protocol';
 import { Button, Card, Chip, ComingSoonControl, Screen } from '@/components';
 import { featureAvailability } from '@/features/featureAvailability';
-import { useAudioPlayer } from 'expo-audio';
-import ludoActionSound from '../../../assets/sounds/ludo-action.wav';
+import { pickSoundForGameEvents } from '../../lib/sound-events';
+import { useGameSounds } from '../../lib/useGameSounds';
 import { confirmFeedback, tapFeedback } from '@/lib/haptics';
 import { LudoGameScreen } from './LudoGameScreen';
 import { UnoGameScreen } from './UnoGameScreen';
@@ -138,16 +138,7 @@ export function RoomsScreen() {
   useEffect(() => {
     hapticsEnabledRef.current = hapticsEnabled;
   }, [hapticsEnabled]);
-  const audioPlayer = useAudioPlayer(ludoActionSound);
-  const playSound = useCallback(() => {
-    if (!soundEnabledRef.current) return;
-    try {
-      audioPlayer.seekTo(0);
-      audioPlayer.play();
-    } catch {
-      // Audio is best-effort; it must never block a server-authoritative action.
-    }
-  }, [audioPlayer]);
+  const playGameSound = useGameSounds(soundEnabledRef);
 
   const attach = useCallback(
     (joined: CloudflareRoom) => {
@@ -230,12 +221,14 @@ export function RoomsScreen() {
       joined.onMessage('reaction', (payload) => {
         const sequence = ++reactionSequenceRef.current;
         setReactionQueue((current) => [...current, { sequence, payload }].slice(-8));
+        playGameSound('social_pop');
         if (hapticsEnabledRef.current) void tapFeedback();
       });
       joined.onMessage('sticker', (payload) => {
         const sequence = ++stickerSequenceRef.current;
         setStickerQueue((current) => [...current, { sequence, payload }].slice(-6));
         setStickerHistory((current) => [...current, { id: sequence, payload }].slice(-30));
+        playGameSound('social_pop');
         if (hapticsEnabledRef.current) void tapFeedback();
       });
       joined.onMessage('interaction', (payload) => {
@@ -273,7 +266,8 @@ export function RoomsScreen() {
             event.type === 'game_won' ||
             event.type === 'session_ended',
         );
-        if (hasAction || hasMilestone) playSound();
+        const soundKey = pickSoundForGameEvents(events);
+        if (soundKey) playGameSound(soundKey);
         if (hapticsEnabledRef.current) {
           if (hasMilestone) void confirmFeedback();
           else if (hasAction) void tapFeedback();
@@ -308,7 +302,7 @@ export function RoomsScreen() {
       // Request a fresh per-player snapshot after all listeners are attached.
       joined.send({ type: 'sync' });
     },
-    [playSound, session?.user.id],
+    [playGameSound, session?.user.id],
   );
 
   useEffect(() => {
@@ -1258,7 +1252,7 @@ export function RoomsScreen() {
               setSocialError('Reconnecting to room… Try your shot again in a moment.');
               return false;
             }
-            playSound();
+            playGameSound('carrom_strike');
             if (hapticsEnabledRef.current) void confirmFeedback();
             return true;
           }}

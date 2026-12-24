@@ -11,4 +11,6 @@ coverage/
 **/.expo-build/
 .wrangler/
 apps/mobile/assets/images/*.png
+apps/mobile/assets/sounds/*.wav
+!apps/mobile/assets/sounds/ludo-action.wav
 apps/mobile/google-services.json

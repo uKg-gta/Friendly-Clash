@@ -34,14 +34,14 @@ export const ALLOWED_REACTIONS = [
 ] as const;
 
 export const ALLOWED_STICKERS: readonly RoomSocialStickerId[] = [
-  'chhakka',
-  'gaya_beta',
-  'jaldi_chal',
+  'oh_nice',
+  'are_yaar',
+  'jaldi_karo',
   'bach_gaya',
   'badla_lunga',
-  'are_yaar',
   'maza_aa_gaya',
-  'mat_kaat',
+  'sach_bolo',
+  'gg_respect',
 ] as const;
 
 export type SocialRuleCode =

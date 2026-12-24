@@ -72,14 +72,14 @@ export type RoomGameAction =
 export type RoomSocialInteraction = 'wave' | 'nudge' | 'cheer' | 'taunt';
 
 export type RoomSocialStickerId =
-  | 'chhakka'
-  | 'gaya_beta'
-  | 'jaldi_chal'
+  | 'oh_nice'
+  | 'are_yaar'
+  | 'jaldi_karo'
   | 'bach_gaya'
   | 'badla_lunga'
-  | 'are_yaar'
   | 'maza_aa_gaya'
-  | 'mat_kaat';
+  | 'sach_bolo'
+  | 'gg_respect';
 
 export interface RoomSocialChatMessage {
   readonly id: number;

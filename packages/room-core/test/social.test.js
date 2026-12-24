@@ -79,8 +79,8 @@ test('stickers are allowlisted and share the ten-per-ten-seconds reaction rate l
   assert.throws(() => recordSticker(state, { senderId: uid(1), stickerId: 'unknown', now: 0 }), {
     code: 'INVALID_STICKER',
   });
-  for (let i = 0; i < 10; i++) state = recordSticker(state, { senderId: uid(1), stickerId: 'chhakka', now: i });
-  assert.throws(() => recordSticker(state, { senderId: uid(1), stickerId: 'mat_kaat', now: 10 }), {
+  for (let i = 0; i < 10; i++) state = recordSticker(state, { senderId: uid(1), stickerId: 'oh_nice', now: i });
+  assert.throws(() => recordSticker(state, { senderId: uid(1), stickerId: 'gg_respect', now: 10 }), {
     code: 'RATE_LIMITED',
   });
 });

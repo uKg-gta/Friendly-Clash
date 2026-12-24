@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { materializeSoundAssets } from './materialize-sound-assets.mjs';
 
 const scriptsDirectory = dirname(fileURLToPath(import.meta.url));
 const imagesDirectory = resolve(scriptsDirectory, '../assets/images');
@@ -23,4 +24,7 @@ export function materializeBrandAssets() {
   }
 }
 
+export { materializeSoundAssets };
+
 materializeBrandAssets();
+materializeSoundAssets();
