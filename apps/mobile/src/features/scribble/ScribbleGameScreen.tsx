@@ -178,9 +178,9 @@ export function ScribbleGameScreen({
   const canAdvanceEarly = !spectator && game.phase === 'round_summary' && (game.isViewerDrawer || isHost);
 
   const secondsLeft = useMemo(() => {
-    if (!turnTimer?.deadline) return null;
-    return Math.max(0, Math.ceil((turnTimer.deadline - nowMs) / 1000));
-  }, [turnTimer?.deadline, nowMs]);
+    if (!turnTimer?.enabled || !turnTimer.expiresAt) return null;
+    return Math.max(0, Math.ceil((turnTimer.expiresAt - nowMs) / 1000));
+  }, [turnTimer?.enabled, turnTimer?.expiresAt, nowMs]);
 
   const handleSendChat = () => {
     const trimmed = chatDraft.trim();
