@@ -14,6 +14,11 @@ import type {
   LudoPublicView,
   LudoRuleset,
   LudoState,
+  ScribbleEvent,
+  ScribblePublicView,
+  ScribbleRuleset,
+  ScribbleState,
+  ScribbleStroke,
   UnoColor,
   UnoEvent,
   UnoPublicView,
@@ -25,13 +30,15 @@ export type {
   ConversationIntensityFilter,
   ConversationPackId,
   LudoRuleset,
+  ScribbleRuleset,
+  ScribbleStroke,
   UnoColor,
 } from '@friendly-clash/game-core';
 
-export type GameId = 'ludo' | 'uno' | 'carrom' | 'conversation_cards';
-export const GAME_IDS: readonly GameId[] = ['ludo', 'uno', 'carrom', 'conversation_cards'] as const;
+export type GameId = 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble';
+export const GAME_IDS: readonly GameId[] = ['ludo', 'uno', 'carrom', 'conversation_cards', 'scribble'] as const;
 
-export type RoomRuleset = LudoRuleset | CarromRuleset | ConversationCardsRuleset;
+export type RoomRuleset = LudoRuleset | CarromRuleset | ConversationCardsRuleset | ScribbleRuleset;
 
 export interface PlayerIdentity {
   readonly userId: string;
@@ -49,9 +56,14 @@ export type RoomPhase = 'lobby' | 'playing' | 'finished';
 export type PlayerLimit = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type TurnTimerSeconds = 0 | 30 | 45 | 60 | 90;
 
-export type RoomGameState = LudoState | UnoState | CarromState | ConversationCardsState;
-export type RoomGameEvent = LudoEvent | UnoEvent | CarromEvent | ConversationCardsEvent;
-export type RoomPublicView = LudoPublicView | UnoPublicView | CarromPublicView | ConversationCardsPublicView;
+export type RoomGameState = LudoState | UnoState | CarromState | ConversationCardsState | ScribbleState;
+export type RoomGameEvent = LudoEvent | UnoEvent | CarromEvent | ConversationCardsEvent | ScribbleEvent;
+export type RoomPublicView =
+  | LudoPublicView
+  | UnoPublicView
+  | CarromPublicView
+  | ConversationCardsPublicView
+  | ScribblePublicView;
 
 export type RoomGameAction =
   | { readonly type: 'roll' }
@@ -70,7 +82,13 @@ export type RoomGameAction =
       readonly packId: ConversationPackId;
       readonly intensity?: ConversationIntensityFilter;
     }
-  | { readonly type: 'end_session' };
+  | { readonly type: 'end_session' }
+  | { readonly type: 'choose_word'; readonly wordIndex: number }
+  | { readonly type: 'draw_stroke'; readonly stroke: ScribbleStroke }
+  | { readonly type: 'undo_stroke' }
+  | { readonly type: 'clear_canvas' }
+  | { readonly type: 'submit_guess'; readonly text: string }
+  | { readonly type: 'advance_turn' };
 
 export type RoomSocialInteraction = 'wave' | 'nudge' | 'cheer' | 'taunt';
 
