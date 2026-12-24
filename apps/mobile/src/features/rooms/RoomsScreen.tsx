@@ -22,6 +22,9 @@ import {
   type ConversationPackId,
   type ConversationCardsRuleset,
   type LudoPublicView,
+  type ScribblePublicView,
+  type ScribbleRuleset,
+  type ScribbleStroke,
   type UnoColor,
   type UnoPublicView,
 } from '@friendly-clash/game-core';
@@ -29,6 +32,7 @@ import {
   parseCarromGameView,
   parseConversationCardsGameView,
   parseLudoGameView,
+  parseScribbleGameView,
   parseUnoGameView,
   type ClientMessage,
   type LobbyView,
@@ -44,6 +48,7 @@ import { LudoGameScreen } from './LudoGameScreen';
 import { UnoGameScreen } from './UnoGameScreen';
 import { CarromGameScreen } from './CarromGameScreen';
 import { ConversationCardsScreen, QuestionPackSelector } from '../conversation-cards';
+import { ScribbleGameScreen } from '../scribble';
 import { extractDiceRollFromEvents, type DiceRollRecord } from './diceRollHelper';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -60,17 +65,20 @@ export function RoomsScreen() {
   const routeParams = useLocalSearchParams<{ mode?: string; code?: string; game?: string }>();
   const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
   const [rulesBookOpen, setRulesBookOpen] = useState(false);
-  const [hostGame, setHostGame] = useState<'ludo' | 'uno' | 'carrom' | 'conversation_cards'>(
-    routeParams.game === 'conversation_cards' && featureAvailability.conversationCards
-      ? 'conversation_cards'
-      : routeParams.game === 'carrom' && featureAvailability.carrom
-        ? 'carrom'
-        : routeParams.game === 'uno' && featureAvailability.uno
-          ? 'uno'
-          : 'ludo',
+  const [hostGame, setHostGame] = useState<'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble'>(
+    routeParams.game === 'scribble' && featureAvailability.scribble
+      ? 'scribble'
+      : routeParams.game === 'conversation_cards' && featureAvailability.conversationCards
+        ? 'conversation_cards'
+        : routeParams.game === 'carrom' && featureAvailability.carrom
+          ? 'carrom'
+          : routeParams.game === 'uno' && featureAvailability.uno
+            ? 'uno'
+            : 'ludo',
   );
   const [hostRuleset, setHostRuleset] = useState<LudoRuleset>('classic');
   const [hostCarromRuleset, setHostCarromRuleset] = useState<'classic' | 'freestyle'>('classic');
+  const [hostScribbleRuleset, setHostScribbleRuleset] = useState<ScribbleRuleset>('classic');
   const [hostConversationCardsRuleset, setHostConversationCardsRuleset] =
     useState<ConversationCardsRuleset>('group_discussion');
   const [hostPackId, setHostPackId] = useState<ConversationPackId>('deep_talks');
@@ -81,7 +89,9 @@ export function RoomsScreen() {
   const [hostVisibility, setHostVisibility] = useState<'friends' | 'invite_only'>('friends');
   useEffect(() => {
     if (routeParams.mode === 'host' || routeParams.mode === 'join') setGamesMode(routeParams.mode);
-    if (routeParams.game === 'conversation_cards' && featureAvailability.conversationCards) {
+    if (routeParams.game === 'scribble' && featureAvailability.scribble) {
+      setHostGame('scribble');
+    } else if (routeParams.game === 'conversation_cards' && featureAvailability.conversationCards) {
       setHostGame('conversation_cards');
       setHostAllowSpectators(false);
     } else if (routeParams.game === 'carrom' && featureAvailability.carrom) setHostGame('carrom');
@@ -100,7 +110,7 @@ export function RoomsScreen() {
   const [room, setRoom] = useState<CloudflareRoom | null>(null);
   const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
   const [game, setGame] = useState<
-    LudoPublicView | UnoPublicView | CarromPublicView | ConversationCardsPublicView | null
+    LudoPublicView | UnoPublicView | CarromPublicView | ConversationCardsPublicView | ScribblePublicView | null
   >(null);
   const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
   const [diceRollSequence, setDiceRollSequence] = useState(0);
@@ -179,7 +189,9 @@ export function RoomsScreen() {
               ? parseCarromGameView(snapshot)
               : snapshotGameId === 'conversation_cards'
                 ? parseConversationCardsGameView(snapshot)
-                : parseLudoGameView(snapshot);
+                : snapshotGameId === 'scribble'
+                  ? parseScribbleGameView(snapshot)
+                  : parseLudoGameView(snapshot);
         const parsedShape =
           'shape' in parsed
             ? parsed.shape
@@ -191,7 +203,9 @@ export function RoomsScreen() {
                       ? 'carrom'
                       : snapshotGameId === 'conversation_cards'
                         ? 'conversation_cards'
-                        : 'ludo',
+                        : snapshotGameId === 'scribble'
+                          ? 'scribble'
+                          : 'ludo',
               };
         if (!loggedFirstGameViewShape) {
           loggedFirstGameViewShape = true;
@@ -255,7 +269,9 @@ export function RoomsScreen() {
             event.type === 'shot_taken' ||
             event.type === 'card_advanced' ||
             event.type === 'card_skipped' ||
-            event.type === 'pack_changed',
+            event.type === 'pack_changed' ||
+            event.type === 'word_chosen' ||
+            event.type === 'hint_revealed',
         );
         const hasMilestone = events.some(
           (event) =>
@@ -263,6 +279,8 @@ export function RoomsScreen() {
             event.type === 'uno_shouted' ||
             event.type === 'queen_covered' ||
             event.type === 'foul_committed' ||
+            event.type === 'word_guessed' ||
+            event.type === 'match_finished' ||
             event.type === 'game_won' ||
             event.type === 'session_ended',
         );
@@ -373,7 +391,14 @@ export function RoomsScreen() {
                   intensity: hostIntensity,
                   allowSpectators: hostAllowSpectators,
                 }
-              : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
+              : hostGame === 'scribble'
+                ? {
+                    maxPlayers: 6 as const,
+                    turnTimerSeconds: 60 as const,
+                    ruleset: hostScribbleRuleset,
+                    allowSpectators: hostAllowSpectators,
+                  }
+                : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
       attach(await client.create(hostGame, options));
       const gameLabel =
         hostGame === 'uno'
@@ -382,7 +407,9 @@ export function RoomsScreen() {
             ? 'Carrom'
             : hostGame === 'conversation_cards'
               ? 'Conversation Cards'
-              : 'Ludo';
+              : hostGame === 'scribble'
+                ? 'Scribble'
+                : 'Ludo';
       setNotice(`Private ${gameLabel} room created. Share the code with your friends.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create a room.');
@@ -399,6 +426,7 @@ export function RoomsScreen() {
     hostIntensity,
     hostPackId,
     hostRuleset,
+    hostScribbleRuleset,
     session?.access_token,
     session?.user.id,
   ]);
@@ -636,6 +664,29 @@ export function RoomsScreen() {
                       style={styles.gameTileSoon}
                     />
                   )}
+                  {featureAvailability.scribble ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: hostGame === 'scribble' }}
+                      onPress={() => setHostGame('scribble')}
+                      style={[styles.gameTile, hostGame === 'scribble' && styles.gameTileSelected]}
+                    >
+                      <View style={styles.gameTileTop}>
+                        <Text style={styles.gameTileGlyph}>✏️</Text>
+                        <Text style={styles.gameTag}>LIVE</Text>
+                      </View>
+                      <Text style={styles.gameTileTitle}>Scribble</Text>
+                      <Text style={styles.gameTileCaption}>2–10 players · Draw &amp; guess</Text>
+                    </Pressable>
+                  ) : (
+                    <ComingSoonControl
+                      label="Scribble"
+                      description="Draw & guess"
+                      available={featureAvailability.scribble}
+                      appearance="chip"
+                      style={styles.gameTileSoon}
+                    />
+                  )}
                   <ComingSoonControl
                     label="+ More"
                     description="Roadmap"
@@ -655,7 +706,9 @@ export function RoomsScreen() {
                           ? '3D Carrom Room Settings'
                           : hostGame === 'conversation_cards'
                             ? 'Conversation Cards Settings'
-                            : '3D Ludo Room Settings'}
+                            : hostGame === 'scribble'
+                              ? 'Scribble Room Settings'
+                              : '3D Ludo Room Settings'}
                     </Text>
                     <Text style={styles.muted}>Private invite-only room for your circle.</Text>
                   </View>
@@ -666,7 +719,9 @@ export function RoomsScreen() {
                         ? '3D CARROM'
                         : hostGame === 'conversation_cards'
                           ? 'CONVERSATION'
-                          : '3D LUDO'}
+                          : hostGame === 'scribble'
+                            ? 'SCRIBBLE'
+                            : '3D LUDO'}
                   </Text>
                 </View>
                 {hostGame === 'ludo' ? (
@@ -741,6 +796,26 @@ export function RoomsScreen() {
                       onSelectIntensity={setHostIntensity}
                       compact
                     />
+                  </>
+                ) : hostGame === 'scribble' ? (
+                  <>
+                    <Text style={styles.optionLabel}>WORD PACK</Text>
+                    <View style={styles.rulesRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostScribbleRuleset('classic')}
+                        style={[styles.ruleTile, hostScribbleRuleset === 'classic' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>Classic</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostScribbleRuleset('indian_mix')}
+                        style={[styles.ruleTile, hostScribbleRuleset === 'indian_mix' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>Indian Mix</Text>
+                      </Pressable>
+                    </View>
                   </>
                 ) : null}
                 <Text style={styles.optionLabel}>VISIBILITY</Text>
@@ -847,9 +922,13 @@ export function RoomsScreen() {
                       : 'Carrom · Classic'
                     : lobby.gameId === 'conversation_cards'
                       ? `Conversation Cards · ${lobby.ruleset === 'round_robin' ? 'Round Robin' : 'Group Discussion'} · ${getConversationPackMeta(lobby.packId ?? 'deep_talks').title}`
-                      : lobby.ruleset === 'quick_clash'
-                        ? 'Quick Clash (2 tokens)'
-                        : 'Classic (4 tokens)'}{' '}
+                      : lobby.gameId === 'scribble'
+                        ? lobby.ruleset === 'indian_mix'
+                          ? 'Scribble · Indian Mix'
+                          : 'Scribble · Classic'
+                        : lobby.ruleset === 'quick_clash'
+                          ? 'Quick Clash (2 tokens)'
+                          : 'Classic (4 tokens)'}{' '}
                 · {lobby.players.length} of {lobby.maxPlayers} players
                 {lobby.gameId === 'conversation_cards'
                   ? ''
@@ -885,7 +964,7 @@ export function RoomsScreen() {
                     <View style={styles.options}>
                       <Text style={styles.optionLabel}>Player limit</Text>
                       <View style={styles.chips}>
-                        {(lobby.gameId === 'uno' || lobby.gameId === 'conversation_cards'
+                        {(lobby.gameId === 'uno' || lobby.gameId === 'conversation_cards' || lobby.gameId === 'scribble'
                           ? ([2, 3, 4, 5, 6, 8, 10] as const)
                           : lobby.gameId === 'carrom'
                             ? ([2, 4] as const)
@@ -994,6 +1073,39 @@ export function RoomsScreen() {
                           />
                         </>
                       ) : null}
+                      {lobby.gameId === 'scribble' ? (
+                        <>
+                          <Text style={styles.optionLabel}>Word Pack</Text>
+                          <View style={styles.chips}>
+                            <Chip
+                              label="Classic"
+                              selected={lobby.ruleset === 'classic'}
+                              onPress={() =>
+                                send({
+                                  type: 'set_options',
+                                  maxPlayers: lobby.maxPlayers,
+                                  turnTimerSeconds: lobby.turnTimerSeconds,
+                                  ruleset: 'classic',
+                                  allowSpectators: lobby.allowSpectators,
+                                })
+                              }
+                            />
+                            <Chip
+                              label="Indian Mix"
+                              selected={lobby.ruleset === 'indian_mix'}
+                              onPress={() =>
+                                send({
+                                  type: 'set_options',
+                                  maxPlayers: lobby.maxPlayers,
+                                  turnTimerSeconds: lobby.turnTimerSeconds,
+                                  ruleset: 'indian_mix',
+                                  allowSpectators: lobby.allowSpectators,
+                                })
+                              }
+                            />
+                          </View>
+                        </>
+                      ) : null}
                       {lobby.gameId === 'ludo' || lobby.gameId === 'carrom' ? (
                         <>
                           <Text style={styles.optionLabel}>Ruleset</Text>
@@ -1088,7 +1200,9 @@ export function RoomsScreen() {
                             ? 'Start Carrom'
                             : lobby.gameId === 'conversation_cards'
                               ? 'Start Conversation'
-                              : 'Start Ludo'}
+                              : lobby.gameId === 'scribble'
+                                ? 'Start Scribble'
+                                : 'Start Ludo'}
                       </Button>
                     </View>
                   ) : null}
@@ -1388,6 +1502,91 @@ export function RoomsScreen() {
         />
       ) : null}
 
+      {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'scribble' ? (
+        <ScribbleGameScreen
+          visible={gameScreenVisible}
+          game={game}
+          lobby={lobby}
+          turnTimer={turnTimer}
+          currentUserId={session?.user.id ?? ''}
+          spectator={spectator}
+          chatMessages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          mutedUserIds={mutedUserIds}
+          latestReaction={latestReaction}
+          latestSticker={latestSticker}
+          socialError={socialError}
+          onChatRead={() => setUnreadChatCount(0)}
+          onRequestVoiceToken={() => room.requestVoiceToken()}
+          onSendChat={(text) => {
+            const sent = send({ type: 'send_chat', text });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your message was not sent yet. Try again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSendReaction={(emoji) => {
+            send({ type: 'send_reaction', emoji });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendSticker={(stickerId) => {
+            send({ type: 'send_sticker', stickerId });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          soundEnabled={soundEnabled}
+          hapticsEnabled={hapticsEnabled}
+          onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+          onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
+          onChooseWord={(wordIndex: number) => {
+            const sent = send({ type: 'game_action', action: { type: 'choose_word', wordIndex } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try choosing your word again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void confirmFeedback();
+            return true;
+          }}
+          onCommitStroke={(stroke: ScribbleStroke) => {
+            const sent = send({ type: 'game_action', action: { type: 'draw_stroke', stroke } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… That stroke was not synced yet.');
+              return false;
+            }
+            return true;
+          }}
+          onUndoStroke={() => {
+            const sent = send({ type: 'game_action', action: { type: 'undo_stroke' } });
+            if (!sent) return false;
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onClearCanvas={() => {
+            const sent = send({ type: 'game_action', action: { type: 'clear_canvas' } });
+            if (!sent) return false;
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSubmitGuess={(text: string) => {
+            const sent = send({ type: 'game_action', action: { type: 'submit_guess', text } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your guess was not sent yet.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onAdvanceTurn={() => {
+            const sent = send({ type: 'game_action', action: { type: 'advance_turn' } });
+            if (!sent) return false;
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onExit={() => void leaveRoom()}
+        />
+      ) : null}
+
       {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'ludo' ? (
         <LudoGameScreen
           visible={gameScreenVisible}
@@ -1573,6 +1772,26 @@ export function RoomsScreen() {
                 <Text style={styles.rulesBody}>
                   • No Scores or Timers: Pure conversation using your room&apos;s built-in voice chat, text chat, and
                   reactions. Hosts can switch packs anytime or end the session from the More menu.
+                </Text>
+              </View>
+
+              <View style={styles.rulesSection}>
+                <Text style={styles.rulesGameTitle}>Scribble (2–10 players)</Text>
+                <Text style={styles.rulesBody}>
+                  • Draw &amp; Guess: On your turn, pick 1 of 3 secret words and sketch it on the shared canvas while
+                  everyone else guesses in the dedicated Guess tray.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Classic vs. Indian Mix: Choose Classic for 120 universal words or Indian Mix to blend in 60 Indian
+                  &amp; Hinglish pop-culture prompts.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Hints &amp; Close Guesses: Progressive letters unlock automatically as the timer ticks down, and
+                  near-miss typos trigger a private “So close!” cue.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Scoring: Faster guesses earn more points plus a first-guesser bonus, and the drawer earns bonus
+                  points for every player who guesses correctly.
                 </Text>
               </View>
             </ScrollView>
