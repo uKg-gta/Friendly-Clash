@@ -35,10 +35,7 @@ test('pickSoundForGameEvents maps Ludo, Carrom, UNO, and Conversation Cards even
     ]),
     'ludo_capture',
   );
-  assert.equal(
-    pickSoundForGameEvents([{ type: 'shot_taken', playerId: 'p1', pocketedPieces: [] }]),
-    'carrom_strike',
-  );
+  assert.equal(pickSoundForGameEvents([{ type: 'shot_taken', playerId: 'p1', pocketedPieces: [] }]), 'carrom_strike');
   assert.equal(
     pickSoundForGameEvents([{ type: 'shot_taken', playerId: 'p1', pocketedPieces: [{ id: 'w1', type: 'white' }] }]),
     'carrom_pocket',
@@ -47,10 +44,7 @@ test('pickSoundForGameEvents maps Ludo, Carrom, UNO, and Conversation Cards even
     pickSoundForGameEvents([{ type: 'foul_committed', playerId: 'p1', team: 'white', penalty: 'coin_returned' }]),
     'carrom_foul',
   );
-  assert.equal(
-    pickSoundForGameEvents([{ type: 'queen_covered', playerId: 'p1', team: 'white' }]),
-    'chime_positive',
-  );
+  assert.equal(pickSoundForGameEvents([{ type: 'queen_covered', playerId: 'p1', team: 'white' }]), 'chime_positive');
   assert.equal(pickSoundForGameEvents([{ type: 'card_played', playerId: 'p1' }]), 'uno_card_play');
   assert.equal(pickSoundForGameEvents([{ type: 'cards_drawn', playerId: 'p1', count: 1 }]), 'uno_card_draw');
   assert.equal(

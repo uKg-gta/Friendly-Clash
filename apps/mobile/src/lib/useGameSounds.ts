@@ -1,4 +1,4 @@
-import { useCallback, type MutableRefObject } from 'react';
+import { useCallback } from 'react';
 import { useAudioPlayer } from 'expo-audio';
 import ludoDiceRollSound from '../../assets/sounds/ludo-dice-roll.wav';
 import ludoPawnHopSound from '../../assets/sounds/ludo-pawn-hop.wav';
@@ -20,7 +20,7 @@ import type { GameSoundKey } from './sound-events';
  * Preloads bundled offline WAV SFX across all four games via expo-audio.
  * Playback is always best-effort and never blocks gameplay or voice chat.
  */
-export function useGameSounds(soundEnabledRef: MutableRefObject<boolean>): (key: GameSoundKey) => void {
+export function useGameSounds(soundEnabledRef: { readonly current: boolean }): (key: GameSoundKey) => void {
   const ludoDiceRoll = useAudioPlayer(ludoDiceRollSound);
   const ludoPawnHop = useAudioPlayer(ludoPawnHopSound);
   const ludoCapture = useAudioPlayer(ludoCaptureSound);
