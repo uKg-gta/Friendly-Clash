@@ -9,6 +9,7 @@ export const featureAvailability = {
   uno: true,
   carrom: true,
   conversationCards: true,
+  scribble: true,
   moreGames: false,
   liveCircleRooms: true,
   inviteToRoom: true,
