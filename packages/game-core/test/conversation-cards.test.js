@@ -49,7 +49,7 @@ test('question bank has 300 unique original questions across 6 packs and 3 inten
   }
 });
 
-test('createInitialState validates player counts (2-10), duplicates, packId, intensity, and defaults blindReveal on', () => {
+test('createInitialState validates player counts, duplicates, packId, intensity, and defaults blindReveal', () => {
   const rng = makeSeededRng(7);
   const state = conversationCardsGame.createInitialState({
     players: makePlayers(2),
@@ -210,10 +210,7 @@ test('Dedicated answers support Blind Reveal default and host toggle to instant 
     rng,
   );
   assert.equal(afterP2.state.answersRevealed, true);
-  assert.equal(
-    afterP2.events.some((e) => e.type === 'answers_revealed'),
-    true,
-  );
+  assert.equal(afterP2.events.some((e) => e.type === 'answers_revealed'), true);
   const p2Revealed = conversationCardsGame.getPublicView(afterP2.state, 'player-2');
   assert.equal(p2Revealed.currentAnswers[0].text, 'My honest answer');
   assert.equal(p2Revealed.currentAnswers[1].text, 'Second perspective');

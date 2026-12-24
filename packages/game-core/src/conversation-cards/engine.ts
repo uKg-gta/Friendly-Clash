@@ -360,8 +360,7 @@ export const conversationCardsGame: GameModule<
       const allAnswered = state.players.every((p) => nextAnswers[p.id] !== undefined);
       const nextRevealed = state.answersRevealed || !state.blindReveal || allAnswered;
       const speakerId = state.players[state.currentSpeakerIndex]?.id ?? null;
-      const nextSpeakerDone =
-        state.speakerDone || (state.ruleset === 'round_robin' && action.playerId === speakerId);
+      const nextSpeakerDone = state.speakerDone || (state.ruleset === 'round_robin' && action.playerId === speakerId);
 
       const events: ConversationCardsEvent[] = [
         {
@@ -474,10 +473,7 @@ export const conversationCardsGame: GameModule<
       if (isSkip) {
         const remaining = state.passTokensByPlayer[speakerId] ?? 0;
         if (remaining <= 0) {
-          throw new ConversationCardsRuleError(
-            'NO_PASS_TOKENS',
-            'No pass tokens left for this player in Round Robin.',
-          );
+          throw new ConversationCardsRuleError('NO_PASS_TOKENS', 'No pass tokens left for this player in Round Robin.');
         }
         nextPassTokens = {
           ...state.passTokensByPlayer,
