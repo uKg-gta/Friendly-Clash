@@ -29,7 +29,7 @@ import { pickScribbleWordChoices } from './words.js';
 
 const PALETTE_SET = new Set<string>(SCRIBBLE_PALETTE);
 
-const defaultRng: RandomSource = () => Math.random();
+const defaultRng: RandomSource = () => 0.5;
 
 export function isScribbleRuleset(value: string): value is ScribbleRuleset {
   return SCRIBBLE_RULESETS.includes(value as ScribbleRuleset);
