@@ -192,9 +192,7 @@ function buildPublicView(state: ScribbleState, viewerPlayerId: string | null): S
   const drawer = getCurrentDrawer(state);
   const isViewerDrawer = viewerPlayerId !== null && viewerPlayerId === drawer.id;
   const revealWord =
-    state.phase === 'round_summary' ||
-    state.phase === 'finished' ||
-    (state.phase === 'drawing' && isViewerDrawer);
+    state.phase === 'round_summary' || state.phase === 'finished' || (state.phase === 'drawing' && isViewerDrawer);
 
   const visibleSecretWord = revealWord ? state.secretWord : null;
   const maskedWord =

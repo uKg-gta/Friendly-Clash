@@ -9,7 +9,6 @@ import type {
   LudoPublicView,
   ScribbleEvent,
   ScribblePublicView,
-  ScribbleStroke,
   UnoColor,
   UnoEvent,
   UnoPublicView,

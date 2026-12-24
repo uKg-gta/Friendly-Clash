@@ -224,8 +224,7 @@ export function pickScribbleWordChoices(
     const unused = byDifficulty.filter(
       (entry) => !usedSet.has(entry.word.toLowerCase()) && !chosen.includes(entry.word),
     );
-    const candidates =
-      unused.length > 0 ? unused : byDifficulty.filter((entry) => !chosen.includes(entry.word));
+    const candidates = unused.length > 0 ? unused : byDifficulty.filter((entry) => !chosen.includes(entry.word));
     if (candidates.length > 0) {
       chosen.push(pickRandomFrom(candidates, rng).word);
     }
