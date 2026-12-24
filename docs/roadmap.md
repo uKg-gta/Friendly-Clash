@@ -311,7 +311,7 @@ Acceptance criteria:
 
 ## Phase 16 — Game 5: Scribble (Draw & Guess)
 
-**Status:** Planned (awaiting explicit owner authorization).
+**Status:** Completed — delivered for Android Preview Build 22 (PRs `#79` and `#80` merged).
 
 Acceptance criteria:
 
