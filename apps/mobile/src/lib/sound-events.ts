@@ -52,8 +52,7 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
   // 3. Carrom shot (pocket drop vs striker strike)
   for (const event of events) {
     if (event.type === 'shot_taken') {
-      const pocketed = (event as { pocketedPieces?: readonly unknown[] }).pocketedPieces;
-      if (Array.isArray(pocketed) && pocketed.length > 0) {
+      if (event.pocketedPieceIds.length > 0) {
         return 'carrom_pocket';
       }
       return 'carrom_strike';
@@ -61,7 +60,7 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
   }
 
   // 4. Ludo actions
-  if (events.some((e) => e.type === 'extra_turn' && (e as { reason?: string }).reason === 'home')) {
+  if (events.some((e) => e.type === 'extra_turn' && e.reason === 'home')) {
     return 'chime_positive';
   }
   if (events.some((e) => e.type === 'dice_rolled')) return 'ludo_dice_roll';
