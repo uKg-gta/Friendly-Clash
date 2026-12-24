@@ -20,9 +20,9 @@ A private social gaming app for invited friends. Players sign in, create profile
 
 ## Authoritative project status (owner confirmation 2026-12-25)
 
-As of **2026-12-25**, **Phases 1 through 15B are recorded as complete, merged into `main`, deployed to production, and verified** — including Phase 14 Conversation Cards (PRs `#75`–`#76`, Build 20 / `preview-15-1`) and Phase 15A/15B universal stickers, 14 multi-game offline WAV sound effects, Conversation Cards Answers Tray with Blind Reveal default and Host toggle, and distinct Next/Skip pacing rules (PRs `#77`–`#78`, `749cb98`, Build 21).
+As of **2026-12-25**, **Phases 1 through 15B are recorded as complete, merged into `main`, deployed to production, and verified** — including Phase 14 Conversation Cards (PRs `#75`–`#76`, Build 20 / `preview-15-1`) and Phase 15A/15B universal stickers, 14 multi-game offline WAV sound effects, Conversation Cards Answers Tray with Blind Reveal default and Host toggle, and distinct Next/Skip pacing rules (PRs `#77`–`#78`, `749cb98`, Build 21). Phase 16 — Scribble is complete in source for Android Preview Build 22 (PRs `#79`–`#80`); its production Supabase migration and Worker deployment are verified, with APK/device verification pending.
 
-Phases 16–20 are approved on the roadmap and proceed one phase at a time after explicit owner authorization.
+Phases 17–20 remain approved on the roadmap and proceed one phase at a time after explicit owner authorization.
 
 | Phase | Recorded status |
 | --- | --- |
@@ -34,7 +34,8 @@ Phases 16–20 are approved on the roadmap and proceed one phase at a time after
 | 13 | Complete — Carrom deterministic 2D physics, 3D/2.5D UI, Rules Book, full-app integration, and Supabase migration merged (PRs `#61`–`#73`), deployed, and owner-verified on Preview #13 (Build 19, 2026-12-23). |
 | 14 | Complete — `expo-updates` OTA integration (PR `#74`), Conversation Cards 6-pack/300-question social deck game (PR `#75`), Supabase migration `phase14_conversation_cards_support`, and Android Gradle `MaxMetaspaceSize=1024m` fix (PR `#76`) merged, deployed, and owner-verified on Preview #15 (Build 20, 2026-12-24). |
 | 15A–15B | Complete — universal 8-sticker Royal Lounge pack + 14 multi-game offline WAV SFX (PR `#77`, `e1c3dac`) and Conversation Cards dedicated Answers Tray, Blind Reveal default + Host toggle, Ready/Skip/Pass/Voice-Done pacing rules, and Build 21 bump (PR `#78`, `749cb98`) merged, Worker deployed, and recorded verified (2026-12-25). |
-| 16–20 | Planned — Scribble (16), Guess the Person & Darts (17A/17B), Truth or Dare (18), Pen Fight (19), and final full-app testing & bug fixes (20). Each phase begins only after explicit owner authorization. |
+| 16 | Complete in source for Android Preview Build 22 — Scribble engine, mobile UI, production Supabase migration, and Worker deployment (PRs `#79`–`#80`); APK/device verification pending. |
+| 17–20 | Planned — Guess the Person & Darts (17A/17B), Truth or Dare (18), Pen Fight (19), and final full-app testing & bug fixes (20). Each phase begins only after explicit owner authorization. |
 
 ## History (superseded): Completion record (owner attestation 2026-12-08)
 
@@ -311,7 +312,7 @@ Acceptance criteria:
 
 ## Phase 16 — Game 5: Scribble (Draw & Guess)
 
-**Status:** Planned (awaiting explicit owner authorization).
+**Status:** Completed — delivered for Android Preview Build 22 (PRs `#79` and `#80` merged).
 
 Acceptance criteria:
 
