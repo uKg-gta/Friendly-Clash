@@ -15,6 +15,7 @@ import {
   getUnoRuleError,
   getCarromRuleError,
   getConversationCardsRuleError,
+  getScribbleRuleError,
   type ConversationIntensityFilter,
   type ConversationPackId,
   leavePlayer,
@@ -80,6 +81,7 @@ function errorCode(error: unknown): string {
   if (getUnoRuleError(error)) return error.code;
   if (getCarromRuleError(error)) return error.code;
   if (getConversationCardsRuleError(error)) return error.code;
+  if (getScribbleRuleError(error)) return error.code;
   if (error instanceof SocialRuleError) return error.code;
   return 'ROOM_ACTION_FAILED';
 }
@@ -164,7 +166,9 @@ export class LudoRoom extends DurableObject<Env> {
               ? 'group_discussion'
               : this.snapshot.ruleset === 'round_robin'
                 ? 'round_robin'
-                : 'classic';
+                : this.snapshot.ruleset === 'indian_mix'
+                  ? 'indian_mix'
+                  : 'classic';
       const snapshotAllowSpectators =
         typeof this.snapshot.allowSpectators === 'boolean' ? this.snapshot.allowSpectators : true;
       if (
@@ -210,10 +214,10 @@ export class LudoRoom extends DurableObject<Env> {
     roomCode: string;
     matchId: string;
     host: PlayerIdentity;
-    gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards';
+    gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble';
     maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
     turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
-    ruleset?: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin';
+    ruleset?: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin' | 'indian_mix';
     allowSpectators?: boolean;
     packId?: ConversationPackId;
     intensity?: ConversationIntensityFilter;
@@ -592,6 +596,8 @@ export class LudoRoom extends DurableObject<Env> {
     const result = applyRoomAlarm(this.snapshot, now, secureRandom);
     if (result.timedOutPlayerId && result.events.length > 0) {
       this.broadcast({ type: 'turn_timed_out', payload: { playerId: result.timedOutPlayerId } });
+      this.broadcast({ type: 'game_events', payload: { events: result.events } });
+    } else if (result.events.length > 0) {
       this.broadcast({ type: 'game_events', payload: { events: result.events } });
     }
 
