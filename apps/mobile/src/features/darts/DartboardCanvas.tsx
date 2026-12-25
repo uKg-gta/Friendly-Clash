@@ -80,32 +80,29 @@ export function DartboardCanvas({ canThrow, dartsLeftInTurn, currentTurnThrows, 
   const center = boardSize / 2;
   const boardRadius = boardSize * 0.41;
 
-  const updateAimFromTouch = (locationX: number, locationY: number) => {
-    const size = boardSizeRef.current;
-    const c = size / 2;
-    const r = size * 0.41;
-    if (r <= 0) return;
-    const nx = clampCoord((locationX - c) / r);
-    const ny = clampCoord((locationY - c) / r);
-    setAim({ x: nx, y: ny });
-  };
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => canThrowRef.current,
-        onMoveShouldSetPanResponder: () => canThrowRef.current,
-        onPanResponderGrant: (evt) => {
-          if (!canThrowRef.current) return;
-          updateAimFromTouch(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
-        },
-        onPanResponderMove: (evt) => {
-          if (!canThrowRef.current) return;
-          updateAimFromTouch(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
-        },
-      }),
-    [],
-  );
+  const panResponder = useMemo(() => {
+    const updateAimFromTouch = (locationX: number, locationY: number) => {
+      const size = boardSizeRef.current;
+      const c = size / 2;
+      const r = size * 0.41;
+      if (r <= 0) return;
+      const nx = clampCoord((locationX - c) / r);
+      const ny = clampCoord((locationY - c) / r);
+      setAim({ x: nx, y: ny });
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => canThrowRef.current,
+      onMoveShouldSetPanResponder: () => canThrowRef.current,
+      onPanResponderGrant: (evt) => {
+        if (!canThrowRef.current) return;
+        updateAimFromTouch(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
+      },
+      onPanResponderMove: (evt) => {
+        if (!canThrowRef.current) return;
+        updateAimFromTouch(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
+      },
+    });
+  }, []);
 
   // Precompute all 20 wedges (4 rings per wedge)
   const wedgePaths = useMemo(() => {
@@ -219,17 +216,19 @@ export function DartboardCanvas({ canThrow, dartsLeftInTurn, currentTurnThrows, 
         </Canvas>
 
         {/* Wedge numbers around outer surround */}
-        {DARTS_WEDGE_ORDER.map((num, idx) => {
-          const angleRad = ((-90 + idx * 18) * Math.PI) / 180;
-          const labelRadius = boardRadius + boardSize * 0.055;
-          const lx = center + labelRadius * Math.cos(angleRad) - 11;
-          const ly = center + labelRadius * Math.sin(angleRad) - 8;
-          return (
-            <Text key={num} pointerEvents="none" style={[styles.wedgeNumber, { left: lx, top: ly }]}>
-              {num}
-            </Text>
-          );
-        })}
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {DARTS_WEDGE_ORDER.map((num, idx) => {
+            const angleRad = ((-90 + idx * 18) * Math.PI) / 180;
+            const labelRadius = boardRadius + boardSize * 0.055;
+            const lx = center + labelRadius * Math.cos(angleRad) - 11;
+            const ly = center + labelRadius * Math.sin(angleRad) - 8;
+            return (
+              <Text key={num} style={[styles.wedgeNumber, { left: lx, top: ly }]}>
+                {num}
+              </Text>
+            );
+          })}
+        </View>
       </View>
 
       {/* Aiming & Throw control deck */}
@@ -246,7 +245,7 @@ export function DartboardCanvas({ canThrow, dartsLeftInTurn, currentTurnThrows, 
             style={[
               styles.meterNeedle,
               {
-                left: `${Math.round(meterPos * 94)}%`,
+                left: `${Math.round(meterPos * 94)}%` as `${number}%`,
                 backgroundColor: accuracy >= 0.8 ? '#22C55E' : accuracy >= 0.5 ? '#FACC15' : '#F87171',
               },
             ]}
