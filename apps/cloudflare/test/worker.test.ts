@@ -1690,4 +1690,176 @@ describe('Friendly Clash Cloudflare room Worker', () => {
 
     host.close(1000, 'Test complete');
   });
+
+  it('supports Truth or Dare rooms end-to-end with intensity validation, completion, custom prompts, and DO reconnect persistence', async () => {
+    mockSupabaseUsers();
+
+    // Rejects invalid intensity ('deep' is Conversation Cards only)
+    const badRes = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { ...bearerHeaders('host-token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gameId: 'truth_or_dare', intensity: 'deep' }),
+    });
+    expect(badRes.status).toBe(400);
+
+    const createRes = await exports.default.fetch('https://friendly-clash.test/api/rooms', {
+      method: 'POST',
+      headers: { ...bearerHeaders('host-token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gameId: 'truth_or_dare', maxPlayers: 6, intensity: 'spicy' }),
+    });
+    expect(createRes.status).toBe(200);
+    const { roomCode } = (await createRes.json()) as { roomCode: string };
+
+    const hostResp = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+      headers: { Upgrade: 'websocket', ...bearerHeaders('host-token') },
+    });
+    const host = (hostResp as Response & { webSocket?: WebSocket }).webSocket!;
+    const hostLobbyP = waitForMessage(host, 'lobby_state');
+    host.accept();
+    const hostLobby = (await hostLobbyP).payload as {
+      gameId: string;
+      maxPlayers: number;
+      intensity: string;
+      turnTimerSeconds: number;
+    };
+    expect(hostLobby.gameId).toBe('truth_or_dare');
+    expect(hostLobby.maxPlayers).toBe(6);
+    expect(hostLobby.intensity).toBe('spicy');
+    expect(hostLobby.turnTimerSeconds).toBe(0);
+
+    const guestResp = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+      headers: { Upgrade: 'websocket', ...bearerHeaders('guest-token') },
+    });
+    const guest = (guestResp as Response & { webSocket?: WebSocket }).webSocket!;
+    const guestLobbyP = waitForMessage(guest, 'lobby_state');
+    guest.accept();
+    await guestLobbyP;
+
+    const hostReadyP = waitForMessage(host, 'lobby_state');
+    host.send(JSON.stringify({ type: 'ready', ready: true }));
+    await hostReadyP;
+    const guestReadyP = waitForMessage(host, 'lobby_state');
+    guest.send(JSON.stringify({ type: 'ready', ready: true }));
+    await guestReadyP;
+
+    const startedHostP = waitForMessage(host, 'game_state');
+    const startedGuestP = waitForMessage(guest, 'game_state');
+    host.send(JSON.stringify({ type: 'start' }));
+    const hostGame = (await startedHostP).payload as {
+      gameId: string;
+      phase: string;
+      currentPlayerId: string;
+      intensity: string;
+    };
+    await startedGuestP;
+    expect(hostGame.gameId).toBe('truth_or_dare');
+    expect(hostGame.phase).toBe('choosing_type');
+    expect(hostGame.intensity).toBe('spicy');
+
+    // Non-host custom prompt is rejected with NOT_ALLOWED
+    const errP = waitForMessage(guest, 'room_error');
+    guest.send(
+      JSON.stringify({
+        type: 'game_action',
+        action: {
+          type: 'add_custom_prompt',
+          promptType: 'truth',
+          intensity: 'spicy',
+          text: 'What is the boldest karaoke song you would sing right now?',
+        },
+      }),
+    );
+    const errPayload = (await errP).payload as { code: string };
+    expect(errPayload.code).toBe('NOT_ALLOWED');
+
+    // Host adds custom prompt and chooses truth
+    const addedHostP = waitForMessage(host, 'game_state');
+    const addedGuestP = waitForMessage(guest, 'game_state');
+    host.send(
+      JSON.stringify({
+        type: 'game_action',
+        action: {
+          type: 'add_custom_prompt',
+          promptType: 'truth',
+          intensity: 'spicy',
+          text: 'What is the boldest karaoke song you would sing right now?',
+        },
+      }),
+    );
+    await Promise.all([addedHostP, addedGuestP]);
+
+    const chosenHostP = waitForMessage(host, 'game_state');
+    const chosenGuestP = waitForMessage(guest, 'game_state');
+    host.send(JSON.stringify({ type: 'game_action', action: { type: 'choose_prompt_type', choice: 'truth' } }));
+    const [chosenHostMsg] = await Promise.all([chosenHostP, chosenGuestP]);
+    const chosenView = chosenHostMsg.payload as {
+      phase: string;
+      currentPrompt: { id: string; prompt: string; isCustom?: boolean };
+    };
+    expect(chosenView.phase).toBe('responding');
+    expect(chosenView.currentPrompt.isCustom).toBe(true);
+
+    // Host submits text answer
+    const answeredGuestP = waitForMessage(guest, 'game_state');
+    host.send(
+      JSON.stringify({
+        type: 'game_action',
+        action: {
+          type: 'submit_answer',
+          text: 'Bohemian Rhapsody with full air guitar!',
+          expectedPromptId: chosenView.currentPrompt.id,
+        },
+      }),
+    );
+    const answeredView = (await answeredGuestP).payload as {
+      responseSubmitted: boolean;
+      currentAnswer: { text: string | null; hidden: boolean };
+    };
+    expect(answeredView.responseSubmitted).toBe(true);
+    expect(answeredView.currentAnswer.text).toBe('Bohemian Rhapsody with full air guitar!');
+
+    // Guest disconnects and reconnects -> persisted state is restored
+    guest.close(1000, 'Reconnect test');
+    const reconnectResp = await exports.default.fetch(`https://friendly-clash.test/api/rooms/${roomCode}/connect`, {
+      headers: { Upgrade: 'websocket', ...bearerHeaders('guest-token') },
+    });
+    const guest2 = (reconnectResp as Response & { webSocket?: WebSocket }).webSocket!;
+    const restoredP = waitForMessage(guest2, 'game_state');
+    guest2.accept();
+    const restored = (await restoredP).payload as {
+      phase: string;
+      currentPrompt: { id: string };
+      responseSubmitted: boolean;
+    };
+    expect(restored.phase).toBe('responding');
+    expect(restored.currentPrompt.id).toBe(chosenView.currentPrompt.id);
+    expect(restored.responseSubmitted).toBe(true);
+
+    // Guest confirms completion -> turn advances to guest
+    const nextTurnP = waitForMessage(host, 'game_state');
+    guest2.send(
+      JSON.stringify({
+        type: 'game_action',
+        action: { type: 'confirm_completion', expectedPromptId: chosenView.currentPrompt.id },
+      }),
+    );
+    const nextTurn = (await nextTurnP).payload as {
+      phase: string;
+      turnsCompleted: number;
+      currentPlayerId: string;
+    };
+    expect(nextTurn.phase).toBe('choosing_type');
+    expect(nextTurn.turnsCompleted).toBe(1);
+    expect(nextTurn.currentPlayerId).not.toBe(hostGame.currentPlayerId);
+
+    // Host ends session -> no competitive match result emitted
+    const endedP = waitForMessage(host, 'game_state');
+    host.send(JSON.stringify({ type: 'game_action', action: { type: 'end_session' } }));
+    const ended = (await endedP).payload as { phase: string };
+    expect(ended.phase).toBe('finished');
+    expect(receivedResults).toHaveLength(0);
+
+    host.close(1000, 'Test complete');
+    guest2.close(1000, 'Test complete');
+  });
 });

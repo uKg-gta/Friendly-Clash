@@ -102,6 +102,15 @@ The match card keeps lobby, in-progress and finished states in the same room flo
 
 Authenticated spectators connect to the same Durable Object with the read-only spectator query. Spectators do not receive a lobby seat or a player color. The room core creates a public view with an empty legal-action list, and all action endpoints still require membership in the player roster. Match state and events are broadcast to spectators, and the mobile reconnection token preserves spectator mode across reconnects. A player who disconnects can still reclaim their original seat during the existing server reconnect grace period. These viewer tokens remain room-code-derived identifiers rather than server-issued secrets; Supabase authentication and room membership checks remain mandatory.
 
+## Truth or Dare (Phase 18)
+
+Truth or Dare (`truth_or_dare`, ruleset `round_robin`) is a non-competitive 2–10 player social game implemented across `packages/game-core/src/truth-or-dare/`, `packages/room-core`, `packages/protocol`, `apps/cloudflare`, `apps/mobile/src/features/truth-or-dare/`, and additive Supabase migration `20261226000000_phase18_truth_or_dare_support.sql`.
+
+- **Authoritative rules & offline decks:** Pure TypeScript module with injected randomness, 96 original bundled offline prompts (16 per Truth/Dare × Light/Medium/Spicy combination; Spicy is playful and bold without explicit or unsafe content), server-authoritative Round Robin turn order, max 2 consecutive Truth choices per player (requiring Dare on the next turn), and exactly 2 non-replenishing Pass/Skip tokens per player per session.
+- **Dedicated Answers Tray & completion:** Separate from Room Chat; supports text submission, Voice completion via existing LiveKit voice + `mark_spoken` ("Done Speaking"), group `Completed ✓` confirmations, Host override (`host_advance`), and automatic turn advancement. Private answer text is masked for spectators and cleared when the turn advances or the session ends.
+- **Host custom prompts:** Hosts may add custom Truth or Dare prompts validated server-side for length, intensity tier, prompt type, and host authorization.
+- **Mobile & persistence:** Native Android Midnight & Gold screen (`TruthOrDareScreen.tsx`) preserving the shared 4-button bottom social HUD (`Chat | React | Voice | More`), offline sound cues, Cloudflare Durable Object state persistence/reconnection, and additive Supabase support for `live_rooms` (capped at 10) and `room_invitations` while leaving competitive `matches`/`match_players`/`fc_record_match_result` and existing RLS policies untouched.
+
 ## Purity, checks and tests
 
 Strict TypeScript and ESLint enforce game-core purity. The Colyseus server test suite remains available for the original Phase 6 implementation. The Cloudflare package uses Cloudflare's Vitest integration to exercise Worker routes and Durable Object behavior. Existing Phase 1–5, PWA, mobile, game-core and Worker tests are part of the repository check. Local verification and a live two-account Supabase/Android test against a deployed Worker remain separate gates.

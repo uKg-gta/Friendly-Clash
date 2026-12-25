@@ -345,9 +345,11 @@ export function FriendsScreen() {
                             ? invite.ruleset === 'high_score'
                               ? 'Darts (High Score)'
                               : `Darts (${invite.ruleset})`
-                            : invite.ruleset === 'quick_clash'
-                              ? 'Quick Clash Ludo'
-                              : 'Classic Ludo'}{' '}
+                            : invite.game === 'truth_or_dare'
+                              ? 'Truth or Dare'
+                              : invite.ruleset === 'quick_clash'
+                                ? 'Quick Clash Ludo'
+                                : 'Classic Ludo'}{' '}
                 · Room {invite.room_code}
               </Text>
               <View style={styles.actions}>

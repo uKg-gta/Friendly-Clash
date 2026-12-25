@@ -36,7 +36,8 @@ Phases 18–20 remain approved on the roadmap and proceed one phase at a time af
 | 15A–15B | Complete — universal 8-sticker Royal Lounge pack + 14 multi-game offline WAV SFX (PR `#77`, `e1c3dac`) and Conversation Cards dedicated Answers Tray, Blind Reveal default + Host toggle, Ready/Skip/Pass/Voice-Done pacing rules, and Build 21 bump (PR `#78`, `749cb98`) merged, Worker deployed, and recorded verified (2026-12-25). |
 | 16      | Complete in source for Android Preview Build 22 — Scribble engine, mobile UI, production Supabase migration, and Worker deployment (PRs `#79`–`#80`); APK/device verification pending.                                                                                                                                                  |
 | 17      | Complete in source for Android Preview Build 22 — Guess the Person (17A, 2P) & Darts (17B, 2P) engines, Worker/protocol wiring (PR `#82`), mobile UI, and additive Supabase migration; production migration apply and Build 22 APK/device verification pending.                                                                         |
-| 18–20   | Planned — Truth or Dare (18), Pen Fight (19), and final full-app testing & bug fixes (20). Each phase begins only after explicit owner authorization.                                                                                                                                                                                   |
+| 18      | Complete in source on preview branch (`versionCode: 23`) — Truth or Dare (2–10P, Light/Medium/Spicy, Round Robin, max-2-Truths, 2 Pass tokens, dedicated Answers Tray, Host custom prompts) across game-core, room-core, protocol, Cloudflare DO, mobile UI, and additive Supabase migration; production migration, Worker deploy, and Android device verification pending. |
+| 19–20   | Planned — Pen Fight (19) and final full-app testing & bug fixes (20). Each phase begins only after explicit owner authorization.                                                                                                                                                                                                                                       |
 
 ## History (superseded): Completion record (owner attestation 2026-12-08)
 
@@ -344,7 +345,7 @@ Acceptance criteria:
 
 ## Phase 18 — Game 8: Truth or Dare
 
-**Status:** Planned (awaiting explicit owner authorization).
+**Status:** Complete in source on preview branch `experiment/phase-18-tod-neon` (`versionCode: 23`); production Supabase migration (`20261226000000_phase18_truth_or_dare_support`), Cloudflare Worker deployment, and Android device verification are pending.
 
 Acceptance criteria:
 
