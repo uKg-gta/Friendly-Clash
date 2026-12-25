@@ -154,9 +154,15 @@ export default function HomeScreen() {
                     ? invitations[0]!.ruleset === 'indian_mix'
                       ? 'Scribble (Indian Mix)'
                       : 'Scribble'
-                    : invitations[0]!.ruleset === 'quick_clash'
-                      ? 'Quick Clash Ludo'
-                      : 'Classic Ludo'}{' '}
+                    : invitations[0]!.game === 'guess_the_person'
+                      ? 'Guess the Person'
+                      : invitations[0]!.game === 'darts'
+                        ? invitations[0]!.ruleset === 'high_score'
+                          ? 'Darts (High Score)'
+                          : `Darts (${invitations[0]!.ruleset})`
+                        : invitations[0]!.ruleset === 'quick_clash'
+                          ? 'Quick Clash Ludo'
+                          : 'Classic Ludo'}{' '}
             ({invitations[0]!.room_code})
           </Text>
           <View style={styles.heroActions}>
