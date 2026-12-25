@@ -13,6 +13,11 @@ import type {
   LudoPublicView,
   ScribbleEvent,
   ScribblePublicView,
+  TruthOrDareEvent,
+  TruthOrDareIntensity,
+  TruthOrDareIntensityFilter,
+  TruthOrDarePromptType,
+  TruthOrDarePublicView,
   UnoColor,
   UnoEvent,
   UnoPublicView,
@@ -27,6 +32,10 @@ export type {
   LudoRuleset,
   ScribbleRuleset,
   ScribbleStroke,
+  TruthOrDareIntensity,
+  TruthOrDareIntensityFilter,
+  TruthOrDarePromptType,
+  TruthOrDareRuleset,
   UnoColor,
 } from '@friendly-clash/game-core';
 import type {
@@ -34,6 +43,7 @@ import type {
   PlayerLimit,
   RoomGameAction,
   RoomGameEvent,
+  RoomIntensityFilter,
   RoomPublicView,
   RoomRuleset,
   RoomSocialChatMessage,
@@ -47,6 +57,7 @@ export type {
   PlayerLimit,
   RoomGameAction,
   RoomGameEvent,
+  RoomIntensityFilter,
   RoomPublicView,
   RoomRuleset,
   RoomSocialChatMessage,
@@ -75,6 +86,10 @@ const CONVERSATION_PACKS_SET = new Set<string>([
   'midnight_talks',
 ]);
 const CONVERSATION_INTENSITIES_SET = new Set<string>(['all', 'light', 'medium', 'deep']);
+const ROOM_INTENSITIES_SET = new Set<string>(['all', 'light', 'medium', 'deep', 'spicy']);
+const TOD_INTENSITIES_SET = new Set<string>(['light', 'medium', 'spicy']);
+const TOD_INTENSITY_FILTERS_SET = new Set<string>(['all', 'light', 'medium', 'spicy']);
+const TOD_PROMPT_TYPES_SET = new Set<string>(['truth', 'dare']);
 
 export type ClientMessage =
   | { readonly type: 'sync' }
@@ -86,7 +101,7 @@ export type ClientMessage =
       readonly ruleset?: RoomRuleset;
       readonly allowSpectators?: boolean;
       readonly packId?: ConversationPackId;
-      readonly intensity?: ConversationIntensityFilter;
+      readonly intensity?: RoomIntensityFilter;
     }
   | { readonly type: 'start' }
   | {
@@ -192,7 +207,7 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         (value.packId === undefined ||
           (typeof value.packId === 'string' && CONVERSATION_PACKS_SET.has(value.packId))) &&
         (value.intensity === undefined ||
-          (typeof value.intensity === 'string' && CONVERSATION_INTENSITIES_SET.has(value.intensity)))
+          (typeof value.intensity === 'string' && ROOM_INTENSITIES_SET.has(value.intensity)))
       ) {
         return {
           type: 'set_options',
@@ -201,7 +216,7 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
           ...(value.ruleset !== undefined ? { ruleset: value.ruleset as RoomRuleset } : {}),
           ...(value.allowSpectators !== undefined ? { allowSpectators: value.allowSpectators } : {}),
           ...(value.packId !== undefined ? { packId: value.packId as ConversationPackId } : {}),
-          ...(value.intensity !== undefined ? { intensity: value.intensity as ConversationIntensityFilter } : {}),
+          ...(value.intensity !== undefined ? { intensity: value.intensity as RoomIntensityFilter } : {}),
         };
       }
       return null;
@@ -321,31 +336,43 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         const trimmed = value.action.text.trim();
         if (trimmed.length === 0 || trimmed.length > 280) return null;
         const expectedCardId = value.action.expectedCardId;
+        const expectedPromptId = value.action.expectedPromptId;
         if (
-          expectedCardId !== undefined &&
-          (typeof expectedCardId !== 'string' || expectedCardId.length === 0 || expectedCardId.length > 64)
+          (expectedCardId !== undefined &&
+            (typeof expectedCardId !== 'string' || expectedCardId.length === 0 || expectedCardId.length > 64)) ||
+          (expectedPromptId !== undefined &&
+            (typeof expectedPromptId !== 'string' || expectedPromptId.length === 0 || expectedPromptId.length > 64))
         ) {
           return null;
         }
         return {
           type: 'game_action',
-          action:
-            expectedCardId !== undefined
-              ? { type: 'submit_answer', text: trimmed, expectedCardId }
-              : { type: 'submit_answer', text: trimmed },
+          action: {
+            type: 'submit_answer',
+            text: trimmed,
+            ...(expectedCardId !== undefined ? { expectedCardId } : {}),
+            ...(expectedPromptId !== undefined ? { expectedPromptId } : {}),
+          },
         };
       }
       if (value.action.type === 'mark_spoken') {
         const expectedCardId = value.action.expectedCardId;
+        const expectedPromptId = value.action.expectedPromptId;
         if (
-          expectedCardId !== undefined &&
-          (typeof expectedCardId !== 'string' || expectedCardId.length === 0 || expectedCardId.length > 64)
+          (expectedCardId !== undefined &&
+            (typeof expectedCardId !== 'string' || expectedCardId.length === 0 || expectedCardId.length > 64)) ||
+          (expectedPromptId !== undefined &&
+            (typeof expectedPromptId !== 'string' || expectedPromptId.length === 0 || expectedPromptId.length > 64))
         ) {
           return null;
         }
         return {
           type: 'game_action',
-          action: expectedCardId !== undefined ? { type: 'mark_spoken', expectedCardId } : { type: 'mark_spoken' },
+          action: {
+            type: 'mark_spoken',
+            ...(expectedCardId !== undefined ? { expectedCardId } : {}),
+            ...(expectedPromptId !== undefined ? { expectedPromptId } : {}),
+          },
         };
       }
       if (value.action.type === 'set_blind_reveal' && typeof value.action.enabled === 'boolean') {
@@ -380,6 +407,81 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       }
       if (value.action.type === 'end_session' && Object.keys(value.action).length === 1) {
         return { type: 'game_action', action: { type: 'end_session' } };
+      }
+      if (
+        value.action.type === 'choose_prompt_type' &&
+        typeof value.action.choice === 'string' &&
+        TOD_PROMPT_TYPES_SET.has(value.action.choice)
+      ) {
+        return {
+          type: 'game_action',
+          action: { type: 'choose_prompt_type', choice: value.action.choice as TruthOrDarePromptType },
+        };
+      }
+      if (value.action.type === 'confirm_completion') {
+        const expectedPromptId = value.action.expectedPromptId;
+        const force = value.action.force;
+        if (
+          (expectedPromptId !== undefined &&
+            (typeof expectedPromptId !== 'string' || expectedPromptId.length === 0 || expectedPromptId.length > 64)) ||
+          (force !== undefined && typeof force !== 'boolean')
+        ) {
+          return null;
+        }
+        return {
+          type: 'game_action',
+          action: {
+            type: 'confirm_completion',
+            ...(expectedPromptId !== undefined ? { expectedPromptId } : {}),
+            ...(force !== undefined ? { force } : {}),
+          },
+        };
+      }
+      if (value.action.type === 'pass_prompt') {
+        const expectedPromptId = value.action.expectedPromptId;
+        if (
+          expectedPromptId !== undefined &&
+          (typeof expectedPromptId !== 'string' || expectedPromptId.length === 0 || expectedPromptId.length > 64)
+        ) {
+          return null;
+        }
+        return {
+          type: 'game_action',
+          action: expectedPromptId !== undefined ? { type: 'pass_prompt', expectedPromptId } : { type: 'pass_prompt' },
+        };
+      }
+      if (
+        value.action.type === 'add_custom_prompt' &&
+        typeof value.action.promptType === 'string' &&
+        TOD_PROMPT_TYPES_SET.has(value.action.promptType) &&
+        typeof value.action.intensity === 'string' &&
+        TOD_INTENSITIES_SET.has(value.action.intensity) &&
+        typeof value.action.text === 'string'
+      ) {
+        const trimmed = value.action.text.trim();
+        if (trimmed.length < 10 || trimmed.length > 200) return null;
+        return {
+          type: 'game_action',
+          action: {
+            type: 'add_custom_prompt',
+            promptType: value.action.promptType as TruthOrDarePromptType,
+            intensity: value.action.intensity as TruthOrDareIntensity,
+            text: trimmed,
+          },
+        };
+      }
+      if (
+        value.action.type === 'set_tod_intensity' &&
+        typeof value.action.intensity === 'string' &&
+        TOD_INTENSITY_FILTERS_SET.has(value.action.intensity)
+      ) {
+        return {
+          type: 'game_action',
+          action: {
+            type: 'set_tod_intensity',
+            intensity: value.action.intensity as TruthOrDareIntensityFilter,
+          },
+        };
       }
       if (
         value.action.type === 'choose_word' &&
@@ -886,6 +988,63 @@ export function parseDartsGameView(value: unknown): DartsGameViewParseResult {
   return { ok: true, value: value as DartsPublicView };
 }
 
+export type TruthOrDareGameViewParseResult =
+  | { readonly ok: true; readonly value: TruthOrDarePublicView }
+  | { readonly ok: false; readonly message: string; readonly issues: readonly string[] };
+
+/** Validate an untrusted Truth or Dare game view payload before rendering in the client. */
+export function parseTruthOrDareGameView(value: unknown): TruthOrDareGameViewParseResult {
+  const record = isRecord(value) ? value : null;
+  const issues: string[] = [];
+
+  if (!record) {
+    issues.push('game view must be a JSON object');
+  } else {
+    if (record.gameId !== 'truth_or_dare') issues.push('gameId: expected "truth_or_dare"');
+    if (record.ruleset !== 'round_robin') issues.push('ruleset: expected round_robin');
+    if (typeof record.intensity !== 'string' || !TOD_INTENSITY_FILTERS_SET.has(record.intensity)) {
+      issues.push('intensity: expected all, light, medium, or spicy');
+    }
+    if (!Array.isArray(record.players) || record.players.length < 2 || record.players.length > 10) {
+      issues.push('players: expected an array of 2 to 10 players');
+    } else {
+      record.players.forEach((player, idx) => {
+        if (
+          !isRecord(player) ||
+          typeof player.id !== 'string' ||
+          typeof player.passTokensRemaining !== 'number' ||
+          typeof player.consecutiveTruths !== 'number' ||
+          typeof player.mustChooseDare !== 'boolean'
+        ) {
+          issues.push(`players[${idx}]: expected a valid player object`);
+        }
+      });
+    }
+    if (typeof record.currentPlayerId !== 'string') issues.push('currentPlayerId: expected a string');
+    if (typeof record.mustChooseDare !== 'boolean') issues.push('mustChooseDare: expected a boolean');
+    if (record.phase !== 'choosing_type' && record.phase !== 'responding' && record.phase !== 'finished') {
+      issues.push('phase: expected choosing_type, responding, or finished');
+    }
+    if (record.currentPrompt !== null) {
+      if (
+        !isRecord(record.currentPrompt) ||
+        typeof record.currentPrompt.id !== 'string' ||
+        typeof record.currentPrompt.prompt !== 'string' ||
+        !TOD_PROMPT_TYPES_SET.has(String(record.currentPrompt.type))
+      ) {
+        issues.push('currentPrompt: expected null or a valid prompt object');
+      }
+    }
+    if (!Array.isArray(record.confirmedByIds)) issues.push('confirmedByIds: expected an array');
+    if (typeof record.confirmationsRequired !== 'number') issues.push('confirmationsRequired: expected a number');
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, message: `Invalid Truth or Dare game view: ${issues.join('; ')}`, issues };
+  }
+  return { ok: true, value: value as TruthOrDarePublicView };
+}
+
 export type {
   CarromEvent,
   ConversationCardsEvent,
@@ -893,6 +1052,7 @@ export type {
   GuessThePersonEvent,
   LudoEvent,
   ScribbleEvent,
+  TruthOrDareEvent,
   UnoEvent,
 };
 

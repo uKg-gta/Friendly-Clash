@@ -27,6 +27,13 @@ import type {
   ScribbleRuleset,
   ScribbleState,
   ScribbleStroke,
+  TruthOrDareEvent,
+  TruthOrDareIntensity,
+  TruthOrDareIntensityFilter,
+  TruthOrDarePromptType,
+  TruthOrDarePublicView,
+  TruthOrDareRuleset,
+  TruthOrDareState,
   UnoColor,
   UnoEvent,
   UnoPublicView,
@@ -42,10 +49,22 @@ export type {
   LudoRuleset,
   ScribbleRuleset,
   ScribbleStroke,
+  TruthOrDareIntensity,
+  TruthOrDareIntensityFilter,
+  TruthOrDarePromptType,
+  TruthOrDareRuleset,
   UnoColor,
 } from '@friendly-clash/game-core';
 
-export type GameId = 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts';
+export type GameId =
+  | 'ludo'
+  | 'uno'
+  | 'carrom'
+  | 'conversation_cards'
+  | 'scribble'
+  | 'guess_the_person'
+  | 'darts'
+  | 'truth_or_dare';
 export const GAME_IDS: readonly GameId[] = [
   'ludo',
   'uno',
@@ -54,6 +73,7 @@ export const GAME_IDS: readonly GameId[] = [
   'scribble',
   'guess_the_person',
   'darts',
+  'truth_or_dare',
 ] as const;
 
 export type RoomRuleset =
@@ -62,7 +82,10 @@ export type RoomRuleset =
   | ConversationCardsRuleset
   | ScribbleRuleset
   | GuessThePersonRuleset
-  | DartsRuleset;
+  | DartsRuleset
+  | TruthOrDareRuleset;
+
+export type RoomIntensityFilter = ConversationIntensityFilter | TruthOrDareIntensityFilter;
 
 export interface PlayerIdentity {
   readonly userId: string;
@@ -87,7 +110,8 @@ export type RoomGameState =
   | ConversationCardsState
   | ScribbleState
   | GuessThePersonState
-  | DartsState;
+  | DartsState
+  | TruthOrDareState;
 export type RoomGameEvent =
   | LudoEvent
   | UnoEvent
@@ -95,7 +119,8 @@ export type RoomGameEvent =
   | ConversationCardsEvent
   | ScribbleEvent
   | GuessThePersonEvent
-  | DartsEvent;
+  | DartsEvent
+  | TruthOrDareEvent;
 export type RoomPublicView =
   | LudoPublicView
   | UnoPublicView
@@ -103,7 +128,8 @@ export type RoomPublicView =
   | ConversationCardsPublicView
   | ScribblePublicView
   | GuessThePersonPublicView
-  | DartsPublicView;
+  | DartsPublicView
+  | TruthOrDarePublicView;
 
 export type RoomGameAction =
   | { readonly type: 'roll' }
@@ -114,8 +140,13 @@ export type RoomGameAction =
   | { readonly type: 'shoot'; readonly strikerPos: number; readonly angle: number; readonly power: number }
   | { readonly type: 'next_card'; readonly expectedCardId?: string; readonly force?: boolean }
   | { readonly type: 'skip_card'; readonly expectedCardId?: string }
-  | { readonly type: 'submit_answer'; readonly text: string; readonly expectedCardId?: string }
-  | { readonly type: 'mark_spoken'; readonly expectedCardId?: string }
+  | {
+      readonly type: 'submit_answer';
+      readonly text: string;
+      readonly expectedCardId?: string;
+      readonly expectedPromptId?: string;
+    }
+  | { readonly type: 'mark_spoken'; readonly expectedCardId?: string; readonly expectedPromptId?: string }
   | { readonly type: 'set_blind_reveal'; readonly enabled: boolean }
   | {
       readonly type: 'change_pack';
@@ -123,6 +154,16 @@ export type RoomGameAction =
       readonly intensity?: ConversationIntensityFilter;
     }
   | { readonly type: 'end_session' }
+  | { readonly type: 'choose_prompt_type'; readonly choice: TruthOrDarePromptType }
+  | { readonly type: 'confirm_completion'; readonly expectedPromptId?: string; readonly force?: boolean }
+  | { readonly type: 'pass_prompt'; readonly expectedPromptId?: string }
+  | {
+      readonly type: 'add_custom_prompt';
+      readonly promptType: TruthOrDarePromptType;
+      readonly intensity: TruthOrDareIntensity;
+      readonly text: string;
+    }
+  | { readonly type: 'set_tod_intensity'; readonly intensity: TruthOrDareIntensityFilter }
   | { readonly type: 'choose_word'; readonly wordIndex: number }
   | { readonly type: 'draw_stroke'; readonly stroke: ScribbleStroke }
   | { readonly type: 'undo_stroke' }
@@ -189,7 +230,7 @@ export interface RoomSnapshot {
   readonly ruleset: RoomRuleset;
   readonly allowSpectators: boolean;
   readonly packId?: ConversationPackId;
-  readonly intensity?: ConversationIntensityFilter;
+  readonly intensity?: RoomIntensityFilter;
   readonly gameState: RoomGameState | null;
   readonly offlineUntil: Readonly<Record<string, number>>;
   readonly turnDeadlineAt: number | null;
@@ -207,7 +248,7 @@ export interface LobbyView {
   readonly ruleset: RoomRuleset;
   readonly allowSpectators: boolean;
   readonly packId?: ConversationPackId;
-  readonly intensity?: ConversationIntensityFilter;
+  readonly intensity?: RoomIntensityFilter;
 }
 
 export interface RoomAlarmResult {
