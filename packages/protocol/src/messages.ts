@@ -5,6 +5,10 @@ import type {
   ConversationCardsPublicView,
   ConversationIntensityFilter,
   ConversationPackId,
+  DartsEvent,
+  DartsPublicView,
+  GuessThePersonEvent,
+  GuessThePersonPublicView,
   LudoEvent,
   LudoPublicView,
   ScribbleEvent,
@@ -18,6 +22,8 @@ export type {
   ConversationCardsRuleset,
   ConversationIntensityFilter,
   ConversationPackId,
+  DartsRuleset,
+  GuessThePersonRuleset,
   LudoRuleset,
   ScribbleRuleset,
   ScribbleStroke,
@@ -56,6 +62,9 @@ const ROOM_RULESETS_SET = new Set<string>([
   'group_discussion',
   'round_robin',
   'indian_mix',
+  '301',
+  '501',
+  'high_score',
 ]);
 const CONVERSATION_PACKS_SET = new Set<string>([
   'deep_talks',
@@ -435,6 +444,52 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (value.action.type === 'advance_turn' && Object.keys(value.action).length === 1) {
         return { type: 'game_action', action: { type: 'advance_turn' } };
       }
+      if (
+        (value.action.type === 'select_secret' ||
+          value.action.type === 'toggle_flip' ||
+          value.action.type === 'guess_person') &&
+        typeof value.action.characterId === 'string' &&
+        value.action.characterId.trim().length > 0 &&
+        value.action.characterId.length <= 32
+      ) {
+        return {
+          type: 'game_action',
+          action: { type: value.action.type, characterId: value.action.characterId.trim() },
+        };
+      }
+      if (value.action.type === 'ask_question' && typeof value.action.text === 'string') {
+        const trimmed = value.action.text.trim();
+        if (trimmed.length === 0 || trimmed.length > 120) return null;
+        return { type: 'game_action', action: { type: 'ask_question', text: trimmed } };
+      }
+      if (value.action.type === 'answer_question' && (value.action.answer === 'yes' || value.action.answer === 'no')) {
+        return { type: 'game_action', action: { type: 'answer_question', answer: value.action.answer } };
+      }
+      if (
+        value.action.type === 'throw_dart' &&
+        typeof value.action.aimX === 'number' &&
+        Number.isFinite(value.action.aimX) &&
+        value.action.aimX >= -1.2 &&
+        value.action.aimX <= 1.2 &&
+        typeof value.action.aimY === 'number' &&
+        Number.isFinite(value.action.aimY) &&
+        value.action.aimY >= -1.2 &&
+        value.action.aimY <= 1.2 &&
+        typeof value.action.accuracy === 'number' &&
+        Number.isFinite(value.action.accuracy) &&
+        value.action.accuracy >= 0 &&
+        value.action.accuracy <= 1
+      ) {
+        return {
+          type: 'game_action',
+          action: {
+            type: 'throw_dart',
+            aimX: value.action.aimX,
+            aimY: value.action.aimY,
+            accuracy: value.action.accuracy,
+          },
+        };
+      }
       return null;
     default:
       return null;
@@ -749,7 +804,97 @@ export function parseScribbleGameView(value: unknown): ScribbleGameViewParseResu
   return { ok: true, value: value as ScribblePublicView };
 }
 
-export type { CarromEvent, ConversationCardsEvent, LudoEvent, ScribbleEvent, UnoEvent };
+export type GuessThePersonGameViewParseResult =
+  | { readonly ok: true; readonly value: GuessThePersonPublicView }
+  | { readonly ok: false; readonly message: string; readonly issues: readonly string[] };
+
+/** Validate an untrusted Guess the Person game view payload before rendering in the client. */
+export function parseGuessThePersonGameView(value: unknown): GuessThePersonGameViewParseResult {
+  const record = isRecord(value) ? value : null;
+  const issues: string[] = [];
+
+  if (!record) {
+    issues.push('game view must be a JSON object');
+  } else {
+    if (record.gameId !== 'guess_the_person') issues.push('gameId: expected "guess_the_person"');
+    if (record.ruleset !== 'classic') issues.push('ruleset: expected classic');
+    if (!Array.isArray(record.players) || record.players.length !== 2) {
+      issues.push('players: expected an array of 2 players');
+    } else {
+      record.players.forEach((player, idx) => {
+        if (!isRecord(player) || typeof player.id !== 'string') {
+          issues.push(`players[${idx}]: expected a valid player object`);
+        }
+      });
+    }
+    if (!Array.isArray(record.characters) || record.characters.length === 0) {
+      issues.push('characters: expected a non-empty array');
+    }
+    if (!Array.isArray(record.viewerFlippedIds)) issues.push('viewerFlippedIds: expected an array');
+    if (!Array.isArray(record.questionLog)) issues.push('questionLog: expected an array');
+    if (typeof record.currentPlayerId !== 'string') issues.push('currentPlayerId: expected a string');
+    if (record.phase !== 'choosing_secret' && record.phase !== 'playing' && record.phase !== 'finished') {
+      issues.push('phase: expected choosing_secret, playing, or finished');
+    }
+    if (record.turnStage !== 'ask_or_guess' && record.turnStage !== 'answer_question') {
+      issues.push('turnStage: expected ask_or_guess or answer_question');
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, message: `Invalid Guess the Person game view: ${issues.join('; ')}`, issues };
+  }
+  return { ok: true, value: value as GuessThePersonPublicView };
+}
+
+export type DartsGameViewParseResult =
+  | { readonly ok: true; readonly value: DartsPublicView }
+  | { readonly ok: false; readonly message: string; readonly issues: readonly string[] };
+
+/** Validate an untrusted Darts game view payload before rendering in the client. */
+export function parseDartsGameView(value: unknown): DartsGameViewParseResult {
+  const record = isRecord(value) ? value : null;
+  const issues: string[] = [];
+
+  if (!record) {
+    issues.push('game view must be a JSON object');
+  } else {
+    if (record.gameId !== 'darts') issues.push('gameId: expected "darts"');
+    if (record.ruleset !== '301' && record.ruleset !== '501' && record.ruleset !== 'high_score') {
+      issues.push('ruleset: expected 301, 501, or high_score');
+    }
+    if (!Array.isArray(record.players) || record.players.length !== 2) {
+      issues.push('players: expected an array of 2 players');
+    } else {
+      record.players.forEach((player, idx) => {
+        if (!isRecord(player) || typeof player.id !== 'string' || typeof player.score !== 'number') {
+          issues.push(`players[${idx}]: expected a valid player object`);
+        }
+      });
+    }
+    if (!Array.isArray(record.currentTurnThrows)) issues.push('currentTurnThrows: expected an array');
+    if (!Array.isArray(record.recentThrows)) issues.push('recentThrows: expected an array');
+    if (typeof record.currentPlayerId !== 'string') issues.push('currentPlayerId: expected a string');
+    if (record.phase !== 'playing' && record.phase !== 'finished') {
+      issues.push('phase: expected playing or finished');
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, message: `Invalid Darts game view: ${issues.join('; ')}`, issues };
+  }
+  return { ok: true, value: value as DartsPublicView };
+}
+
+export type {
+  CarromEvent,
+  ConversationCardsEvent,
+  DartsEvent,
+  GuessThePersonEvent,
+  LudoEvent,
+  ScribbleEvent,
+  UnoEvent,
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

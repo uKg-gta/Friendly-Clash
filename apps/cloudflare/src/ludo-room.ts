@@ -16,6 +16,8 @@ import {
   getCarromRuleError,
   getConversationCardsRuleError,
   getScribbleRuleError,
+  getGuessThePersonRuleError,
+  getDartsRuleError,
   type ConversationIntensityFilter,
   type ConversationPackId,
   leavePlayer,
@@ -82,6 +84,8 @@ function errorCode(error: unknown): string {
   if (getCarromRuleError(error)) return error.code;
   if (getConversationCardsRuleError(error)) return error.code;
   if (getScribbleRuleError(error)) return error.code;
+  if (getGuessThePersonRuleError(error)) return error.code;
+  if (getDartsRuleError(error)) return error.code;
   if (error instanceof SocialRuleError) return error.code;
   return 'ROOM_ACTION_FAILED';
 }
@@ -168,7 +172,13 @@ export class LudoRoom extends DurableObject<Env> {
                 ? 'round_robin'
                 : this.snapshot.ruleset === 'indian_mix'
                   ? 'indian_mix'
-                  : 'classic';
+                  : this.snapshot.ruleset === '301'
+                    ? '301'
+                    : this.snapshot.ruleset === '501'
+                      ? '501'
+                      : this.snapshot.ruleset === 'high_score'
+                        ? 'high_score'
+                        : 'classic';
       const snapshotAllowSpectators =
         typeof this.snapshot.allowSpectators === 'boolean' ? this.snapshot.allowSpectators : true;
       if (
@@ -214,10 +224,19 @@ export class LudoRoom extends DurableObject<Env> {
     roomCode: string;
     matchId: string;
     host: PlayerIdentity;
-    gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble';
+    gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts';
     maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
     turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
-    ruleset?: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin' | 'indian_mix';
+    ruleset?:
+      | 'classic'
+      | 'quick_clash'
+      | 'freestyle'
+      | 'group_discussion'
+      | 'round_robin'
+      | 'indian_mix'
+      | '301'
+      | '501'
+      | 'high_score';
     allowSpectators?: boolean;
     packId?: ConversationPackId;
     intensity?: ConversationIntensityFilter;

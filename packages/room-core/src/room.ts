@@ -3,9 +3,17 @@ import {
   CONVERSATION_CARDS_RULESETS,
   CarromRuleError,
   ConversationCardsRuleError,
+  DARTS_PER_TURN,
+  DARTS_RULESETS,
   DEFAULT_CONVERSATION_INTENSITY,
   DEFAULT_CONVERSATION_PACK,
   DEFAULT_CONVERSATION_RULESET,
+  DEFAULT_DARTS_RULESET,
+  DartsRuleError,
+  GUESS_THE_PERSON_CHARACTERS,
+  GUESS_THE_PERSON_QUICK_QUESTIONS,
+  GUESS_THE_PERSON_RULESETS,
+  GuessThePersonRuleError,
   LUDO_PLAYER_COLORS,
   LUDO_RULESETS,
   LudoRuleError,
@@ -14,15 +22,21 @@ import {
   UnoRuleError,
   carromGame,
   conversationCardsGame,
+  dartsGame,
   findNearestValidStrikerPosition,
   getBaselineSide,
   getCarromSpectatorView,
   getConversationCardsSpectatorView,
+  getDartsSpectatorView,
+  getGuessThePersonActivePlayerId,
+  getGuessThePersonSpectatorView,
   getLudoSpectatorView,
   getScribbleSpectatorView,
   getUnoSpectatorView,
+  guessThePersonGame,
   isConversationIntensityFilter,
   isConversationPackId,
+  isDartsRuleset,
   ludoGame,
   scribbleGame,
   unoGame,
@@ -33,6 +47,11 @@ import {
   type ConversationCardsState,
   type ConversationIntensityFilter,
   type ConversationPackId,
+  type DartsRuleset,
+  type DartsState,
+  type GuessThePersonAction,
+  type GuessThePersonRuleset,
+  type GuessThePersonState,
   type LudoAction,
   type LudoRuleset,
   type LudoState,
@@ -73,6 +92,8 @@ const CARROM_PLAYER_LIMITS = [2, 4] as const;
 const UNO_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const CONVERSATION_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const SCRIBBLE_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const GUESS_THE_PERSON_PLAYER_LIMITS = [2] as const;
+const DARTS_PLAYER_LIMITS = [2] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
 export const SCRIBBLE_CHOOSE_WORD_MS = 15_000;
 export const SCRIBBLE_ROUND_SUMMARY_MS = 6_000;
@@ -82,6 +103,8 @@ export function getRoomGameId(snapshot: Pick<RoomSnapshot, 'gameId'>): GameId {
   if (snapshot.gameId === 'carrom') return 'carrom';
   if (snapshot.gameId === 'conversation_cards') return 'conversation_cards';
   if (snapshot.gameId === 'scribble') return 'scribble';
+  if (snapshot.gameId === 'guess_the_person') return 'guess_the_person';
+  if (snapshot.gameId === 'darts') return 'darts';
   return 'ludo';
 }
 
@@ -101,6 +124,14 @@ export function isScribbleGameState(state: RoomGameState | null): state is Scrib
   return Boolean(state && 'strokes' in state && 'wordChoices' in state && 'hintRevealOrder' in state);
 }
 
+export function isGuessThePersonGameState(state: RoomGameState | null): state is GuessThePersonState {
+  return Boolean(state && 'turnStage' in state && 'questionLog' in state);
+}
+
+export function isDartsGameState(state: RoomGameState | null): state is DartsState {
+  return Boolean(state && 'dartsLeftInTurn' in state && 'currentTurnThrows' in state);
+}
+
 export function isLudoGameState(state: RoomGameState | null): state is LudoState {
   return Boolean(state && 'tokens' in state);
 }
@@ -115,7 +146,11 @@ function isValidPlayerLimit(gameId: GameId, maxPlayers: number): maxPlayers is P
           ? CONVERSATION_PLAYER_LIMITS
           : gameId === 'scribble'
             ? SCRIBBLE_PLAYER_LIMITS
-            : LUDO_PLAYER_LIMITS;
+            : gameId === 'guess_the_person'
+              ? GUESS_THE_PERSON_PLAYER_LIMITS
+              : gameId === 'darts'
+                ? DARTS_PLAYER_LIMITS
+                : LUDO_PLAYER_LIMITS;
   return limits.includes(maxPlayers);
 }
 
@@ -127,7 +162,19 @@ function isValidRuleset(gameId: GameId, ruleset: RoomRuleset): boolean {
   if (gameId === 'scribble') {
     return SCRIBBLE_RULESETS.includes(ruleset as ScribbleRuleset);
   }
+  if (gameId === 'guess_the_person') {
+    return GUESS_THE_PERSON_RULESETS.includes(ruleset as GuessThePersonRuleset);
+  }
+  if (gameId === 'darts') {
+    return DARTS_RULESETS.includes(ruleset as DartsRuleset);
+  }
   return LUDO_RULESETS.includes(ruleset as LudoRuleset);
+}
+
+function defaultRulesetForGame(gameId: GameId): RoomRuleset {
+  if (gameId === 'conversation_cards') return DEFAULT_CONVERSATION_RULESET;
+  if (gameId === 'darts') return DEFAULT_DARTS_RULESET;
+  return DEFAULT_RULESET;
 }
 
 export function createRoomSnapshot(input: {
@@ -144,11 +191,12 @@ export function createRoomSnapshot(input: {
 }): RoomSnapshot {
   const gameId = input.gameId ?? DEFAULT_GAME_ID;
   const isConversation = gameId === 'conversation_cards';
-  const maxPlayers = input.maxPlayers ?? (isConversation ? 2 : DEFAULT_MAX_PLAYERS);
+  const isTwoPlayerOnly = gameId === 'guess_the_person' || gameId === 'darts';
+  const maxPlayers = input.maxPlayers ?? (isConversation || isTwoPlayerOnly ? 2 : DEFAULT_MAX_PLAYERS);
   const turnTimerSeconds: TurnTimerSeconds = isConversation
     ? 0
     : (input.turnTimerSeconds ?? DEFAULT_TURN_TIMER_SECONDS);
-  const ruleset = input.ruleset ?? (isConversation ? DEFAULT_CONVERSATION_RULESET : DEFAULT_RULESET);
+  const ruleset = input.ruleset ?? defaultRulesetForGame(gameId);
   const allowSpectators = input.allowSpectators ?? (isConversation ? false : DEFAULT_ALLOW_SPECTATORS);
   const packId = isConversation ? (input.packId ?? DEFAULT_CONVERSATION_PACK) : undefined;
   const intensity = isConversation ? (input.intensity ?? DEFAULT_CONVERSATION_INTENSITY) : undefined;
@@ -203,7 +251,7 @@ export function getLobbyView(snapshot: RoomSnapshot): LobbyView {
     players: snapshot.players.map((player) => ({ ...player })),
     maxPlayers: snapshot.maxPlayers,
     turnTimerSeconds: snapshot.turnTimerSeconds,
-    ruleset: snapshot.ruleset ?? (gameId === 'conversation_cards' ? DEFAULT_CONVERSATION_RULESET : DEFAULT_RULESET),
+    ruleset: snapshot.ruleset ?? defaultRulesetForGame(gameId),
     allowSpectators: snapshot.allowSpectators ?? (gameId === 'conversation_cards' ? false : DEFAULT_ALLOW_SPECTATORS),
     ...(snapshot.packId !== undefined ? { packId: snapshot.packId } : {}),
     ...(snapshot.intensity !== undefined ? { intensity: snapshot.intensity } : {}),
@@ -214,6 +262,9 @@ export function getCurrentPlayerId(state: RoomGameState | null): string | null {
   if (!state) return null;
   if (isConversationCardsGameState(state)) {
     return state.ruleset === 'round_robin' ? (state.players[state.currentSpeakerIndex]?.id ?? null) : null;
+  }
+  if (isGuessThePersonGameState(state)) {
+    return getGuessThePersonActivePlayerId(state);
   }
   return state.players[state.currentPlayerIndex]?.id ?? null;
 }
@@ -232,6 +283,12 @@ export function getPlayerPublicView(snapshot: RoomSnapshot, userId: string): Roo
   if (isScribbleGameState(snapshot.gameState)) {
     return scribbleGame.getPublicView(snapshot.gameState, userId);
   }
+  if (isGuessThePersonGameState(snapshot.gameState)) {
+    return guessThePersonGame.getPublicView(snapshot.gameState, userId);
+  }
+  if (isDartsGameState(snapshot.gameState)) {
+    return dartsGame.getPublicView(snapshot.gameState, userId);
+  }
   return ludoGame.getPublicView(snapshot.gameState, userId);
 }
 
@@ -249,6 +306,12 @@ export function getSpectatorPublicView(snapshot: RoomSnapshot, userId: string): 
   }
   if (isScribbleGameState(snapshot.gameState)) {
     return getScribbleSpectatorView(snapshot.gameState);
+  }
+  if (isGuessThePersonGameState(snapshot.gameState)) {
+    return getGuessThePersonSpectatorView(snapshot.gameState);
+  }
+  if (isDartsGameState(snapshot.gameState)) {
+    return getDartsSpectatorView(snapshot.gameState);
   }
   return getLudoSpectatorView(snapshot.gameState, userId);
 }
@@ -422,8 +485,7 @@ export function setRoomOptions(
 
   const gameId = getRoomGameId(snapshot);
   const isConversation = gameId === 'conversation_cards';
-  const nextRuleset =
-    options?.ruleset ?? snapshot.ruleset ?? (isConversation ? DEFAULT_CONVERSATION_RULESET : DEFAULT_RULESET);
+  const nextRuleset = options?.ruleset ?? snapshot.ruleset ?? defaultRulesetForGame(gameId);
   const nextAllowSpectators =
     options?.allowSpectators ?? snapshot.allowSpectators ?? (isConversation ? false : DEFAULT_ALLOW_SPECTATORS);
   const nextTurnTimer: number = isConversation ? 0 : turnTimerSeconds;
@@ -467,6 +529,14 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
     if (snapshot.players.length !== 2 && snapshot.players.length !== 4) {
       throw new RoomRuleError('NOT_ENOUGH_PLAYERS', 'Carrom requires 2 players (1v1) or 4 players (2v2).');
     }
+  } else if (gameId === 'guess_the_person') {
+    if (snapshot.players.length !== 2) {
+      throw new RoomRuleError('NOT_ENOUGH_PLAYERS', 'Guess the Person requires exactly 2 players.');
+    }
+  } else if (gameId === 'darts') {
+    if (snapshot.players.length !== 2) {
+      throw new RoomRuleError('NOT_ENOUGH_PLAYERS', 'Darts requires exactly 2 players.');
+    }
   } else if (snapshot.players.length < 2) {
     throw new RoomRuleError(
       'NOT_ENOUGH_PLAYERS',
@@ -509,10 +579,20 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
                 ruleset: snapshot.ruleset === 'indian_mix' ? 'indian_mix' : 'classic',
                 ...(rng ? { rng } : {}),
               })
-            : ludoGame.createInitialState({
-                players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
-                ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
-              });
+            : gameId === 'guess_the_person'
+              ? guessThePersonGame.createInitialState({
+                  players: snapshot.players.map((player) => ({ id: player.userId })),
+                  ruleset: 'classic',
+                })
+              : gameId === 'darts'
+                ? dartsGame.createInitialState({
+                    players: snapshot.players.map((player) => ({ id: player.userId })),
+                    ruleset: isDartsRuleset(snapshot.ruleset) ? snapshot.ruleset : DEFAULT_DARTS_RULESET,
+                  })
+                : ludoGame.createInitialState({
+                    players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
+                    ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
+                  });
 
   return withTurnDeadline({ ...snapshot, phase: 'playing', gameState, startedAt: now, endedAt: null }, now);
 }
@@ -688,6 +768,74 @@ export function applyPlayerAction(
     return { snapshot: next, events: transition.events };
   }
 
+  if (isGuessThePersonGameState(state)) {
+    let gtpAction: GuessThePersonAction;
+    if (action.type === 'select_secret') {
+      gtpAction = { type: 'select_secret', playerId: userId, characterId: action.characterId };
+    } else if (action.type === 'ask_question') {
+      gtpAction = { type: 'ask_question', playerId: userId, text: action.text };
+    } else if (action.type === 'answer_question') {
+      gtpAction = { type: 'answer_question', playerId: userId, answer: action.answer };
+    } else if (action.type === 'toggle_flip') {
+      gtpAction = { type: 'toggle_flip', playerId: userId, characterId: action.characterId };
+    } else if (action.type === 'guess_person') {
+      gtpAction = { type: 'guess_person', playerId: userId, characterId: action.characterId };
+    } else {
+      throw new GuessThePersonRuleError('NOT_ALLOWED', `Action ${action.type} is not valid for Guess the Person.`);
+    }
+
+    const previousPhase = state.phase;
+    const previousStage = state.turnStage;
+    const transition = guessThePersonGame.applyAction(state, gtpAction, rng);
+    const finished = guessThePersonGame.isFinished(transition.state);
+    let next: RoomSnapshot = {
+      ...snapshot,
+      gameState: transition.state,
+      phase: finished ? 'finished' : 'playing',
+      endedAt: finished ? now : snapshot.endedAt,
+    };
+
+    const shouldResetTimer =
+      finished ||
+      previousPhase !== transition.state.phase ||
+      previousStage !== transition.state.turnStage ||
+      getCurrentPlayerId(transition.state) !== previousPlayerId;
+    if (shouldResetTimer) {
+      next = withTurnDeadline(next, now);
+    }
+
+    return { snapshot: next, events: transition.events };
+  }
+
+  if (isDartsGameState(state)) {
+    if (action.type !== 'throw_dart') {
+      throw new DartsRuleError('INVALID_THROW_PARAMETERS', `Action ${action.type} is not valid for Darts.`);
+    }
+
+    const transition = dartsGame.applyAction(
+      state,
+      {
+        type: 'throw_dart',
+        playerId: userId,
+        aimX: action.aimX,
+        aimY: action.aimY,
+        accuracy: action.accuracy,
+      },
+      rng,
+    );
+    const finished = dartsGame.isFinished(transition.state);
+    let next: RoomSnapshot = {
+      ...snapshot,
+      gameState: transition.state,
+      phase: finished ? 'finished' : 'playing',
+      endedAt: finished ? now : snapshot.endedAt,
+    };
+    if (finished || getCurrentPlayerId(transition.state) !== previousPlayerId) {
+      next = withTurnDeadline(next, now);
+    }
+    return { snapshot: next, events: transition.events };
+  }
+
   if (action.type !== 'roll' && action.type !== 'move_token') {
     throw new LudoRuleError('INVALID_ACTION', `Action ${action.type} is not valid for Ludo.`);
   }
@@ -806,6 +954,59 @@ function autoPlayCurrentTurn(
     return { snapshot, events: [] };
   }
 
+  if (isGuessThePersonGameState(state)) {
+    if (state.phase === 'choosing_secret') {
+      const charIdx = Math.floor(rng() * GUESS_THE_PERSON_CHARACTERS.length) % GUESS_THE_PERSON_CHARACTERS.length;
+      const transition = guessThePersonGame.applyAction(
+        state,
+        { type: 'select_secret', playerId: initialPlayerId, characterId: GUESS_THE_PERSON_CHARACTERS[charIdx]!.id },
+        rng,
+      );
+      return { snapshot: { ...snapshot, gameState: transition.state }, events: transition.events };
+    }
+    if (state.phase === 'playing' && state.turnStage === 'answer_question') {
+      const transition = guessThePersonGame.applyAction(
+        state,
+        { type: 'answer_question', playerId: initialPlayerId, answer: 'no' },
+        rng,
+      );
+      return { snapshot: { ...snapshot, gameState: transition.state }, events: transition.events };
+    }
+    if (state.phase === 'playing' && state.turnStage === 'ask_or_guess') {
+      const question = GUESS_THE_PERSON_QUICK_QUESTIONS[state.turnNumber % GUESS_THE_PERSON_QUICK_QUESTIONS.length]!;
+      const transition = guessThePersonGame.applyAction(
+        state,
+        { type: 'ask_question', playerId: initialPlayerId, text: question },
+        rng,
+      );
+      return { snapshot: { ...snapshot, gameState: transition.state }, events: transition.events };
+    }
+    return { snapshot, events: [] };
+  }
+
+  if (isDartsGameState(state)) {
+    const events: RoomGameEvent[] = [];
+    let gameState: DartsState = state;
+    let phase = snapshot.phase;
+
+    for (let attempt = 0; attempt < DARTS_PER_TURN; attempt += 1) {
+      if (phase !== 'playing' || getCurrentPlayerId(gameState) !== initialPlayerId) break;
+      const transition = dartsGame.applyAction(
+        gameState,
+        { type: 'throw_dart', playerId: initialPlayerId, aimX: 0, aimY: 0, accuracy: 0.35 },
+        rng,
+      );
+      gameState = transition.state;
+      events.push(...transition.events);
+      if (dartsGame.isFinished(gameState)) {
+        phase = 'finished';
+        break;
+      }
+    }
+
+    return { snapshot: { ...snapshot, gameState, phase }, events };
+  }
+
   const events: RoomGameEvent[] = [];
   let gameState: LudoState = state;
   let phase = snapshot.phase;
@@ -907,4 +1108,12 @@ export function getConversationCardsRuleError(error: unknown): error is Conversa
 
 export function getScribbleRuleError(error: unknown): error is ScribbleRuleError {
   return error instanceof ScribbleRuleError;
+}
+
+export function getGuessThePersonRuleError(error: unknown): error is GuessThePersonRuleError {
+  return error instanceof GuessThePersonRuleError;
+}
+
+export function getDartsRuleError(error: unknown): error is DartsRuleError {
+  return error instanceof DartsRuleError;
 }
