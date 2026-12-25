@@ -191,7 +191,7 @@ export function DartsGameScreen({
         ) : null}
         {stickerBanner && activeStickerEntry ? (
           <View style={styles.stickerToast}>
-            <Image source={activeStickerEntry.source} style={styles.stickerToastImg} />
+            <Image source={{ uri: activeStickerEntry.uri }} style={styles.stickerToastImg} />
             <Text style={styles.toastBannerText}>{stickerBanner.senderName}</Text>
           </View>
         ) : null}
@@ -386,7 +386,7 @@ export function DartsGameScreen({
                       }}
                       style={styles.stickerCell}
                     >
-                      <Image source={item.source} style={styles.stickerImg} />
+                      <Image source={{ uri: item.uri }} style={styles.stickerImg} />
                     </Pressable>
                   ))}
                 </View>
