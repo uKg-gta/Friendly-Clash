@@ -9,6 +9,14 @@ import type {
   ConversationCardsState,
   ConversationIntensityFilter,
   ConversationPackId,
+  DartsEvent,
+  DartsPublicView,
+  DartsRuleset,
+  DartsState,
+  GuessThePersonEvent,
+  GuessThePersonPublicView,
+  GuessThePersonRuleset,
+  GuessThePersonState,
   LudoEvent,
   LudoPlayerColor,
   LudoPublicView,
@@ -29,16 +37,32 @@ export type {
   ConversationCardsRuleset,
   ConversationIntensityFilter,
   ConversationPackId,
+  DartsRuleset,
+  GuessThePersonRuleset,
   LudoRuleset,
   ScribbleRuleset,
   ScribbleStroke,
   UnoColor,
 } from '@friendly-clash/game-core';
 
-export type GameId = 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble';
-export const GAME_IDS: readonly GameId[] = ['ludo', 'uno', 'carrom', 'conversation_cards', 'scribble'] as const;
+export type GameId = 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts';
+export const GAME_IDS: readonly GameId[] = [
+  'ludo',
+  'uno',
+  'carrom',
+  'conversation_cards',
+  'scribble',
+  'guess_the_person',
+  'darts',
+] as const;
 
-export type RoomRuleset = LudoRuleset | CarromRuleset | ConversationCardsRuleset | ScribbleRuleset;
+export type RoomRuleset =
+  | LudoRuleset
+  | CarromRuleset
+  | ConversationCardsRuleset
+  | ScribbleRuleset
+  | GuessThePersonRuleset
+  | DartsRuleset;
 
 export interface PlayerIdentity {
   readonly userId: string;
@@ -56,14 +80,30 @@ export type RoomPhase = 'lobby' | 'playing' | 'finished';
 export type PlayerLimit = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type TurnTimerSeconds = 0 | 30 | 45 | 60 | 90;
 
-export type RoomGameState = LudoState | UnoState | CarromState | ConversationCardsState | ScribbleState;
-export type RoomGameEvent = LudoEvent | UnoEvent | CarromEvent | ConversationCardsEvent | ScribbleEvent;
+export type RoomGameState =
+  | LudoState
+  | UnoState
+  | CarromState
+  | ConversationCardsState
+  | ScribbleState
+  | GuessThePersonState
+  | DartsState;
+export type RoomGameEvent =
+  | LudoEvent
+  | UnoEvent
+  | CarromEvent
+  | ConversationCardsEvent
+  | ScribbleEvent
+  | GuessThePersonEvent
+  | DartsEvent;
 export type RoomPublicView =
   | LudoPublicView
   | UnoPublicView
   | CarromPublicView
   | ConversationCardsPublicView
-  | ScribblePublicView;
+  | ScribblePublicView
+  | GuessThePersonPublicView
+  | DartsPublicView;
 
 export type RoomGameAction =
   | { readonly type: 'roll' }
@@ -88,7 +128,13 @@ export type RoomGameAction =
   | { readonly type: 'undo_stroke' }
   | { readonly type: 'clear_canvas' }
   | { readonly type: 'submit_guess'; readonly text: string }
-  | { readonly type: 'advance_turn' };
+  | { readonly type: 'advance_turn' }
+  | { readonly type: 'select_secret'; readonly characterId: string }
+  | { readonly type: 'ask_question'; readonly text: string }
+  | { readonly type: 'answer_question'; readonly answer: 'yes' | 'no' }
+  | { readonly type: 'toggle_flip'; readonly characterId: string }
+  | { readonly type: 'guess_person'; readonly characterId: string }
+  | { readonly type: 'throw_dart'; readonly aimX: number; readonly aimY: number; readonly accuracy: number };
 
 export type RoomSocialInteraction = 'wave' | 'nudge' | 'cheer' | 'taunt';
 

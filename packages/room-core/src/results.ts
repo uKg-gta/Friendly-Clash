@@ -1,19 +1,32 @@
 import {
   carromGame,
+  dartsGame,
+  guessThePersonGame,
   ludoGame,
   scribbleGame,
   unoGame,
   type CarromPlayerStats,
+  type DartsPlayerStats,
+  type GuessThePersonPlayerStats,
   type ScribblePlayerStats,
   type UnoPlayerStats,
 } from '@friendly-clash/game-core';
-import { isCarromGameState, isConversationCardsGameState, isScribbleGameState, isUnoGameState } from './room.js';
+import {
+  isCarromGameState,
+  isConversationCardsGameState,
+  isDartsGameState,
+  isGuessThePersonGameState,
+  isScribbleGameState,
+  isUnoGameState,
+} from './room.js';
 import type { GameId, RoomRuleset, RoomSnapshot } from './types.js';
 
 export type MatchResultStatus = 'finished' | 'abandoned';
 
 export type LudoMatchPlayerStats = { readonly rolls: number; readonly sixes: number; readonly captures: number };
 export type ScribbleMatchPlayerStats = Omit<ScribblePlayerStats, 'playerId'>;
+export type GuessThePersonMatchPlayerStats = Omit<GuessThePersonPlayerStats, 'playerId'>;
+export type DartsMatchPlayerStats = Omit<DartsPlayerStats, 'playerId'>;
 
 export interface MatchResultPayload {
   readonly matchId: string;
@@ -29,7 +42,13 @@ export interface MatchResultPayload {
     readonly colour: string;
     readonly placement: number | null;
     readonly won: boolean;
-    readonly stats: LudoMatchPlayerStats | UnoPlayerStats | CarromPlayerStats | ScribbleMatchPlayerStats;
+    readonly stats:
+      | LudoMatchPlayerStats
+      | UnoPlayerStats
+      | CarromPlayerStats
+      | ScribbleMatchPlayerStats
+      | GuessThePersonMatchPlayerStats
+      | DartsMatchPlayerStats;
   }[];
 }
 
@@ -54,6 +73,85 @@ export function buildMatchResultPayload(
   // Conversation Cards sessions are non-competitive and never enter match results or leaderboards.
   if (isConversationCardsGameState(snapshot.gameState)) {
     return null;
+  }
+
+  if (isGuessThePersonGameState(snapshot.gameState)) {
+    const gtpState = snapshot.gameState;
+    const result = status === 'finished' ? guessThePersonGame.getResult(gtpState) : null;
+    if (status === 'finished' && (!result || snapshot.phase !== 'finished')) return null;
+    const winnerId = result?.winnerId ?? null;
+    const placementByPlayer = new Map<string, number>(
+      (result?.standings ?? []).map((standing) => [standing.playerId, standing.placement]),
+    );
+
+    return {
+      matchId: snapshot.matchId,
+      game: 'guess_the_person',
+      roomCode: snapshot.roomCode,
+      startedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
+      endedAt: new Date(endedAt).toISOString(),
+      status,
+      resultSummary: { winnerId, reason, ruleset: gtpState.ruleset },
+      players: snapshot.players.map((player, index) => {
+        const placement = status === 'abandoned' ? null : (placementByPlayer.get(player.userId) ?? index + 1);
+        const won = status === 'finished' && player.userId === winnerId;
+        const item = gtpState.stats[index];
+        return {
+          userId: player.userId,
+          seat: index + 1,
+          colour: player.color,
+          placement,
+          won,
+          stats: {
+            questionsAsked: item?.questionsAsked ?? 0,
+            questionsAnswered: item?.questionsAnswered ?? 0,
+            charactersFlipped: item?.charactersFlipped ?? 0,
+            correctGuess: item?.correctGuess ?? 0,
+          },
+        };
+      }),
+    };
+  }
+
+  if (isDartsGameState(snapshot.gameState)) {
+    const dartsState = snapshot.gameState;
+    const result = status === 'finished' ? dartsGame.getResult(dartsState) : null;
+    if (status === 'finished' && (!result || snapshot.phase !== 'finished')) return null;
+    const winnerId = result?.winnerId ?? null;
+    const placementByPlayer = new Map<string, number>(
+      (result?.standings ?? []).map((standing) => [standing.playerId, standing.placement]),
+    );
+
+    return {
+      matchId: snapshot.matchId,
+      game: 'darts',
+      roomCode: snapshot.roomCode,
+      startedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
+      endedAt: new Date(endedAt).toISOString(),
+      status,
+      resultSummary: { winnerId, reason, ruleset: dartsState.ruleset },
+      players: snapshot.players.map((player, index) => {
+        const placement = status === 'abandoned' ? null : (placementByPlayer.get(player.userId) ?? index + 1);
+        const won = status === 'finished' && winnerId !== null && player.userId === winnerId;
+        const item = dartsState.stats[index];
+        return {
+          userId: player.userId,
+          seat: index + 1,
+          colour: player.color,
+          placement,
+          won,
+          stats: {
+            dartsThrown: item?.dartsThrown ?? 0,
+            totalPoints: item?.totalPoints ?? 0,
+            bullseyes: item?.bullseyes ?? 0,
+            triples: item?.triples ?? 0,
+            doubles: item?.doubles ?? 0,
+            busts: item?.busts ?? 0,
+            highestTurn: item?.highestTurn ?? 0,
+          },
+        };
+      }),
+    };
   }
 
   if (isScribbleGameState(snapshot.gameState)) {
