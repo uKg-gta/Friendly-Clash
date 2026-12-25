@@ -41,7 +41,8 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
   if (!events || events.length === 0) return null;
 
   // 1. Victory / session end
-  if (events.some((e) => e.type === 'game_won' || e.type === 'match_finished')) return 'victory_fanfare';
+  if (events.some((e) => e.type === 'game_won' || e.type === 'match_finished' || e.type === 'game_finished'))
+    return 'victory_fanfare';
 
   // 2. High-impact game milestones
   if (events.some((e) => e.type === 'uno_shouted')) return 'uno_shout';
@@ -93,6 +94,27 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
     return 'card_flip';
   }
   if (events.some((e) => e.type === 'guess_submitted' && e.status === 'close')) return 'social_pop';
+
+  // 8. Guess the Person actions
+  if (events.some((e) => e.type === 'person_guessed')) return 'victory_fanfare';
+  if (events.some((e) => e.type === 'all_secrets_selected' || e.type === 'question_answered')) return 'chime_positive';
+  if (events.some((e) => e.type === 'secret_selected' || e.type === 'character_flipped')) return 'card_flip';
+  if (events.some((e) => e.type === 'question_asked')) return 'social_pop';
+
+  // 9. Darts actions
+  if (events.some((e) => e.type === 'turn_busted')) return 'carrom_foul';
+  for (const event of events) {
+    if (event.type === 'dart_thrown') {
+      if (event.throwRecord.ring === 'bullseye' || event.throwRecord.ring === 'triple') {
+        return 'chime_positive';
+      }
+      if (event.throwRecord.points > 0) {
+        return 'carrom_pocket';
+      }
+      return 'carrom_strike';
+    }
+  }
+  if (events.some((e) => e.type === 'turn_ended')) return 'card_flip';
 
   return null;
 }
