@@ -18,8 +18,10 @@ import {
   getScribbleRuleError,
   getGuessThePersonRuleError,
   getDartsRuleError,
+  getTruthOrDareRuleError,
   type ConversationIntensityFilter,
   type ConversationPackId,
+  type TruthOrDareIntensityFilter,
   leavePlayer,
   setPlayerReady,
   setRoomOptions,
@@ -86,6 +88,7 @@ function errorCode(error: unknown): string {
   if (getScribbleRuleError(error)) return error.code;
   if (getGuessThePersonRuleError(error)) return error.code;
   if (getDartsRuleError(error)) return error.code;
+  if (getTruthOrDareRuleError(error)) return error.code;
   if (error instanceof SocialRuleError) return error.code;
   return 'ROOM_ACTION_FAILED';
 }
@@ -224,7 +227,15 @@ export class LudoRoom extends DurableObject<Env> {
     roomCode: string;
     matchId: string;
     host: PlayerIdentity;
-    gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts';
+    gameId?:
+      | 'ludo'
+      | 'uno'
+      | 'carrom'
+      | 'conversation_cards'
+      | 'scribble'
+      | 'guess_the_person'
+      | 'darts'
+      | 'truth_or_dare';
     maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
     turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
     ruleset?:
@@ -240,6 +251,7 @@ export class LudoRoom extends DurableObject<Env> {
     allowSpectators?: boolean;
     packId?: ConversationPackId;
     intensity?: ConversationIntensityFilter;
+    todIntensity?: TruthOrDareIntensityFilter;
   }): Promise<void> {
     await this.initialized;
     if (this.snapshot) throw new Error('This room code is already in use.');
@@ -378,6 +390,7 @@ export class LudoRoom extends DurableObject<Env> {
             allowSpectators: command.allowSpectators,
             packId: command.packId,
             intensity: command.intensity,
+            todIntensity: command.todIntensity,
           });
           this.commit(next);
           this.publishLobby();

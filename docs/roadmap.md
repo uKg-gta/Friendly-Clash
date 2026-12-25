@@ -36,7 +36,8 @@ Phases 18–20 remain approved on the roadmap and proceed one phase at a time af
 | 15A–15B | Complete — universal 8-sticker Royal Lounge pack + 14 multi-game offline WAV SFX (PR `#77`, `e1c3dac`) and Conversation Cards dedicated Answers Tray, Blind Reveal default + Host toggle, Ready/Skip/Pass/Voice-Done pacing rules, and Build 21 bump (PR `#78`, `749cb98`) merged, Worker deployed, and recorded verified (2026-12-25). |
 | 16      | Complete in source for Android Preview Build 22 — Scribble engine, mobile UI, production Supabase migration, and Worker deployment (PRs `#79`–`#80`); APK/device verification pending.                                                                                                                                                  |
 | 17      | Complete in source for Android Preview Build 22 — Guess the Person (17A, 2P) & Darts (17B, 2P) engines, Worker/protocol wiring (PR `#82`), mobile UI, and additive Supabase migration; production migration apply and Build 22 APK/device verification pending.                                                                         |
-| 18–20   | Planned — Truth or Dare (18), Pen Fight (19), and final full-app testing & bug fixes (20). Each phase begins only after explicit owner authorization.                                                                                                                                                                                   |
+| 18      | Implemented in source on `experiment/phase-18-tod-antigravity` (`versionCode: 23`) — Truth or Dare (2–10P) engine, 96 offline prompts, Round Robin, 2-Truth cap, 2 Pass tokens, Answers Tray, custom prompts, mobile UI, Worker/protocol wiring, and additive Supabase migration; production deploy, migration apply, and device QA pending. |
+| 19–20   | Planned — Pen Fight (19) and final full-app testing & bug fixes (20). Each phase begins only after explicit owner authorization.                                                                                                                                                                                                        |
 
 ## History (superseded): Completion record (owner attestation 2026-12-08)
 
@@ -344,13 +345,13 @@ Acceptance criteria:
 
 ## Phase 18 — Game 8: Truth or Dare
 
-**Status:** Planned (awaiting explicit owner authorization).
+**Status:** Implemented in source on `experiment/phase-18-tod-antigravity` (`versionCode: 23`); production Supabase migration apply, Cloudflare Worker deployment, and Android device QA pending.
 
 Acceptance criteria:
 
 - Support 2–10 players reusing the Conversation Cards offline deck architecture with Light / Medium / Spicy intensity tiers and shared 4-button social HUD.
-- Add a Spin-the-Bottle / wheel selector (or Round Robin) to pick the active player, Truth vs Dare choice with an anti-dodge limit (e.g., max 2 consecutive Truths), and 2 Pass/Skip tokens per player.
-- Support dedicated text Answers Tray or Voice completion with group/Host **Completed ✓** confirmation, optional custom prompts, audio cues, and additive Supabase live-room/invite support.
+- Server-authoritative Round Robin active-player selection, Truth vs Dare choice with anti-dodge limit (max 2 consecutive Truths), and 2 non-replenishing Pass/Skip tokens per player.
+- Dedicated text Answers Tray or Voice completion (`Done Speaking`) with group/Host **Completed ✓** confirmation, validated host custom prompts, audio cues, and additive Supabase live-room/invite support.
 
 ## Phase 19 — Game 9: Pen Fight
 

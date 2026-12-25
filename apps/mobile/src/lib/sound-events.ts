@@ -116,5 +116,23 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
   }
   if (events.some((e) => e.type === 'turn_ended')) return 'card_flip';
 
+  // 10. Truth or Dare actions
+  if (events.some((e) => e.type === 'tod_session_ended')) return 'victory_fanfare';
+  if (
+    events.some(
+      (e) => e.type === 'turn_completed' || e.type === 'custom_prompt_added' || e.type === 'tod_intensity_changed',
+    )
+  ) {
+    return 'chime_positive';
+  }
+  if (events.some((e) => e.type === 'prompt_drawn' || e.type === 'prompt_passed')) return 'card_flip';
+  if (
+    events.some(
+      (e) => e.type === 'tod_answer_submitted' || e.type === 'tod_voice_done' || e.type === 'completion_confirmed',
+    )
+  ) {
+    return 'social_pop';
+  }
+
   return null;
 }

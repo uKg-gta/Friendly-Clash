@@ -369,7 +369,16 @@ export class CloudflareClient {
   constructor(private readonly serverUrl: string) {}
 
   async create(
-    gameType: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts' | string,
+    gameType:
+      | 'ludo'
+      | 'uno'
+      | 'carrom'
+      | 'conversation_cards'
+      | 'scribble'
+      | 'guess_the_person'
+      | 'darts'
+      | 'truth_or_dare'
+      | string,
     options?: {
       maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
       turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
@@ -392,13 +401,20 @@ export class CloudflareClient {
         | 'would_you_rather'
         | 'midnight_talks';
       intensity?: 'all' | 'light' | 'medium' | 'deep';
+      todIntensity?: 'all' | 'light' | 'medium' | 'spicy';
     },
   ): Promise<CloudflareRoom> {
     const isUnsupportedBase =
       gameType !== 'ludo' && gameType !== 'uno' && gameType !== 'carrom' && gameType !== 'conversation_cards';
-    if (isUnsupportedBase && gameType !== 'scribble' && gameType !== 'guess_the_person' && gameType !== 'darts') {
+    if (
+      isUnsupportedBase &&
+      gameType !== 'scribble' &&
+      gameType !== 'guess_the_person' &&
+      gameType !== 'darts' &&
+      gameType !== 'truth_or_dare'
+    ) {
       throw new Error(
-        'Only Ludo, UNO, Carrom, Conversation Cards, Scribble, Guess the Person, and Darts rooms are currently supported.',
+        'Only Ludo, UNO, Carrom, Conversation Cards, Scribble, Guess the Person, Darts, and Truth or Dare rooms are currently supported.',
       );
     }
     const payload = { gameId: gameType, ...(options ?? {}) };

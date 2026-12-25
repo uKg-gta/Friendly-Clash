@@ -16,6 +16,7 @@ import { CloudflareClient, type CloudflareRoom } from '@/lib/cloudflare-room-cli
 import * as SecureStore from 'expo-secure-store';
 import {
   getConversationPackMeta,
+  TRUTH_OR_DARE_INTENSITY_FILTERS,
   type CarromPublicView,
   type ConversationCardsPublicView,
   type ConversationIntensityFilter,
@@ -28,6 +29,10 @@ import {
   type ScribblePublicView,
   type ScribbleRuleset,
   type ScribbleStroke,
+  type TruthOrDareIntensity,
+  type TruthOrDareIntensityFilter,
+  type TruthOrDarePromptType,
+  type TruthOrDarePublicView,
   type UnoColor,
   type UnoPublicView,
 } from '@friendly-clash/game-core';
@@ -38,6 +43,7 @@ import {
   parseGuessThePersonGameView,
   parseLudoGameView,
   parseScribbleGameView,
+  parseTruthOrDareGameView,
   parseUnoGameView,
   type ClientMessage,
   type LobbyView,
@@ -56,6 +62,7 @@ import { ConversationCardsScreen, QuestionPackSelector } from '../conversation-c
 import { ScribbleGameScreen } from '../scribble';
 import { GuessThePersonGameScreen } from '../guess-the-person';
 import { DartsGameScreen } from '../darts';
+import { TruthOrDareScreen } from '../truth-or-dare';
 import { extractDiceRollFromEvents, type DiceRollRecord } from './diceRollHelper';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -73,37 +80,46 @@ export function RoomsScreen() {
   const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
   const [rulesBookOpen, setRulesBookOpen] = useState(false);
   const [hostGame, setHostGame] = useState<
-    'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts'
+    'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts' | 'truth_or_dare'
   >(
-    routeParams.game === 'darts' && featureAvailability.darts
-      ? 'darts'
-      : routeParams.game === 'guess_the_person' && featureAvailability.guessThePerson
-        ? 'guess_the_person'
-        : routeParams.game === 'scribble' && featureAvailability.scribble
-          ? 'scribble'
-          : routeParams.game === 'conversation_cards' && featureAvailability.conversationCards
-            ? 'conversation_cards'
-            : routeParams.game === 'carrom' && featureAvailability.carrom
-              ? 'carrom'
-              : routeParams.game === 'uno' && featureAvailability.uno
-                ? 'uno'
-                : 'ludo',
+    routeParams.game === 'truth_or_dare' && featureAvailability.truthOrDare
+      ? 'truth_or_dare'
+      : routeParams.game === 'darts' && featureAvailability.darts
+        ? 'darts'
+        : routeParams.game === 'guess_the_person' && featureAvailability.guessThePerson
+          ? 'guess_the_person'
+          : routeParams.game === 'scribble' && featureAvailability.scribble
+            ? 'scribble'
+            : routeParams.game === 'conversation_cards' && featureAvailability.conversationCards
+              ? 'conversation_cards'
+              : routeParams.game === 'carrom' && featureAvailability.carrom
+                ? 'carrom'
+                : routeParams.game === 'uno' && featureAvailability.uno
+                  ? 'uno'
+                  : 'ludo',
   );
   const [hostRuleset, setHostRuleset] = useState<LudoRuleset>('classic');
   const [hostCarromRuleset, setHostCarromRuleset] = useState<'classic' | 'freestyle'>('classic');
   const [hostScribbleRuleset, setHostScribbleRuleset] = useState<ScribbleRuleset>('classic');
   const [hostDartsRuleset, setHostDartsRuleset] = useState<DartsRuleset>('301');
+  const [hostTodIntensity, setHostTodIntensity] = useState<TruthOrDareIntensityFilter>('light');
   const [hostConversationCardsRuleset, setHostConversationCardsRuleset] =
     useState<ConversationCardsRuleset>('group_discussion');
   const [hostPackId, setHostPackId] = useState<ConversationPackId>('deep_talks');
   const [hostIntensity, setHostIntensity] = useState<ConversationIntensityFilter>('all');
   const [hostAllowSpectators, setHostAllowSpectators] = useState(
-    !(routeParams.game === 'conversation_cards' && featureAvailability.conversationCards),
+    !(
+      (routeParams.game === 'conversation_cards' && featureAvailability.conversationCards) ||
+      (routeParams.game === 'truth_or_dare' && featureAvailability.truthOrDare)
+    ),
   );
   const [hostVisibility, setHostVisibility] = useState<'friends' | 'invite_only'>('friends');
   useEffect(() => {
     if (routeParams.mode === 'host' || routeParams.mode === 'join') setGamesMode(routeParams.mode);
-    if (routeParams.game === 'darts' && featureAvailability.darts) {
+    if (routeParams.game === 'truth_or_dare' && featureAvailability.truthOrDare) {
+      setHostGame('truth_or_dare');
+      setHostAllowSpectators(false);
+    } else if (routeParams.game === 'darts' && featureAvailability.darts) {
       setHostGame('darts');
     } else if (routeParams.game === 'guess_the_person' && featureAvailability.guessThePerson) {
       setHostGame('guess_the_person');
@@ -135,6 +151,7 @@ export function RoomsScreen() {
     | ScribblePublicView
     | GuessThePersonPublicView
     | DartsPublicView
+    | TruthOrDarePublicView
     | null
   >(null);
   const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
@@ -220,7 +237,9 @@ export function RoomsScreen() {
                     ? parseGuessThePersonGameView(snapshot)
                     : snapshotGameId === 'darts'
                       ? parseDartsGameView(snapshot)
-                      : parseLudoGameView(snapshot);
+                      : snapshotGameId === 'truth_or_dare'
+                        ? parseTruthOrDareGameView(snapshot)
+                        : parseLudoGameView(snapshot);
         const parsedShape =
           'shape' in parsed
             ? parsed.shape
@@ -238,7 +257,9 @@ export function RoomsScreen() {
                             ? 'guess_the_person'
                             : snapshotGameId === 'darts'
                               ? 'darts'
-                              : 'ludo',
+                              : snapshotGameId === 'truth_or_dare'
+                                ? 'truth_or_dare'
+                                : 'ludo',
               };
         if (!loggedFirstGameViewShape) {
           loggedFirstGameViewShape = true;
@@ -304,7 +325,11 @@ export function RoomsScreen() {
             event.type === 'card_skipped' ||
             event.type === 'pack_changed' ||
             event.type === 'word_chosen' ||
-            event.type === 'hint_revealed',
+            event.type === 'hint_revealed' ||
+            event.type === 'prompt_drawn' ||
+            event.type === 'prompt_passed' ||
+            event.type === 'custom_prompt_added' ||
+            event.type === 'tod_intensity_changed',
         );
         const hasMilestone = events.some(
           (event) =>
@@ -315,7 +340,9 @@ export function RoomsScreen() {
             event.type === 'word_guessed' ||
             event.type === 'match_finished' ||
             event.type === 'game_won' ||
-            event.type === 'session_ended',
+            event.type === 'session_ended' ||
+            event.type === 'turn_completed' ||
+            event.type === 'tod_session_ended',
         );
         const soundKey = pickSoundForGameEvents(events);
         if (soundKey) playGameSound(soundKey);
@@ -445,7 +472,15 @@ export function RoomsScreen() {
                         ruleset: hostDartsRuleset,
                         allowSpectators: hostAllowSpectators,
                       }
-                    : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
+                    : hostGame === 'truth_or_dare'
+                      ? {
+                          maxPlayers: 4 as const,
+                          turnTimerSeconds: 0 as const,
+                          ruleset: 'round_robin' as const,
+                          todIntensity: hostTodIntensity,
+                          allowSpectators: hostAllowSpectators,
+                        }
+                      : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
       attach(await client.create(hostGame, options));
       const gameLabel =
         hostGame === 'uno'
@@ -460,7 +495,9 @@ export function RoomsScreen() {
                   ? 'Guess the Person'
                   : hostGame === 'darts'
                     ? 'Darts'
-                    : 'Ludo';
+                    : hostGame === 'truth_or_dare'
+                      ? 'Truth or Dare'
+                      : 'Ludo';
       setNotice(`Private ${gameLabel} room created. Share the code with your friends.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create a room.');
@@ -479,6 +516,7 @@ export function RoomsScreen() {
     hostRuleset,
     hostDartsRuleset,
     hostScribbleRuleset,
+    hostTodIntensity,
     session?.access_token,
     session?.user.id,
   ]);
@@ -785,6 +823,32 @@ export function RoomsScreen() {
                       style={styles.gameTileSoon}
                     />
                   )}
+                  {featureAvailability.truthOrDare ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: hostGame === 'truth_or_dare' }}
+                      onPress={() => {
+                        setHostGame('truth_or_dare');
+                        setHostAllowSpectators(false);
+                      }}
+                      style={[styles.gameTile, hostGame === 'truth_or_dare' && styles.gameTileSelected]}
+                    >
+                      <View style={styles.gameTileTop}>
+                        <Text style={styles.gameTileGlyph}>🔥</Text>
+                        <Text style={styles.gameTag}>LIVE</Text>
+                      </View>
+                      <Text style={styles.gameTileTitle}>Truth or Dare</Text>
+                      <Text style={styles.gameTileCaption}>2–10 players · Light / Medium / Spicy</Text>
+                    </Pressable>
+                  ) : (
+                    <ComingSoonControl
+                      label="Truth or Dare"
+                      description="Party game"
+                      available={featureAvailability.truthOrDare}
+                      appearance="chip"
+                      style={styles.gameTileSoon}
+                    />
+                  )}
                   <ComingSoonControl
                     label="+ More"
                     description="Roadmap"
@@ -810,7 +874,9 @@ export function RoomsScreen() {
                                 ? 'Guess the Person Settings'
                                 : hostGame === 'darts'
                                   ? 'Darts Room Settings'
-                                  : '3D Ludo Room Settings'}
+                                  : hostGame === 'truth_or_dare'
+                                    ? 'Truth or Dare Settings'
+                                    : '3D Ludo Room Settings'}
                     </Text>
                     <Text style={styles.muted}>Private invite-only room for your circle.</Text>
                   </View>
@@ -827,7 +893,9 @@ export function RoomsScreen() {
                               ? 'GUESS PERSON'
                               : hostGame === 'darts'
                                 ? 'DARTS'
-                                : '3D LUDO'}
+                                : hostGame === 'truth_or_dare'
+                                  ? 'TRUTH OR DARE'
+                                  : '3D LUDO'}
                   </Text>
                 </View>
                 {hostGame === 'ludo' ? (
@@ -950,6 +1018,23 @@ export function RoomsScreen() {
                       </Pressable>
                     </View>
                   </>
+                ) : hostGame === 'truth_or_dare' ? (
+                  <>
+                    <Text style={styles.optionLabel}>INTENSITY</Text>
+                    <View style={styles.chips}>
+                      {TRUTH_OR_DARE_INTENSITY_FILTERS.map((level) => (
+                        <Chip
+                          key={level}
+                          label={level === 'all' ? 'All Mix' : level.charAt(0).toUpperCase() + level.slice(1)}
+                          selected={hostTodIntensity === level}
+                          onPress={() => setHostTodIntensity(level)}
+                        />
+                      ))}
+                    </View>
+                    <Text style={styles.note}>
+                      Round Robin turns · Max 2 consecutive Truths · 2 Pass tokens per player.
+                    </Text>
+                  </>
                 ) : null}
                 <Text style={styles.optionLabel}>VISIBILITY</Text>
                 <View style={styles.chips}>
@@ -1063,11 +1148,13 @@ export function RoomsScreen() {
                           ? 'Guess the Person · Classic'
                           : lobby.gameId === 'darts'
                             ? `Darts · ${lobby.ruleset === 'high_score' ? 'High Score' : lobby.ruleset}`
-                            : lobby.ruleset === 'quick_clash'
-                              ? 'Quick Clash (2 tokens)'
-                              : 'Classic (4 tokens)'}{' '}
+                            : lobby.gameId === 'truth_or_dare'
+                              ? `Truth or Dare · ${(lobby.todIntensity ?? 'light') === 'all' ? 'All Mix' : (lobby.todIntensity ?? 'light').charAt(0).toUpperCase() + (lobby.todIntensity ?? 'light').slice(1)}`
+                              : lobby.ruleset === 'quick_clash'
+                                ? 'Quick Clash (2 tokens)'
+                                : 'Classic (4 tokens)'}{' '}
                 · {lobby.players.length} of {lobby.maxPlayers} players
-                {lobby.gameId === 'conversation_cards'
+                {lobby.gameId === 'conversation_cards' || lobby.gameId === 'truth_or_dare'
                   ? ''
                   : lobby.turnTimerSeconds === 0
                     ? ' · No turn timer'
@@ -1101,7 +1188,10 @@ export function RoomsScreen() {
                     <View style={styles.options}>
                       <Text style={styles.optionLabel}>Player limit</Text>
                       <View style={styles.chips}>
-                        {(lobby.gameId === 'uno' || lobby.gameId === 'conversation_cards' || lobby.gameId === 'scribble'
+                        {(lobby.gameId === 'uno' ||
+                        lobby.gameId === 'conversation_cards' ||
+                        lobby.gameId === 'scribble' ||
+                        lobby.gameId === 'truth_or_dare'
                           ? ([2, 3, 4, 5, 6, 8, 10] as const)
                           : lobby.gameId === 'guess_the_person' || lobby.gameId === 'darts'
                             ? ([2] as const)
@@ -1125,13 +1215,19 @@ export function RoomsScreen() {
                                       packId: lobby.packId ?? 'deep_talks',
                                       intensity: lobby.intensity ?? 'all',
                                     }
-                                  : {}),
+                                  : lobby.gameId === 'truth_or_dare'
+                                    ? {
+                                        ruleset: 'round_robin' as const,
+                                        allowSpectators: lobby.allowSpectators,
+                                        todIntensity: lobby.todIntensity ?? 'light',
+                                      }
+                                    : {}),
                               })
                             }
                           />
                         ))}
                       </View>
-                      {lobby.gameId !== 'conversation_cards' ? (
+                      {lobby.gameId !== 'conversation_cards' && lobby.gameId !== 'truth_or_dare' ? (
                         <>
                           <Text style={styles.optionLabel}>Turn timer</Text>
                           <View style={styles.chips}>
@@ -1142,6 +1238,30 @@ export function RoomsScreen() {
                                 selected={lobby.turnTimerSeconds === value}
                                 onPress={() =>
                                   send({ type: 'set_options', maxPlayers: lobby.maxPlayers, turnTimerSeconds: value })
+                                }
+                              />
+                            ))}
+                          </View>
+                        </>
+                      ) : null}
+                      {lobby.gameId === 'truth_or_dare' ? (
+                        <>
+                          <Text style={styles.optionLabel}>Intensity</Text>
+                          <View style={styles.chips}>
+                            {TRUTH_OR_DARE_INTENSITY_FILTERS.map((level) => (
+                              <Chip
+                                key={level}
+                                label={level === 'all' ? 'All Mix' : level.charAt(0).toUpperCase() + level.slice(1)}
+                                selected={(lobby.todIntensity ?? 'light') === level}
+                                onPress={() =>
+                                  send({
+                                    type: 'set_options',
+                                    maxPlayers: lobby.maxPlayers,
+                                    turnTimerSeconds: 0,
+                                    ruleset: 'round_robin',
+                                    allowSpectators: lobby.allowSpectators,
+                                    todIntensity: level,
+                                  })
                                 }
                               />
                             ))}
@@ -1331,7 +1451,9 @@ export function RoomsScreen() {
                               allowSpectators: true,
                               ...(lobby.gameId === 'conversation_cards'
                                 ? { packId: lobby.packId ?? 'deep_talks', intensity: lobby.intensity ?? 'all' }
-                                : {}),
+                                : lobby.gameId === 'truth_or_dare'
+                                  ? { todIntensity: lobby.todIntensity ?? 'light' }
+                                  : {}),
                             })
                           }
                         />
@@ -1347,7 +1469,9 @@ export function RoomsScreen() {
                               allowSpectators: false,
                               ...(lobby.gameId === 'conversation_cards'
                                 ? { packId: lobby.packId ?? 'deep_talks', intensity: lobby.intensity ?? 'all' }
-                                : {}),
+                                : lobby.gameId === 'truth_or_dare'
+                                  ? { todIntensity: lobby.todIntensity ?? 'light' }
+                                  : {}),
                             })
                           }
                         />
@@ -1368,7 +1492,9 @@ export function RoomsScreen() {
                                   ? 'Start Guess the Person'
                                   : lobby.gameId === 'darts'
                                     ? 'Start Darts'
-                                    : 'Start Ludo'}
+                                    : lobby.gameId === 'truth_or_dare'
+                                      ? 'Start Truth or Dare'
+                                      : 'Start Ludo'}
                       </Button>
                     </View>
                   ) : null}
@@ -1877,6 +2003,137 @@ export function RoomsScreen() {
         />
       ) : null}
 
+      {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'truth_or_dare' ? (
+        <TruthOrDareScreen
+          visible={gameScreenVisible}
+          game={game}
+          lobby={lobby}
+          currentUserId={session?.user.id ?? ''}
+          spectator={spectator}
+          chatMessages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          mutedUserIds={mutedUserIds}
+          latestReaction={latestReaction}
+          latestSticker={latestSticker}
+          socialError={socialError}
+          onChatRead={() => setUnreadChatCount(0)}
+          onRequestVoiceToken={() => room.requestVoiceToken()}
+          onSendChat={(text) => {
+            const sent = send({ type: 'send_chat', text });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your message was not sent yet. Try again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSendReaction={(emoji) => {
+            send({ type: 'send_reaction', emoji });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendSticker={(stickerId) => {
+            send({ type: 'send_sticker', stickerId });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          soundEnabled={soundEnabled}
+          hapticsEnabled={hapticsEnabled}
+          onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+          onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
+          onChoosePromptType={(promptType: TruthOrDarePromptType) => {
+            const sent = send({ type: 'game_action', action: { type: 'choose_prompt_type', promptType } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try choosing Truth or Dare again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSubmitAnswer={(text: string, expectedPromptId?: string) => {
+            const sent = send({
+              type: 'game_action',
+              action: { type: 'submit_answer', text, ...(expectedPromptId ? { expectedPromptId } : {}) },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your response was not submitted yet.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onMarkSpoken={(expectedPromptId?: string) => {
+            const sent = send({
+              type: 'game_action',
+              action: { type: 'mark_spoken', ...(expectedPromptId ? { expectedPromptId } : {}) },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try marking done speaking again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onConfirmCompleted={(expectedPromptId?: string, force?: boolean) => {
+            const sent = send({
+              type: 'game_action',
+              action: {
+                type: 'confirm_completed',
+                ...(expectedPromptId ? { expectedPromptId } : {}),
+                ...(force ? { force: true } : {}),
+              },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try confirming completion again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void confirmFeedback();
+            return true;
+          }}
+          onPassPrompt={(expectedPromptId?: string) => {
+            const sent = send({
+              type: 'game_action',
+              action: { type: 'pass_prompt', ...(expectedPromptId ? { expectedPromptId } : {}) },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try passing again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onAddCustomPrompt={(promptType: TruthOrDarePromptType, intensity: TruthOrDareIntensity, text: string) => {
+            const sent = send({
+              type: 'game_action',
+              action: { type: 'add_custom_prompt', promptType, intensity, text },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your custom prompt was not added yet.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void confirmFeedback();
+            return true;
+          }}
+          onSetIntensity={(intensity: TruthOrDareIntensityFilter) => {
+            const sent = send({ type: 'game_action', action: { type: 'set_tod_intensity', intensity } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try changing intensity again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onEndSession={() => {
+            const sent = send({ type: 'game_action', action: { type: 'end_session' } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Try ending the session again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void confirmFeedback();
+            return true;
+          }}
+          onExit={() => void leaveRoom()}
+        />
+      ) : null}
+
       {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'ludo' ? (
         <LudoGameScreen
           visible={gameScreenVisible}
@@ -2109,6 +2366,22 @@ export function RoomsScreen() {
                 <Text style={styles.rulesBody}>
                   • Aim &amp; Throw: Drag the gold reticle on the dartboard, time the precision bar near center, and
                   throw 3 darts per visit.
+                </Text>
+              </View>
+
+              <View style={styles.rulesSection}>
+                <Text style={styles.rulesGameTitle}>Truth or Dare (2–10 players)</Text>
+                <Text style={styles.rulesBody}>
+                  • Intensity &amp; Turns: Choose Light, Medium, Spicy, or All Mix. The server rotates players in Round
+                  Robin order. After 2 consecutive completed Truths, a player’s next turn requires Dare.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Answers Tray: Respond in the dedicated Answers Tray by text or via Voice with Done Speaking. Once
+                  the group confirms Completed ✓ (or the host overrides), the turn advances.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Pass Tokens &amp; Custom Prompts: Every player gets 2 non-replenishing Pass tokens for the session.
+                  Hosts can also add validated custom prompts from the More menu.
                 </Text>
               </View>
             </ScrollView>
