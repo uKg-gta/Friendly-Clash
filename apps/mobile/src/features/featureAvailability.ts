@@ -10,6 +10,8 @@ export const featureAvailability = {
   carrom: true,
   conversationCards: true,
   scribble: true,
+  guessThePerson: true,
+  darts: true,
   moreGames: false,
   liveCircleRooms: true,
   inviteToRoom: true,

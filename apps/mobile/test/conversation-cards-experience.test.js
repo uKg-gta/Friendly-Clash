@@ -65,7 +65,7 @@ test('Phase 14/15B wires Conversation Cards across mobile screens and bumps vers
     client,
     /gameType !== 'ludo' && gameType !== 'uno' && gameType !== 'carrom' && gameType !== 'conversation_cards'/,
   );
-  assert.match(dbTypes, /'group_discussion' \| 'round_robin'/);
+  assert.match(dbTypes, /'group_discussion'\s*\|\s*'round_robin'/);
 
   assert.match(rooms, /parseConversationCardsGameView/);
   assert.match(rooms, /ConversationCardsScreen/);

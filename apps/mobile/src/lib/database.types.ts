@@ -52,7 +52,16 @@ export type LiveCircleRoom = {
   host_avatar_preset: string | null;
   host_is_verified: boolean;
   game: string;
-  ruleset: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin' | 'indian_mix';
+  ruleset:
+    | 'classic'
+    | 'quick_clash'
+    | 'freestyle'
+    | 'group_discussion'
+    | 'round_robin'
+    | 'indian_mix'
+    | '301'
+    | '501'
+    | 'high_score';
   phase: 'lobby' | 'playing' | 'finished';
   player_count: number;
   max_players: number;
@@ -64,7 +73,16 @@ export type RoomInvitation = {
   id: string;
   room_code: string;
   game: string;
-  ruleset: 'classic' | 'quick_clash' | 'freestyle' | 'group_discussion' | 'round_robin' | 'indian_mix';
+  ruleset:
+    | 'classic'
+    | 'quick_clash'
+    | 'freestyle'
+    | 'group_discussion'
+    | 'round_robin'
+    | 'indian_mix'
+    | '301'
+    | '501'
+    | 'high_score';
   sender_id: string;
   sender_username: string;
   sender_display_name: string;

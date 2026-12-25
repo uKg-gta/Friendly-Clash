@@ -21,6 +21,9 @@ import {
   type ConversationIntensityFilter,
   type ConversationPackId,
   type ConversationCardsRuleset,
+  type DartsPublicView,
+  type DartsRuleset,
+  type GuessThePersonPublicView,
   type LudoPublicView,
   type ScribblePublicView,
   type ScribbleRuleset,
@@ -31,6 +34,8 @@ import {
 import {
   parseCarromGameView,
   parseConversationCardsGameView,
+  parseDartsGameView,
+  parseGuessThePersonGameView,
   parseLudoGameView,
   parseScribbleGameView,
   parseUnoGameView,
@@ -49,6 +54,8 @@ import { UnoGameScreen } from './UnoGameScreen';
 import { CarromGameScreen } from './CarromGameScreen';
 import { ConversationCardsScreen, QuestionPackSelector } from '../conversation-cards';
 import { ScribbleGameScreen } from '../scribble';
+import { GuessThePersonGameScreen } from '../guess-the-person';
+import { DartsGameScreen } from '../darts';
 import { extractDiceRollFromEvents, type DiceRollRecord } from './diceRollHelper';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -65,20 +72,27 @@ export function RoomsScreen() {
   const routeParams = useLocalSearchParams<{ mode?: string; code?: string; game?: string }>();
   const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
   const [rulesBookOpen, setRulesBookOpen] = useState(false);
-  const [hostGame, setHostGame] = useState<'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble'>(
-    routeParams.game === 'scribble' && featureAvailability.scribble
-      ? 'scribble'
-      : routeParams.game === 'conversation_cards' && featureAvailability.conversationCards
-        ? 'conversation_cards'
-        : routeParams.game === 'carrom' && featureAvailability.carrom
-          ? 'carrom'
-          : routeParams.game === 'uno' && featureAvailability.uno
-            ? 'uno'
-            : 'ludo',
+  const [hostGame, setHostGame] = useState<
+    'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts'
+  >(
+    routeParams.game === 'darts' && featureAvailability.darts
+      ? 'darts'
+      : routeParams.game === 'guess_the_person' && featureAvailability.guessThePerson
+        ? 'guess_the_person'
+        : routeParams.game === 'scribble' && featureAvailability.scribble
+          ? 'scribble'
+          : routeParams.game === 'conversation_cards' && featureAvailability.conversationCards
+            ? 'conversation_cards'
+            : routeParams.game === 'carrom' && featureAvailability.carrom
+              ? 'carrom'
+              : routeParams.game === 'uno' && featureAvailability.uno
+                ? 'uno'
+                : 'ludo',
   );
   const [hostRuleset, setHostRuleset] = useState<LudoRuleset>('classic');
   const [hostCarromRuleset, setHostCarromRuleset] = useState<'classic' | 'freestyle'>('classic');
   const [hostScribbleRuleset, setHostScribbleRuleset] = useState<ScribbleRuleset>('classic');
+  const [hostDartsRuleset, setHostDartsRuleset] = useState<DartsRuleset>('301');
   const [hostConversationCardsRuleset, setHostConversationCardsRuleset] =
     useState<ConversationCardsRuleset>('group_discussion');
   const [hostPackId, setHostPackId] = useState<ConversationPackId>('deep_talks');
@@ -89,7 +103,11 @@ export function RoomsScreen() {
   const [hostVisibility, setHostVisibility] = useState<'friends' | 'invite_only'>('friends');
   useEffect(() => {
     if (routeParams.mode === 'host' || routeParams.mode === 'join') setGamesMode(routeParams.mode);
-    if (routeParams.game === 'scribble' && featureAvailability.scribble) {
+    if (routeParams.game === 'darts' && featureAvailability.darts) {
+      setHostGame('darts');
+    } else if (routeParams.game === 'guess_the_person' && featureAvailability.guessThePerson) {
+      setHostGame('guess_the_person');
+    } else if (routeParams.game === 'scribble' && featureAvailability.scribble) {
       setHostGame('scribble');
     } else if (routeParams.game === 'conversation_cards' && featureAvailability.conversationCards) {
       setHostGame('conversation_cards');
@@ -110,7 +128,14 @@ export function RoomsScreen() {
   const [room, setRoom] = useState<CloudflareRoom | null>(null);
   const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
   const [game, setGame] = useState<
-    LudoPublicView | UnoPublicView | CarromPublicView | ConversationCardsPublicView | ScribblePublicView | null
+    | LudoPublicView
+    | UnoPublicView
+    | CarromPublicView
+    | ConversationCardsPublicView
+    | ScribblePublicView
+    | GuessThePersonPublicView
+    | DartsPublicView
+    | null
   >(null);
   const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
   const [diceRollSequence, setDiceRollSequence] = useState(0);
@@ -191,7 +216,11 @@ export function RoomsScreen() {
                 ? parseConversationCardsGameView(snapshot)
                 : snapshotGameId === 'scribble'
                   ? parseScribbleGameView(snapshot)
-                  : parseLudoGameView(snapshot);
+                  : snapshotGameId === 'guess_the_person'
+                    ? parseGuessThePersonGameView(snapshot)
+                    : snapshotGameId === 'darts'
+                      ? parseDartsGameView(snapshot)
+                      : parseLudoGameView(snapshot);
         const parsedShape =
           'shape' in parsed
             ? parsed.shape
@@ -205,7 +234,11 @@ export function RoomsScreen() {
                         ? 'conversation_cards'
                         : snapshotGameId === 'scribble'
                           ? 'scribble'
-                          : 'ludo',
+                          : snapshotGameId === 'guess_the_person'
+                            ? 'guess_the_person'
+                            : snapshotGameId === 'darts'
+                              ? 'darts'
+                              : 'ludo',
               };
         if (!loggedFirstGameViewShape) {
           loggedFirstGameViewShape = true;
@@ -398,7 +431,21 @@ export function RoomsScreen() {
                     ruleset: hostScribbleRuleset,
                     allowSpectators: hostAllowSpectators,
                   }
-                : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
+                : hostGame === 'guess_the_person'
+                  ? {
+                      maxPlayers: 2 as const,
+                      turnTimerSeconds: 60 as const,
+                      ruleset: 'classic' as const,
+                      allowSpectators: hostAllowSpectators,
+                    }
+                  : hostGame === 'darts'
+                    ? {
+                        maxPlayers: 2 as const,
+                        turnTimerSeconds: 45 as const,
+                        ruleset: hostDartsRuleset,
+                        allowSpectators: hostAllowSpectators,
+                      }
+                    : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
       attach(await client.create(hostGame, options));
       const gameLabel =
         hostGame === 'uno'
@@ -409,7 +456,11 @@ export function RoomsScreen() {
               ? 'Conversation Cards'
               : hostGame === 'scribble'
                 ? 'Scribble'
-                : 'Ludo';
+                : hostGame === 'guess_the_person'
+                  ? 'Guess the Person'
+                  : hostGame === 'darts'
+                    ? 'Darts'
+                    : 'Ludo';
       setNotice(`Private ${gameLabel} room created. Share the code with your friends.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create a room.');
@@ -426,6 +477,7 @@ export function RoomsScreen() {
     hostIntensity,
     hostPackId,
     hostRuleset,
+    hostDartsRuleset,
     hostScribbleRuleset,
     session?.access_token,
     session?.user.id,
@@ -687,6 +739,52 @@ export function RoomsScreen() {
                       style={styles.gameTileSoon}
                     />
                   )}
+                  {featureAvailability.guessThePerson ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: hostGame === 'guess_the_person' }}
+                      onPress={() => setHostGame('guess_the_person')}
+                      style={[styles.gameTile, hostGame === 'guess_the_person' && styles.gameTileSelected]}
+                    >
+                      <View style={styles.gameTileTop}>
+                        <Text style={styles.gameTileGlyph}>🕵️</Text>
+                        <Text style={styles.gameTag}>LIVE</Text>
+                      </View>
+                      <Text style={styles.gameTileTitle}>Guess the Person</Text>
+                      <Text style={styles.gameTileCaption}>2 players · 24-face deduction</Text>
+                    </Pressable>
+                  ) : (
+                    <ComingSoonControl
+                      label="Guess the Person"
+                      description="2P deduction"
+                      available={featureAvailability.guessThePerson}
+                      appearance="chip"
+                      style={styles.gameTileSoon}
+                    />
+                  )}
+                  {featureAvailability.darts ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: hostGame === 'darts' }}
+                      onPress={() => setHostGame('darts')}
+                      style={[styles.gameTile, hostGame === 'darts' && styles.gameTileSelected]}
+                    >
+                      <View style={styles.gameTileTop}>
+                        <Text style={styles.gameTileGlyph}>🎯</Text>
+                        <Text style={styles.gameTag}>LIVE</Text>
+                      </View>
+                      <Text style={styles.gameTileTitle}>Darts</Text>
+                      <Text style={styles.gameTileCaption}>2 players · 301 / 501 / High Score</Text>
+                    </Pressable>
+                  ) : (
+                    <ComingSoonControl
+                      label="Darts"
+                      description="2P arcade"
+                      available={featureAvailability.darts}
+                      appearance="chip"
+                      style={styles.gameTileSoon}
+                    />
+                  )}
                   <ComingSoonControl
                     label="+ More"
                     description="Roadmap"
@@ -708,7 +806,11 @@ export function RoomsScreen() {
                             ? 'Conversation Cards Settings'
                             : hostGame === 'scribble'
                               ? 'Scribble Room Settings'
-                              : '3D Ludo Room Settings'}
+                              : hostGame === 'guess_the_person'
+                                ? 'Guess the Person Settings'
+                                : hostGame === 'darts'
+                                  ? 'Darts Room Settings'
+                                  : '3D Ludo Room Settings'}
                     </Text>
                     <Text style={styles.muted}>Private invite-only room for your circle.</Text>
                   </View>
@@ -721,7 +823,11 @@ export function RoomsScreen() {
                           ? 'CONVERSATION'
                           : hostGame === 'scribble'
                             ? 'SCRIBBLE'
-                            : '3D LUDO'}
+                            : hostGame === 'guess_the_person'
+                              ? 'GUESS PERSON'
+                              : hostGame === 'darts'
+                                ? 'DARTS'
+                                : '3D LUDO'}
                   </Text>
                 </View>
                 {hostGame === 'ludo' ? (
@@ -814,6 +920,33 @@ export function RoomsScreen() {
                         style={[styles.ruleTile, hostScribbleRuleset === 'indian_mix' && styles.ruleTileSelected]}
                       >
                         <Text style={styles.ruleTileTitle}>Indian Mix</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                ) : hostGame === 'darts' ? (
+                  <>
+                    <Text style={styles.optionLabel}>MODE</Text>
+                    <View style={styles.rulesRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostDartsRuleset('301')}
+                        style={[styles.ruleTile, hostDartsRuleset === '301' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>301</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostDartsRuleset('501')}
+                        style={[styles.ruleTile, hostDartsRuleset === '501' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>501</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostDartsRuleset('high_score')}
+                        style={[styles.ruleTile, hostDartsRuleset === 'high_score' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>High Score</Text>
                       </Pressable>
                     </View>
                   </>
@@ -926,9 +1059,13 @@ export function RoomsScreen() {
                         ? lobby.ruleset === 'indian_mix'
                           ? 'Scribble · Indian Mix'
                           : 'Scribble · Classic'
-                        : lobby.ruleset === 'quick_clash'
-                          ? 'Quick Clash (2 tokens)'
-                          : 'Classic (4 tokens)'}{' '}
+                        : lobby.gameId === 'guess_the_person'
+                          ? 'Guess the Person · Classic'
+                          : lobby.gameId === 'darts'
+                            ? `Darts · ${lobby.ruleset === 'high_score' ? 'High Score' : lobby.ruleset}`
+                            : lobby.ruleset === 'quick_clash'
+                              ? 'Quick Clash (2 tokens)'
+                              : 'Classic (4 tokens)'}{' '}
                 · {lobby.players.length} of {lobby.maxPlayers} players
                 {lobby.gameId === 'conversation_cards'
                   ? ''
@@ -966,9 +1103,11 @@ export function RoomsScreen() {
                       <View style={styles.chips}>
                         {(lobby.gameId === 'uno' || lobby.gameId === 'conversation_cards' || lobby.gameId === 'scribble'
                           ? ([2, 3, 4, 5, 6, 8, 10] as const)
-                          : lobby.gameId === 'carrom'
-                            ? ([2, 4] as const)
-                            : ([2, 3, 4] as const)
+                          : lobby.gameId === 'guess_the_person' || lobby.gameId === 'darts'
+                            ? ([2] as const)
+                            : lobby.gameId === 'carrom'
+                              ? ([2, 4] as const)
+                              : ([2, 3, 4] as const)
                         ).map((value) => (
                           <Chip
                             key={value}
@@ -1106,6 +1245,29 @@ export function RoomsScreen() {
                           </View>
                         </>
                       ) : null}
+                      {lobby.gameId === 'darts' ? (
+                        <>
+                          <Text style={styles.optionLabel}>Darts Mode</Text>
+                          <View style={styles.chips}>
+                            {(['301', '501', 'high_score'] as const).map((mode) => (
+                              <Chip
+                                key={mode}
+                                label={mode === 'high_score' ? 'High Score' : mode}
+                                selected={lobby.ruleset === mode}
+                                onPress={() =>
+                                  send({
+                                    type: 'set_options',
+                                    maxPlayers: 2,
+                                    turnTimerSeconds: lobby.turnTimerSeconds,
+                                    ruleset: mode,
+                                    allowSpectators: lobby.allowSpectators,
+                                  })
+                                }
+                              />
+                            ))}
+                          </View>
+                        </>
+                      ) : null}
                       {lobby.gameId === 'ludo' || lobby.gameId === 'carrom' ? (
                         <>
                           <Text style={styles.optionLabel}>Ruleset</Text>
@@ -1202,7 +1364,11 @@ export function RoomsScreen() {
                               ? 'Start Conversation'
                               : lobby.gameId === 'scribble'
                                 ? 'Start Scribble'
-                                : 'Start Ludo'}
+                                : lobby.gameId === 'guess_the_person'
+                                  ? 'Start Guess the Person'
+                                  : lobby.gameId === 'darts'
+                                    ? 'Start Darts'
+                                    : 'Start Ludo'}
                       </Button>
                     </View>
                   ) : null}
@@ -1587,6 +1753,130 @@ export function RoomsScreen() {
         />
       ) : null}
 
+      {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'guess_the_person' ? (
+        <GuessThePersonGameScreen
+          visible={gameScreenVisible}
+          game={game}
+          lobby={lobby}
+          turnTimer={turnTimer}
+          currentUserId={session?.user.id ?? ''}
+          spectator={spectator}
+          chatMessages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          mutedUserIds={mutedUserIds}
+          latestReaction={latestReaction}
+          latestSticker={latestSticker}
+          socialError={socialError}
+          onChatRead={() => setUnreadChatCount(0)}
+          onRequestVoiceToken={() => room.requestVoiceToken()}
+          onSendChat={(text) => {
+            const sent = send({ type: 'send_chat', text });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your message was not sent yet. Try again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSendReaction={(emoji) => {
+            send({ type: 'send_reaction', emoji });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendSticker={(stickerId) => {
+            send({ type: 'send_sticker', stickerId });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          soundEnabled={soundEnabled}
+          hapticsEnabled={hapticsEnabled}
+          onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+          onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
+          onSelectSecret={(characterId: string) => {
+            const sent = send({ type: 'game_action', action: { type: 'select_secret', characterId } });
+            if (!sent) return false;
+            if (hapticsEnabledRef.current) void confirmFeedback();
+            return true;
+          }}
+          onAskQuestion={(text: string) => {
+            const sent = send({ type: 'game_action', action: { type: 'ask_question', text } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your question was not sent yet.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onAnswerQuestion={(answer: 'yes' | 'no') => {
+            const sent = send({ type: 'game_action', action: { type: 'answer_question', answer } });
+            if (!sent) return false;
+            if (hapticsEnabledRef.current) void confirmFeedback();
+            return true;
+          }}
+          onToggleFlip={(characterId: string) => {
+            const sent = send({ type: 'game_action', action: { type: 'toggle_flip', characterId } });
+            if (!sent) return false;
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onGuessPerson={(characterId: string) => {
+            const sent = send({ type: 'game_action', action: { type: 'guess_person', characterId } });
+            if (!sent) return false;
+            if (hapticsEnabledRef.current) void confirmFeedback();
+            return true;
+          }}
+          onExit={() => void leaveRoom()}
+        />
+      ) : null}
+
+      {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'darts' ? (
+        <DartsGameScreen
+          visible={gameScreenVisible}
+          game={game}
+          lobby={lobby}
+          turnTimer={turnTimer}
+          currentUserId={session?.user.id ?? ''}
+          spectator={spectator}
+          chatMessages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          mutedUserIds={mutedUserIds}
+          latestReaction={latestReaction}
+          latestSticker={latestSticker}
+          socialError={socialError}
+          onChatRead={() => setUnreadChatCount(0)}
+          onRequestVoiceToken={() => room.requestVoiceToken()}
+          onSendChat={(text) => {
+            const sent = send({ type: 'send_chat', text });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your message was not sent yet. Try again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSendReaction={(emoji) => {
+            send({ type: 'send_reaction', emoji });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendSticker={(stickerId) => {
+            send({ type: 'send_sticker', stickerId });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          soundEnabled={soundEnabled}
+          hapticsEnabled={hapticsEnabled}
+          onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+          onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
+          onThrowDart={(aimX: number, aimY: number, accuracy: number) => {
+            const sent = send({ type: 'game_action', action: { type: 'throw_dart', aimX, aimY, accuracy } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your throw was not sent yet.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void confirmFeedback();
+            return true;
+          }}
+          onExit={() => void leaveRoom()}
+        />
+      ) : null}
+
       {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'ludo' ? (
         <LudoGameScreen
           visible={gameScreenVisible}
@@ -1792,6 +2082,33 @@ export function RoomsScreen() {
                 <Text style={styles.rulesBody}>
                   • Scoring: Faster guesses earn more points plus a first-guesser bonus, and the drawer earns bonus
                   points for every player who guesses correctly.
+                </Text>
+              </View>
+
+              <View style={styles.rulesSection}>
+                <Text style={styles.rulesGameTitle}>Guess the Person (2 players)</Text>
+                <Text style={styles.rulesBody}>
+                  • Secret Pick: Both players secretly pick 1 of 24 illustrated characters on the board.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Ask &amp; Flip: Take turns asking yes/no questions using quick chips or your own wording, then tap
+                  portraits to flip eliminated characters face-down.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Final Guess: When you know your opponent’s secret character, lock in a Final Guess. A correct guess
+                  wins immediately; a wrong guess hands the win to your opponent.
+                </Text>
+              </View>
+
+              <View style={styles.rulesSection}>
+                <Text style={styles.rulesGameTitle}>Darts (2 players)</Text>
+                <Text style={styles.rulesBody}>
+                  • Modes: Play 301 or 501 countdown (exact zero to win; going below zero busts and restores your
+                  turn-start score) or 3-round High Score.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Aim &amp; Throw: Drag the gold reticle on the dartboard, time the precision bar near center, and
+                  throw 3 darts per visit.
                 </Text>
               </View>
             </ScrollView>

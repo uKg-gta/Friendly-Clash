@@ -50,6 +50,23 @@ function describeMatchStats(value: Json, game?: string): string {
     };
     return `${stats.pointsScored ?? 0} pts · ${stats.correctGuesses ?? 0} guessed · ${stats.wordsDrawn ?? 0} drawn`;
   }
+  if (game === 'guess_the_person') {
+    const stats = value as {
+      questionsAsked?: number;
+      charactersFlipped?: number;
+      correctGuess?: number;
+    };
+    return `${stats.questionsAsked ?? 0} questions · ${stats.charactersFlipped ?? 0} flipped · ${stats.correctGuess ? 'guessed it' : 'deduced'}`;
+  }
+  if (game === 'darts') {
+    const stats = value as {
+      dartsThrown?: number;
+      totalPoints?: number;
+      bullseyes?: number;
+      highestTurn?: number;
+    };
+    return `${stats.totalPoints ?? 0} pts · ${stats.dartsThrown ?? 0} darts · ${stats.bullseyes ?? 0} bulls · best ${stats.highestTurn ?? 0}`;
+  }
   const stats = value as { rolls?: number; sixes?: number; captures?: number };
   return `${stats.rolls ?? 0} rolls · ${stats.sixes ?? 0} sixes · ${stats.captures ?? 0} captures`;
 }
@@ -77,6 +94,19 @@ function describeMatchTitle(entry: MatchHistoryEntry): string {
       if (ruleset === 'indian_mix') return 'Scribble (Indian Mix)';
     }
     return 'Scribble';
+  }
+  if (entry.game === 'guess_the_person') return 'Guess the Person';
+  if (entry.game === 'darts') {
+    if (
+      typeof entry.result_summary === 'object' &&
+      entry.result_summary !== null &&
+      !Array.isArray(entry.result_summary)
+    ) {
+      const ruleset = (entry.result_summary as { ruleset?: unknown }).ruleset;
+      if (ruleset === '501') return 'Darts (501)';
+      if (ruleset === 'high_score') return 'Darts (High Score)';
+    }
+    return 'Darts (301)';
   }
   if (entry.game !== 'ludo') return entry.game;
   if (
