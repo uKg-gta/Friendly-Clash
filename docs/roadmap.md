@@ -20,22 +20,23 @@ A private social gaming app for invited friends. Players sign in, create profile
 
 ## Authoritative project status (owner confirmation 2026-12-25)
 
-As of **2026-12-25**, **Phases 1 through 15B are recorded as complete, merged into `main`, deployed to production, and verified** — including Phase 14 Conversation Cards (PRs `#75`–`#76`, Build 20 / `preview-15-1`) and Phase 15A/15B universal stickers, 14 multi-game offline WAV sound effects, Conversation Cards Answers Tray with Blind Reveal default and Host toggle, and distinct Next/Skip pacing rules (PRs `#77`–`#78`, `749cb98`, Build 21). Phase 16 — Scribble is complete in source for Android Preview Build 22 (PRs `#79`–`#80`); its production Supabase migration and Worker deployment are verified, with APK/device verification pending.
+As of **2026-12-25**, **Phases 1 through 15B are recorded as complete, merged into `main`, deployed to production, and verified** — including Phase 14 Conversation Cards (PRs `#75`–`#76`, Build 20 / `preview-15-1`) and Phase 15A/15B universal stickers, 14 multi-game offline WAV sound effects, Conversation Cards Answers Tray with Blind Reveal default and Host toggle, and distinct Next/Skip pacing rules (PRs `#77`–`#78`, `749cb98`, Build 21). Phases 16 (Scribble, PRs `#79`–`#80`) and 17 (17A Guess the Person & 17B Darts, PR `#82` + mobile UI PR) are complete in source for Android Preview Build 22 (`versionCode: 22`); Phase 16's production Supabase migration is applied, and Phase 17's production Supabase migration and combined Build 22 APK/device verification are pending.
 
-Phases 17–20 remain approved on the roadmap and proceed one phase at a time after explicit owner authorization.
+Phases 18–20 remain approved on the roadmap and proceed one phase at a time after explicit owner authorization.
 
-| Phase | Recorded status |
-| --- | --- |
-| 1–9B | Complete — merged into `main` and verified in APK (owner-confirmed 2026-12-10). |
-| 9B2 | Complete — merged into `main` (PR `#42`), live Supabase migrations applied, Cloudflare Worker deployed, and owner-verified (2026-12-14). |
-| 10 | Complete — merged into `main` (PR `#43`, `24afe56`), LiveKit Worker secrets configured, native transport/UI polished (PRs `#45`–`#48`), and owner-verified (2026-12-14). |
-| 11 | Complete — backend, deep links, Settings, Android FCM credentials, `expo-notifications` client, and tap-to-room routing merged (PR `#44`, PR `#54`, Build 16 / Preview #9) and owner-verified (2026-12-14). |
-| 12 | Complete — UNO engine, multi-game Worker/protocol, Royal Lounge mobile UI, full-app integration, and Supabase migration merged (PRs `#56`–`#58`), deployed, and owner-verified on Preview #10 (Build 17, 2026-12-15). Updater sorting fix merged in PR `#59`. |
-| 13 | Complete — Carrom deterministic 2D physics, 3D/2.5D UI, Rules Book, full-app integration, and Supabase migration merged (PRs `#61`–`#73`), deployed, and owner-verified on Preview #13 (Build 19, 2026-12-23). |
-| 14 | Complete — `expo-updates` OTA integration (PR `#74`), Conversation Cards 6-pack/300-question social deck game (PR `#75`), Supabase migration `phase14_conversation_cards_support`, and Android Gradle `MaxMetaspaceSize=1024m` fix (PR `#76`) merged, deployed, and owner-verified on Preview #15 (Build 20, 2026-12-24). |
+| Phase   | Recorded status                                                                                                                                                                                                                                                                                                                         |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1–9B    | Complete — merged into `main` and verified in APK (owner-confirmed 2026-12-10).                                                                                                                                                                                                                                                         |
+| 9B2     | Complete — merged into `main` (PR `#42`), live Supabase migrations applied, Cloudflare Worker deployed, and owner-verified (2026-12-14).                                                                                                                                                                                                |
+| 10      | Complete — merged into `main` (PR `#43`, `24afe56`), LiveKit Worker secrets configured, native transport/UI polished (PRs `#45`–`#48`), and owner-verified (2026-12-14).                                                                                                                                                                |
+| 11      | Complete — backend, deep links, Settings, Android FCM credentials, `expo-notifications` client, and tap-to-room routing merged (PR `#44`, PR `#54`, Build 16 / Preview #9) and owner-verified (2026-12-14).                                                                                                                             |
+| 12      | Complete — UNO engine, multi-game Worker/protocol, Royal Lounge mobile UI, full-app integration, and Supabase migration merged (PRs `#56`–`#58`), deployed, and owner-verified on Preview #10 (Build 17, 2026-12-15). Updater sorting fix merged in PR `#59`.                                                                           |
+| 13      | Complete — Carrom deterministic 2D physics, 3D/2.5D UI, Rules Book, full-app integration, and Supabase migration merged (PRs `#61`–`#73`), deployed, and owner-verified on Preview #13 (Build 19, 2026-12-23).                                                                                                                          |
+| 14      | Complete — `expo-updates` OTA integration (PR `#74`), Conversation Cards 6-pack/300-question social deck game (PR `#75`), Supabase migration `phase14_conversation_cards_support`, and Android Gradle `MaxMetaspaceSize=1024m` fix (PR `#76`) merged, deployed, and owner-verified on Preview #15 (Build 20, 2026-12-24).               |
 | 15A–15B | Complete — universal 8-sticker Royal Lounge pack + 14 multi-game offline WAV SFX (PR `#77`, `e1c3dac`) and Conversation Cards dedicated Answers Tray, Blind Reveal default + Host toggle, Ready/Skip/Pass/Voice-Done pacing rules, and Build 21 bump (PR `#78`, `749cb98`) merged, Worker deployed, and recorded verified (2026-12-25). |
-| 16 | Complete in source for Android Preview Build 22 — Scribble engine, mobile UI, production Supabase migration, and Worker deployment (PRs `#79`–`#80`); APK/device verification pending. |
-| 17–20 | Planned — Guess the Person & Darts (17A/17B), Truth or Dare (18), Pen Fight (19), and final full-app testing & bug fixes (20). Each phase begins only after explicit owner authorization. |
+| 16      | Complete in source for Android Preview Build 22 — Scribble engine, mobile UI, production Supabase migration, and Worker deployment (PRs `#79`–`#80`); APK/device verification pending.                                                                                                                                                  |
+| 17      | Complete in source for Android Preview Build 22 — Guess the Person (17A, 2P) & Darts (17B, 2P) engines, Worker/protocol wiring (PR `#82`), mobile UI, and additive Supabase migration; production migration apply and Build 22 APK/device verification pending.                                                                         |
+| 18–20   | Planned — Truth or Dare (18), Pen Fight (19), and final full-app testing & bug fixes (20). Each phase begins only after explicit owner authorization.                                                                                                                                                                                   |
 
 ## History (superseded): Completion record (owner attestation 2026-12-08)
 
@@ -323,7 +324,7 @@ Acceptance criteria:
 
 ## Phase 17 — Games 6 & 7: Guess the Person (17A) and Darts (17B)
 
-**Status:** Planned (awaiting explicit owner authorization; split into 17A and 17B for clean PRs and testing). Both are 2-player games.
+**Status:** Complete in source for Android Preview Build 22 (`versionCode: 22`, batched with Phase 16 Scribble). Both are 2-player games.
 
 ### Phase 17A — Guess the Person (2 Players)
 
