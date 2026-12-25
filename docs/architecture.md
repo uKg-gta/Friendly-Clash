@@ -105,3 +105,14 @@ Authenticated spectators connect to the same Durable Object with the read-only s
 ## Purity, checks and tests
 
 Strict TypeScript and ESLint enforce game-core purity. The Colyseus server test suite remains available for the original Phase 6 implementation. The Cloudflare package uses Cloudflare's Vitest integration to exercise Worker routes and Durable Object behavior. Existing Phase 1–5, PWA, mobile, game-core and Worker tests are part of the repository check. Local verification and a live two-account Supabase/Android test against a deployed Worker remain separate gates.
+
+## Truth or Dare (Phase 18)
+
+`packages/game-core/src/truth-or-dare/` implements a pure, deterministic Truth or Dare rules module for 2–10 players with separate Truth and Dare decks across Light, Medium, and Spicy intensity tiers (16 original safe prompts per intensity/type combination, 96 total). Randomness is injected via `RandomSource` for deck shuffles, reshuffles, and custom prompt insertion.
+
+- Server-authoritative Round Robin tracks active turn ownership, enforces the maximum of 2 consecutive completed Truths per player (`TRUTH_LIMIT_REACHED` forces Dare on the next turn without resetting on Pass), and allocates exactly 2 non-replenishing Pass/Skip tokens per player per session (never negative).
+- Completion uses a dedicated Answers Tray separate from Room Chat supporting text responses, Voice completion (`mark_spoken` / Done Speaking via existing LiveKit voice), majority-of-other-players `Completed ✓` confirmations, and Host override (`confirm_completed` with `force: true`). Answer text is wiped on turn advance/pass/end, omitted from broadcast `game_events`, and hidden from spectators in `getTruthOrDareSpectatorView`.
+- Host custom prompts (`add_custom_prompt`) are validated server-side for role, type, intensity, length (8–200 chars), control characters, duplicates, and a 30-prompt session cap.
+- Truth or Dare is non-competitive: `buildMatchResultPayload` returns `null`, and the additive chronological Supabase migration (`20261225230000_phase18_truth_or_dare_support.sql`) extends only `public.live_rooms`, `private.fc_sync_live_room`, `public.room_invitations`, and `private.fc_send_room_invitation` while reusing the `round_robin` ruleset and leaving competitive match tables and RLS policies untouched.
+- Mobile UI (`apps/mobile/src/features/truth-or-dare/TruthOrDareScreen.tsx`) uses Midnight & Gold tokens and preserves the shared four-button HUD (`Chat | React | Voice | More`). Android `versionCode` is incremented to `23` for preview. Production deployment, live Supabase migration apply, and physical Android device QA remain pending.
+

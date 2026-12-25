@@ -12,6 +12,7 @@ type ConversationPackId =
   | 'would_you_rather'
   | 'midnight_talks';
 type ConversationIntensityFilter = 'all' | 'light' | 'medium' | 'deep';
+type TruthOrDareIntensityFilter = 'all' | 'light' | 'medium' | 'spicy';
 
 const CONVERSATION_PACKS = new Set<string>([
   'deep_talks',
@@ -22,12 +23,21 @@ const CONVERSATION_PACKS = new Set<string>([
   'midnight_talks',
 ]);
 const CONVERSATION_INTENSITIES = new Set<string>(['all', 'light', 'medium', 'deep']);
+const TOD_INTENSITIES = new Set<string>(['all', 'light', 'medium', 'spicy']);
 
 type RoomInitOptions = {
   roomCode: string;
   matchId: string;
   host: PlayerIdentity;
-  gameId?: 'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts';
+  gameId?:
+    | 'ludo'
+    | 'uno'
+    | 'carrom'
+    | 'conversation_cards'
+    | 'scribble'
+    | 'guess_the_person'
+    | 'darts'
+    | 'truth_or_dare';
   maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
   ruleset?:
@@ -43,6 +53,7 @@ type RoomInitOptions = {
   allowSpectators?: boolean;
   packId?: ConversationPackId;
   intensity?: ConversationIntensityFilter;
+  todIntensity?: TruthOrDareIntensityFilter;
 };
 
 type RoomStub = {
@@ -255,6 +266,7 @@ export default {
         | 'scribble'
         | 'guess_the_person'
         | 'darts'
+        | 'truth_or_dare'
         | undefined;
       let maxPlayers: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | undefined;
       let turnTimerSeconds: 0 | 30 | 45 | 60 | 90 | undefined;
@@ -272,6 +284,7 @@ export default {
       let allowSpectators: boolean | undefined;
       let packId: ConversationPackId | undefined;
       let intensity: ConversationIntensityFilter | undefined;
+      let todIntensity: TruthOrDareIntensityFilter | undefined;
       if (bodyResult.rawBody.trim().length > 0) {
         let parsed: unknown;
         try {
@@ -292,12 +305,13 @@ export default {
             requestedGame !== 'conversation_cards' &&
             requestedGame !== 'scribble' &&
             requestedGame !== 'guess_the_person' &&
-            requestedGame !== 'darts'
+            requestedGame !== 'darts' &&
+            requestedGame !== 'truth_or_dare'
           ) {
             return json(
               {
                 error:
-                  'Choose a supported game (ludo, uno, carrom, conversation_cards, scribble, guess_the_person, or darts).',
+                  'Choose a supported game (ludo, uno, carrom, conversation_cards, scribble, guess_the_person, darts, or truth_or_dare).',
               },
               400,
             );
@@ -307,11 +321,12 @@ export default {
         const effectiveGame = gameId ?? 'ludo';
         if (input.maxPlayers !== undefined) {
           const isTwoPlayerOnly = effectiveGame === 'guess_the_person' || effectiveGame === 'darts';
-          const maxAllowed = isTwoPlayerOnly
-            ? 2
-            : effectiveGame === 'uno' || effectiveGame === 'conversation_cards' || effectiveGame === 'scribble'
-              ? 10
-              : 4;
+          const isTenPlayer =
+            effectiveGame === 'uno' ||
+            effectiveGame === 'conversation_cards' ||
+            effectiveGame === 'scribble' ||
+            effectiveGame === 'truth_or_dare';
+          const maxAllowed = isTwoPlayerOnly ? 2 : isTenPlayer ? 10 : 4;
           const invalidCarromCount = effectiveGame === 'carrom' && input.maxPlayers !== 2 && input.maxPlayers !== 4;
           if (
             typeof input.maxPlayers !== 'number' ||
@@ -324,7 +339,7 @@ export default {
               {
                 error: isTwoPlayerOnly
                   ? 'This game supports 2 players only.'
-                  : effectiveGame === 'uno' || effectiveGame === 'conversation_cards' || effectiveGame === 'scribble'
+                  : isTenPlayer
                     ? 'Choose a player limit between 2 and 10.'
                     : effectiveGame === 'carrom'
                       ? 'Choose a player limit of 2 or 4 for Carrom.'
@@ -353,13 +368,15 @@ export default {
               ? input.ruleset === 'classic' || input.ruleset === 'freestyle'
               : effectiveGame === 'conversation_cards'
                 ? input.ruleset === 'group_discussion' || input.ruleset === 'round_robin'
-                : effectiveGame === 'scribble'
-                  ? input.ruleset === 'classic' || input.ruleset === 'indian_mix'
-                  : effectiveGame === 'guess_the_person'
-                    ? input.ruleset === 'classic'
-                    : effectiveGame === 'darts'
-                      ? input.ruleset === '301' || input.ruleset === '501' || input.ruleset === 'high_score'
-                      : input.ruleset === 'classic' || input.ruleset === 'quick_clash';
+                : effectiveGame === 'truth_or_dare'
+                  ? input.ruleset === 'round_robin'
+                  : effectiveGame === 'scribble'
+                    ? input.ruleset === 'classic' || input.ruleset === 'indian_mix'
+                    : effectiveGame === 'guess_the_person'
+                      ? input.ruleset === 'classic'
+                      : effectiveGame === 'darts'
+                        ? input.ruleset === '301' || input.ruleset === '501' || input.ruleset === 'high_score'
+                        : input.ruleset === 'classic' || input.ruleset === 'quick_clash';
           if (!validRuleset) {
             return json(
               {
@@ -368,13 +385,15 @@ export default {
                     ? 'Choose classic or freestyle ruleset for Carrom.'
                     : effectiveGame === 'conversation_cards'
                       ? 'Choose group_discussion or round_robin mode for Conversation Cards.'
-                      : effectiveGame === 'scribble'
-                        ? 'Choose classic or indian_mix word pack for Scribble.'
-                        : effectiveGame === 'guess_the_person'
-                          ? 'Choose classic ruleset for Guess the Person.'
-                          : effectiveGame === 'darts'
-                            ? 'Choose 301, 501, or high_score ruleset for Darts.'
-                            : 'Choose classic or quick_clash ruleset.',
+                      : effectiveGame === 'truth_or_dare'
+                        ? 'Choose round_robin mode for Truth or Dare.'
+                        : effectiveGame === 'scribble'
+                          ? 'Choose classic or indian_mix word pack for Scribble.'
+                          : effectiveGame === 'guess_the_person'
+                            ? 'Choose classic ruleset for Guess the Person.'
+                            : effectiveGame === 'darts'
+                              ? 'Choose 301, 501, or high_score ruleset for Darts.'
+                              : 'Choose classic or quick_clash ruleset.',
               },
               400,
             );
@@ -408,6 +427,12 @@ export default {
           }
           intensity = input.intensity as ConversationIntensityFilter;
         }
+        if (input.todIntensity !== undefined) {
+          if (typeof input.todIntensity !== 'string' || !TOD_INTENSITIES.has(input.todIntensity)) {
+            return json({ error: 'Choose a valid Truth or Dare intensity filter.' }, 400);
+          }
+          todIntensity = input.todIntensity as TruthOrDareIntensityFilter;
+        }
       }
 
       const roomCode = createRoomCode();
@@ -424,6 +449,7 @@ export default {
         ...(allowSpectators !== undefined ? { allowSpectators } : {}),
         ...(packId !== undefined ? { packId } : {}),
         ...(intensity !== undefined ? { intensity } : {}),
+        ...(todIntensity !== undefined ? { todIntensity } : {}),
       });
       return json({ roomCode });
     }
