@@ -70,7 +70,9 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
   // 5. UNO actions
   if (events.some((e) => e.type === 'player_skipped' || e.type === 'direction_reversed')) return 'uno_action';
   if (events.some((e) => e.type === 'card_played')) return 'uno_card_play';
-  if (events.some((e) => e.type === 'cards_drawn' || e.type === 'turn_passed')) return 'uno_card_draw';
+  if (events.some((e) => e.type === 'cards_drawn' || (e.type === 'turn_passed' && !('promptId' in e)))) {
+    return 'uno_card_draw';
+  }
 
   // 6. Conversation Cards actions
   if (events.some((e) => e.type === 'pack_changed' || e.type === 'answers_revealed')) return 'chime_positive';
@@ -115,6 +117,21 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
     }
   }
   if (events.some((e) => e.type === 'turn_ended')) return 'card_flip';
+
+  // 10. Truth or Dare actions
+  if (
+    events.some(
+      (e) => e.type === 'turn_completed' || e.type === 'custom_prompt_added' || e.type === 'tod_intensity_changed',
+    )
+  ) {
+    return 'chime_positive';
+  }
+  if (events.some((e) => e.type === 'prompt_chosen' || (e.type === 'turn_passed' && 'promptId' in e))) {
+    return 'card_flip';
+  }
+  if (events.some((e) => e.type === 'tod_answer_submitted' || e.type === 'completion_confirmed')) {
+    return 'social_pop';
+  }
 
   return null;
 }
