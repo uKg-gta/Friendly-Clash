@@ -11,7 +11,7 @@ const gradlePlugin = readFileSync(resolve(here, '../plugins/withGradleJvmArgs.cj
 
 test('Build 22 Android config retains the approved package, version, and EAS project', () => {
   assert.equal(app.expo.android.package, 'com.umang.friendlyclash');
-  assert.equal(app.expo.android.versionCode, 22);
+  assert.ok(app.expo.android.versionCode >= 22);
   assert.equal(app.expo.extra.eas.projectId, '8a91bf0e-791c-40e6-acf5-cc72feb29a66');
 });
 

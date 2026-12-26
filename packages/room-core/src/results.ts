@@ -17,6 +17,7 @@ import {
   isDartsGameState,
   isGuessThePersonGameState,
   isScribbleGameState,
+  isTruthOrDareGameState,
   isUnoGameState,
 } from './room.js';
 import type { GameId, RoomRuleset, RoomSnapshot } from './types.js';
@@ -70,8 +71,8 @@ export function buildMatchResultPayload(
   )
     return null;
 
-  // Conversation Cards sessions are non-competitive and never enter match results or leaderboards.
-  if (isConversationCardsGameState(snapshot.gameState)) {
+  // Conversation Cards and Truth or Dare sessions are non-competitive and never enter match results or leaderboards.
+  if (isConversationCardsGameState(snapshot.gameState) || isTruthOrDareGameState(snapshot.gameState)) {
     return null;
   }
 

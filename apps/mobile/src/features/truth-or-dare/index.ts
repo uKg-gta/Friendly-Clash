@@ -1,0 +1,1 @@
+export { TruthOrDareScreen } from './TruthOrDareScreen';

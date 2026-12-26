@@ -160,9 +160,11 @@ export default function HomeScreen() {
                         ? invitations[0]!.ruleset === 'high_score'
                           ? 'Darts (High Score)'
                           : `Darts (${invitations[0]!.ruleset})`
-                        : invitations[0]!.ruleset === 'quick_clash'
-                          ? 'Quick Clash Ludo'
-                          : 'Classic Ludo'}{' '}
+                        : invitations[0]!.game === 'truth_or_dare'
+                          ? 'Truth or Dare'
+                          : invitations[0]!.ruleset === 'quick_clash'
+                            ? 'Quick Clash Ludo'
+                            : 'Classic Ludo'}{' '}
             ({invitations[0]!.room_code})
           </Text>
           <View style={styles.heroActions}>

@@ -9,6 +9,7 @@ import {
   DEFAULT_CONVERSATION_PACK,
   DEFAULT_CONVERSATION_RULESET,
   DEFAULT_DARTS_RULESET,
+  DEFAULT_TRUTH_OR_DARE_INTENSITY,
   DartsRuleError,
   GUESS_THE_PERSON_CHARACTERS,
   GUESS_THE_PERSON_QUICK_QUESTIONS,
@@ -19,6 +20,8 @@ import {
   LudoRuleError,
   SCRIBBLE_RULESETS,
   ScribbleRuleError,
+  TRUTH_OR_DARE_RULESETS,
+  TruthOrDareRuleError,
   UnoRuleError,
   carromGame,
   conversationCardsGame,
@@ -32,13 +35,17 @@ import {
   getGuessThePersonSpectatorView,
   getLudoSpectatorView,
   getScribbleSpectatorView,
+  getTruthOrDareActivePlayerId,
+  getTruthOrDareSpectatorView,
   getUnoSpectatorView,
   guessThePersonGame,
   isConversationIntensityFilter,
   isConversationPackId,
   isDartsRuleset,
+  isTruthOrDareIntensityFilter,
   ludoGame,
   scribbleGame,
+  truthOrDareGame,
   unoGame,
   type CarromRuleset,
   type CarromState,
@@ -59,6 +66,10 @@ import {
   type ScribbleAction,
   type ScribbleRuleset,
   type ScribbleState,
+  type TruthOrDareAction,
+  type TruthOrDareIntensityFilter,
+  type TruthOrDareRuleset,
+  type TruthOrDareState,
   type UnoAction,
   type UnoState,
 } from '@friendly-clash/game-core';
@@ -94,6 +105,7 @@ const CONVERSATION_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const SCRIBBLE_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const GUESS_THE_PERSON_PLAYER_LIMITS = [2] as const;
 const DARTS_PLAYER_LIMITS = [2] as const;
+const TRUTH_OR_DARE_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
 export const SCRIBBLE_CHOOSE_WORD_MS = 15_000;
 export const SCRIBBLE_ROUND_SUMMARY_MS = 6_000;
@@ -105,6 +117,7 @@ export function getRoomGameId(snapshot: Pick<RoomSnapshot, 'gameId'>): GameId {
   if (snapshot.gameId === 'scribble') return 'scribble';
   if (snapshot.gameId === 'guess_the_person') return 'guess_the_person';
   if (snapshot.gameId === 'darts') return 'darts';
+  if (snapshot.gameId === 'truth_or_dare') return 'truth_or_dare';
   return 'ludo';
 }
 
@@ -132,6 +145,10 @@ export function isDartsGameState(state: RoomGameState | null): state is DartsSta
   return Boolean(state && 'dartsLeftInTurn' in state && 'currentTurnThrows' in state);
 }
 
+export function isTruthOrDareGameState(state: RoomGameState | null): state is TruthOrDareState {
+  return Boolean(state && 'truthDeck' in state && 'dareDeck' in state && 'consecutiveTruthsByPlayer' in state);
+}
+
 export function isLudoGameState(state: RoomGameState | null): state is LudoState {
   return Boolean(state && 'tokens' in state);
 }
@@ -150,7 +167,9 @@ function isValidPlayerLimit(gameId: GameId, maxPlayers: number): maxPlayers is P
               ? GUESS_THE_PERSON_PLAYER_LIMITS
               : gameId === 'darts'
                 ? DARTS_PLAYER_LIMITS
-                : LUDO_PLAYER_LIMITS;
+                : gameId === 'truth_or_dare'
+                  ? TRUTH_OR_DARE_PLAYER_LIMITS
+                  : LUDO_PLAYER_LIMITS;
   return limits.includes(maxPlayers);
 }
 
@@ -168,12 +187,16 @@ function isValidRuleset(gameId: GameId, ruleset: RoomRuleset): boolean {
   if (gameId === 'darts') {
     return DARTS_RULESETS.includes(ruleset as DartsRuleset);
   }
+  if (gameId === 'truth_or_dare') {
+    return TRUTH_OR_DARE_RULESETS.includes(ruleset as TruthOrDareRuleset);
+  }
   return LUDO_RULESETS.includes(ruleset as LudoRuleset);
 }
 
 function defaultRulesetForGame(gameId: GameId): RoomRuleset {
   if (gameId === 'conversation_cards') return DEFAULT_CONVERSATION_RULESET;
   if (gameId === 'darts') return DEFAULT_DARTS_RULESET;
+  if (gameId === 'truth_or_dare') return 'round_robin';
   return DEFAULT_RULESET;
 }
 
@@ -188,18 +211,22 @@ export function createRoomSnapshot(input: {
   readonly allowSpectators?: boolean;
   readonly packId?: ConversationPackId;
   readonly intensity?: ConversationIntensityFilter;
+  readonly todIntensity?: TruthOrDareIntensityFilter;
 }): RoomSnapshot {
   const gameId = input.gameId ?? DEFAULT_GAME_ID;
   const isConversation = gameId === 'conversation_cards';
+  const isTruthOrDare = gameId === 'truth_or_dare';
+  const isSocialNoTimer = isConversation || isTruthOrDare;
   const isTwoPlayerOnly = gameId === 'guess_the_person' || gameId === 'darts';
   const maxPlayers = input.maxPlayers ?? (isConversation || isTwoPlayerOnly ? 2 : DEFAULT_MAX_PLAYERS);
-  const turnTimerSeconds: TurnTimerSeconds = isConversation
+  const turnTimerSeconds: TurnTimerSeconds = isSocialNoTimer
     ? 0
     : (input.turnTimerSeconds ?? DEFAULT_TURN_TIMER_SECONDS);
   const ruleset = input.ruleset ?? defaultRulesetForGame(gameId);
-  const allowSpectators = input.allowSpectators ?? (isConversation ? false : DEFAULT_ALLOW_SPECTATORS);
+  const allowSpectators = input.allowSpectators ?? (isSocialNoTimer ? false : DEFAULT_ALLOW_SPECTATORS);
   const packId = isConversation ? (input.packId ?? DEFAULT_CONVERSATION_PACK) : undefined;
   const intensity = isConversation ? (input.intensity ?? DEFAULT_CONVERSATION_INTENSITY) : undefined;
+  const todIntensity = isTruthOrDare ? (input.todIntensity ?? DEFAULT_TRUTH_OR_DARE_INTENSITY) : undefined;
 
   if (
     !GAME_IDS.includes(gameId) ||
@@ -208,7 +235,8 @@ export function createRoomSnapshot(input: {
     !isValidRuleset(gameId, ruleset) ||
     typeof allowSpectators !== 'boolean' ||
     (packId !== undefined && !isConversationPackId(packId)) ||
-    (intensity !== undefined && !isConversationIntensityFilter(intensity))
+    (intensity !== undefined && !isConversationIntensityFilter(intensity)) ||
+    (todIntensity !== undefined && !isTruthOrDareIntensityFilter(todIntensity))
   ) {
     throw new RoomRuleError('INVALID_ROOM_OPTIONS', 'Choose valid room options.');
   }
@@ -234,6 +262,7 @@ export function createRoomSnapshot(input: {
     allowSpectators,
     ...(packId !== undefined ? { packId } : {}),
     ...(intensity !== undefined ? { intensity } : {}),
+    ...(todIntensity !== undefined ? { todIntensity } : {}),
     gameState: null,
     offlineUntil: {},
     turnDeadlineAt: null,
@@ -252,9 +281,12 @@ export function getLobbyView(snapshot: RoomSnapshot): LobbyView {
     maxPlayers: snapshot.maxPlayers,
     turnTimerSeconds: snapshot.turnTimerSeconds,
     ruleset: snapshot.ruleset ?? defaultRulesetForGame(gameId),
-    allowSpectators: snapshot.allowSpectators ?? (gameId === 'conversation_cards' ? false : DEFAULT_ALLOW_SPECTATORS),
+    allowSpectators:
+      snapshot.allowSpectators ??
+      (gameId === 'conversation_cards' || gameId === 'truth_or_dare' ? false : DEFAULT_ALLOW_SPECTATORS),
     ...(snapshot.packId !== undefined ? { packId: snapshot.packId } : {}),
     ...(snapshot.intensity !== undefined ? { intensity: snapshot.intensity } : {}),
+    ...(snapshot.todIntensity !== undefined ? { todIntensity: snapshot.todIntensity } : {}),
   };
 }
 
@@ -265,6 +297,9 @@ export function getCurrentPlayerId(state: RoomGameState | null): string | null {
   }
   if (isGuessThePersonGameState(state)) {
     return getGuessThePersonActivePlayerId(state);
+  }
+  if (isTruthOrDareGameState(state)) {
+    return state.phase === 'finished' ? null : getTruthOrDareActivePlayerId(state);
   }
   return state.players[state.currentPlayerIndex]?.id ?? null;
 }
@@ -289,6 +324,9 @@ export function getPlayerPublicView(snapshot: RoomSnapshot, userId: string): Roo
   if (isDartsGameState(snapshot.gameState)) {
     return dartsGame.getPublicView(snapshot.gameState, userId);
   }
+  if (isTruthOrDareGameState(snapshot.gameState)) {
+    return truthOrDareGame.getPublicView(snapshot.gameState, userId);
+  }
   return ludoGame.getPublicView(snapshot.gameState, userId);
 }
 
@@ -312,6 +350,9 @@ export function getSpectatorPublicView(snapshot: RoomSnapshot, userId: string): 
   }
   if (isDartsGameState(snapshot.gameState)) {
     return getDartsSpectatorView(snapshot.gameState);
+  }
+  if (isTruthOrDareGameState(snapshot.gameState)) {
+    return getTruthOrDareSpectatorView(snapshot.gameState);
   }
   return getLudoSpectatorView(snapshot.gameState, userId);
 }
@@ -366,7 +407,13 @@ function getScribbleNextHintAt(snapshot: RoomSnapshot): number | null {
 }
 
 function withTurnDeadline(snapshot: RoomSnapshot, now: number): RoomSnapshot {
-  if (getRoomGameId(snapshot) === 'conversation_cards' || isConversationCardsGameState(snapshot.gameState)) {
+  const gameId = getRoomGameId(snapshot);
+  if (
+    gameId === 'conversation_cards' ||
+    gameId === 'truth_or_dare' ||
+    isConversationCardsGameState(snapshot.gameState) ||
+    isTruthOrDareGameState(snapshot.gameState)
+  ) {
     return { ...snapshot, turnDeadlineAt: null };
   }
   if (isScribbleGameState(snapshot.gameState)) {
@@ -430,7 +477,7 @@ export function connectPlayer(
 
   const gameId = getRoomGameId(next);
   const color =
-    gameId === 'uno' || gameId === 'conversation_cards' || gameId === 'scribble'
+    gameId === 'uno' || gameId === 'conversation_cards' || gameId === 'scribble' || gameId === 'truth_or_dare'
       ? LUDO_PLAYER_COLORS[next.players.length % LUDO_PLAYER_COLORS.length]!
       : LUDO_PLAYER_COLORS.find((candidate) => !next.players.some((player) => player.color === candidate));
   if (!color) {
@@ -478,6 +525,7 @@ export function setRoomOptions(
     readonly allowSpectators?: boolean;
     readonly packId?: ConversationPackId;
     readonly intensity?: ConversationIntensityFilter;
+    readonly todIntensity?: TruthOrDareIntensityFilter;
   },
 ): RoomSnapshot {
   requireLobby(snapshot);
@@ -485,13 +533,18 @@ export function setRoomOptions(
 
   const gameId = getRoomGameId(snapshot);
   const isConversation = gameId === 'conversation_cards';
+  const isTruthOrDare = gameId === 'truth_or_dare';
+  const isSocialNoTimer = isConversation || isTruthOrDare;
   const nextRuleset = options?.ruleset ?? snapshot.ruleset ?? defaultRulesetForGame(gameId);
   const nextAllowSpectators =
-    options?.allowSpectators ?? snapshot.allowSpectators ?? (isConversation ? false : DEFAULT_ALLOW_SPECTATORS);
-  const nextTurnTimer: number = isConversation ? 0 : turnTimerSeconds;
+    options?.allowSpectators ?? snapshot.allowSpectators ?? (isSocialNoTimer ? false : DEFAULT_ALLOW_SPECTATORS);
+  const nextTurnTimer: number = isSocialNoTimer ? 0 : turnTimerSeconds;
   const nextPackId = isConversation ? (options?.packId ?? snapshot.packId ?? DEFAULT_CONVERSATION_PACK) : undefined;
   const nextIntensity = isConversation
     ? (options?.intensity ?? snapshot.intensity ?? DEFAULT_CONVERSATION_INTENSITY)
+    : undefined;
+  const nextTodIntensity = isTruthOrDare
+    ? (options?.todIntensity ?? snapshot.todIntensity ?? DEFAULT_TRUTH_OR_DARE_INTENSITY)
     : undefined;
 
   if (
@@ -501,7 +554,8 @@ export function setRoomOptions(
     !isValidRuleset(gameId, nextRuleset) ||
     typeof nextAllowSpectators !== 'boolean' ||
     (nextPackId !== undefined && !isConversationPackId(nextPackId)) ||
-    (nextIntensity !== undefined && !isConversationIntensityFilter(nextIntensity))
+    (nextIntensity !== undefined && !isConversationIntensityFilter(nextIntensity)) ||
+    (nextTodIntensity !== undefined && !isTruthOrDareIntensityFilter(nextTodIntensity))
   ) {
     throw new RoomRuleError(
       'INVALID_ROOM_OPTIONS',
@@ -517,6 +571,7 @@ export function setRoomOptions(
     allowSpectators: nextAllowSpectators,
     ...(nextPackId !== undefined ? { packId: nextPackId } : {}),
     ...(nextIntensity !== undefined ? { intensity: nextIntensity } : {}),
+    ...(nextTodIntensity !== undefined ? { todIntensity: nextTodIntensity } : {}),
   };
 }
 
@@ -544,9 +599,11 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
         ? 'UNO needs at least two players.'
         : gameId === 'conversation_cards'
           ? 'Conversation Cards needs at least two players.'
-          : gameId === 'scribble'
-            ? 'Scribble needs at least two players.'
-            : 'Classic Ludo needs at least two players.',
+          : gameId === 'truth_or_dare'
+            ? 'Truth or Dare needs at least two players.'
+            : gameId === 'scribble'
+              ? 'Scribble needs at least two players.'
+              : 'Classic Ludo needs at least two players.',
     );
   }
   if (snapshot.players.some((player) => !player.ready || !player.connected)) {
@@ -573,26 +630,33 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
               hostId: snapshot.hostUserId,
               ...(rng ? { rng } : {}),
             })
-          : gameId === 'scribble'
-            ? scribbleGame.createInitialState({
+          : gameId === 'truth_or_dare'
+            ? truthOrDareGame.createInitialState({
                 players: snapshot.players.map((player) => ({ id: player.userId })),
-                ruleset: snapshot.ruleset === 'indian_mix' ? 'indian_mix' : 'classic',
+                intensity: snapshot.todIntensity ?? DEFAULT_TRUTH_OR_DARE_INTENSITY,
+                hostId: snapshot.hostUserId,
                 ...(rng ? { rng } : {}),
               })
-            : gameId === 'guess_the_person'
-              ? guessThePersonGame.createInitialState({
+            : gameId === 'scribble'
+              ? scribbleGame.createInitialState({
                   players: snapshot.players.map((player) => ({ id: player.userId })),
-                  ruleset: 'classic',
+                  ruleset: snapshot.ruleset === 'indian_mix' ? 'indian_mix' : 'classic',
+                  ...(rng ? { rng } : {}),
                 })
-              : gameId === 'darts'
-                ? dartsGame.createInitialState({
+              : gameId === 'guess_the_person'
+                ? guessThePersonGame.createInitialState({
                     players: snapshot.players.map((player) => ({ id: player.userId })),
-                    ruleset: isDartsRuleset(snapshot.ruleset) ? snapshot.ruleset : DEFAULT_DARTS_RULESET,
+                    ruleset: 'classic',
                   })
-                : ludoGame.createInitialState({
-                    players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
-                    ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
-                  });
+                : gameId === 'darts'
+                  ? dartsGame.createInitialState({
+                      players: snapshot.players.map((player) => ({ id: player.userId })),
+                      ruleset: isDartsRuleset(snapshot.ruleset) ? snapshot.ruleset : DEFAULT_DARTS_RULESET,
+                    })
+                  : ludoGame.createInitialState({
+                      players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
+                      ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
+                    });
 
   return withTurnDeadline({ ...snapshot, phase: 'playing', gameState, startedAt: now, endedAt: null }, now);
 }
@@ -836,6 +900,67 @@ export function applyPlayerAction(
     return { snapshot: next, events: transition.events };
   }
 
+  if (isTruthOrDareGameState(state)) {
+    let todAction: TruthOrDareAction;
+    if (action.type === 'choose_prompt_type') {
+      todAction = { type: 'choose_prompt_type', playerId: userId, promptType: action.promptType };
+    } else if (action.type === 'submit_answer') {
+      const expectedPromptId = action.expectedPromptId ?? action.expectedCardId;
+      todAction = {
+        type: 'submit_answer',
+        playerId: userId,
+        text: action.text,
+        ...(expectedPromptId !== undefined ? { expectedPromptId } : {}),
+      };
+    } else if (action.type === 'mark_spoken') {
+      const expectedPromptId = action.expectedPromptId ?? action.expectedCardId;
+      todAction = {
+        type: 'mark_spoken',
+        playerId: userId,
+        ...(expectedPromptId !== undefined ? { expectedPromptId } : {}),
+      };
+    } else if (action.type === 'confirm_completed') {
+      todAction = {
+        type: 'confirm_completed',
+        playerId: userId,
+        ...(action.expectedPromptId !== undefined ? { expectedPromptId: action.expectedPromptId } : {}),
+        ...(action.force !== undefined ? { force: action.force } : {}),
+      };
+    } else if (action.type === 'pass_prompt') {
+      todAction = {
+        type: 'pass_prompt',
+        playerId: userId,
+        ...(action.expectedPromptId !== undefined ? { expectedPromptId: action.expectedPromptId } : {}),
+      };
+    } else if (action.type === 'add_custom_prompt') {
+      todAction = {
+        type: 'add_custom_prompt',
+        playerId: userId,
+        promptType: action.promptType,
+        intensity: action.intensity,
+        text: action.text,
+      };
+    } else if (action.type === 'set_tod_intensity') {
+      todAction = { type: 'set_tod_intensity', playerId: userId, intensity: action.intensity };
+    } else if (action.type === 'end_session') {
+      todAction = { type: 'end_session', playerId: userId };
+    } else {
+      throw new TruthOrDareRuleError('NOT_ALLOWED', `Action ${action.type} is not valid for Truth or Dare.`);
+    }
+
+    const transition = truthOrDareGame.applyAction(state, todAction, rng);
+    const finished = truthOrDareGame.isFinished(transition.state);
+    const next: RoomSnapshot = {
+      ...snapshot,
+      gameState: transition.state,
+      todIntensity: transition.state.intensity,
+      phase: finished ? 'finished' : 'playing',
+      endedAt: finished ? now : snapshot.endedAt,
+      turnDeadlineAt: null,
+    };
+    return { snapshot: next, events: transition.events };
+  }
+
   if (action.type !== 'roll' && action.type !== 'move_token') {
     throw new LudoRuleError('INVALID_ACTION', `Action ${action.type} is not valid for Ludo.`);
   }
@@ -886,8 +1011,8 @@ function autoPlayCurrentTurn(
   const state = snapshot.gameState;
   if (!state) return { snapshot, events: [] };
 
-  // Conversation Cards never auto-skips on timeout.
-  if (isConversationCardsGameState(state)) {
+  // Conversation Cards and Truth or Dare never auto-skip on timeout.
+  if (isConversationCardsGameState(state) || isTruthOrDareGameState(state)) {
     return { snapshot: { ...snapshot, turnDeadlineAt: null }, events: [] };
   }
 
@@ -1116,4 +1241,8 @@ export function getGuessThePersonRuleError(error: unknown): error is GuessThePer
 
 export function getDartsRuleError(error: unknown): error is DartsRuleError {
   return error instanceof DartsRuleError;
+}
+
+export function getTruthOrDareRuleError(error: unknown): error is TruthOrDareRuleError {
+  return error instanceof TruthOrDareRuleError;
 }
