@@ -9,7 +9,6 @@ const testExports = exports as unknown as TestWorkerExports;
 type RoomEnvelope = {
   type: string;
   payload?: unknown;
-  code?: string;
 };
 
 function bearerHeaders(token: string): Record<string, string> {
@@ -128,7 +127,7 @@ describe('Phase 19 Pen Fight Worker & Durable Object', () => {
     expect((initialState.payload as { ruleset: string }).ruleset).toBe('best_of_5');
 
     // Out-of-turn flick by guest is rejected with NOT_YOUR_TURN
-    const errorPromise = waitForMessage(guestSocket, 'error');
+    const errorPromise = waitForMessage(guestSocket, 'room_error');
     guestSocket.send(
       JSON.stringify({
         type: 'game_action',
@@ -136,7 +135,7 @@ describe('Phase 19 Pen Fight Worker & Durable Object', () => {
       }),
     );
     const errorMsg = await errorPromise;
-    expect(errorMsg.code).toBe('NOT_YOUR_TURN');
+    expect((errorMsg.payload as { code: string }).code).toBe('NOT_YOUR_TURN');
 
     // Host flicks pen
     const afterFlickPromise = waitForMessage(hostSocket, 'game_state');

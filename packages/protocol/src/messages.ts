@@ -11,6 +11,9 @@ import type {
   GuessThePersonPublicView,
   LudoEvent,
   LudoPublicView,
+  PenFightEvent,
+  PenFightPublicView,
+  PenFightSkin,
   ScribbleEvent,
   ScribblePublicView,
   TruthOrDareEvent,
@@ -30,6 +33,8 @@ export type {
   DartsRuleset,
   GuessThePersonRuleset,
   LudoRuleset,
+  PenFightRuleset,
+  PenFightSkin,
   ScribbleRuleset,
   ScribbleStroke,
   TruthOrDareIntensity,
@@ -74,7 +79,10 @@ const ROOM_RULESETS_SET = new Set<string>([
   '301',
   '501',
   'high_score',
+  'best_of_3',
+  'best_of_5',
 ]);
+const PEN_FIGHT_SKINS_SET = new Set<string>(['ballpoint', 'gel', 'fountain', 'heavy_metal']);
 const CONVERSATION_PACKS_SET = new Set<string>([
   'deep_talks',
   'getting_to_know',
@@ -476,7 +484,7 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       }
       if (value.action.type === 'submit_guess' && typeof value.action.text === 'string') {
         const trimmed = value.action.text.trim();
-        if (trimmed.length === 0 || trimmed.length > 64) return null;
+        if (trimmed.length === 0 || trimmed.length > 48) return null;
         return { type: 'game_action', action: { type: 'submit_guess', text: trimmed } };
       }
       if (value.action.type === 'advance_turn' && Object.keys(value.action).length === 1) {
@@ -609,6 +617,40 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         return {
           type: 'game_action',
           action: { type: 'set_tod_intensity', intensity: value.action.intensity as TruthOrDareIntensityFilter },
+        };
+      }
+      if (
+        value.action.type === 'flick_pen' &&
+        typeof value.action.contactOffset === 'number' &&
+        Number.isFinite(value.action.contactOffset) &&
+        value.action.contactOffset >= -1 &&
+        value.action.contactOffset <= 1 &&
+        typeof value.action.angle === 'number' &&
+        Number.isFinite(value.action.angle) &&
+        typeof value.action.power === 'number' &&
+        Number.isFinite(value.action.power) &&
+        value.action.power >= 0.1 &&
+        value.action.power <= 1
+      ) {
+        return {
+          type: 'game_action',
+          action: {
+            type: 'flick_pen',
+            contactOffset: value.action.contactOffset,
+            angle: value.action.angle,
+            power: value.action.power,
+          },
+        };
+      }
+      if (
+        value.action.type === 'select_pen_skin' &&
+        typeof value.action.skin === 'string' &&
+        PEN_FIGHT_SKINS_SET.has(value.action.skin) &&
+        Object.keys(value.action).length === 2
+      ) {
+        return {
+          type: 'game_action',
+          action: { type: 'select_pen_skin', skin: value.action.skin as PenFightSkin },
         };
       }
       return null;
@@ -1086,12 +1128,73 @@ export function parseTruthOrDareGameView(value: unknown): TruthOrDareGameViewPar
   return { ok: true, value: value as TruthOrDarePublicView };
 }
 
+export type PenFightGameViewParseResult =
+  | { readonly ok: true; readonly value: PenFightPublicView }
+  | { readonly ok: false; readonly message: string; readonly issues: readonly string[] };
+
+/** Validate an untrusted Pen Fight game view payload before rendering in the client. */
+export function parsePenFightGameView(value: unknown): PenFightGameViewParseResult {
+  const record = isRecord(value) ? value : null;
+  const issues: string[] = [];
+
+  if (!record) {
+    issues.push('game view must be a JSON object');
+  } else {
+    if (record.gameId !== 'pen_fight') issues.push('gameId: expected "pen_fight"');
+    if (record.ruleset !== 'best_of_3' && record.ruleset !== 'best_of_5') {
+      issues.push('ruleset: expected best_of_3 or best_of_5');
+    }
+    if (!Array.isArray(record.players) || record.players.length < 2 || record.players.length > 4) {
+      issues.push('players: expected an array of 2 to 4 players');
+    } else {
+      record.players.forEach((player, idx) => {
+        if (
+          !isRecord(player) ||
+          typeof player.id !== 'string' ||
+          typeof player.seat !== 'number' ||
+          typeof player.roundWins !== 'number' ||
+          typeof player.skin !== 'string' ||
+          !PEN_FIGHT_SKINS_SET.has(player.skin)
+        ) {
+          issues.push(`players[${idx}]: expected a valid player object`);
+        }
+      });
+    }
+    if (!Array.isArray(record.pens) || record.pens.length < 2 || record.pens.length > 4) {
+      issues.push('pens: expected an array of 2 to 4 pens');
+    } else {
+      record.pens.forEach((pen, idx) => {
+        if (
+          !isRecord(pen) ||
+          typeof pen.playerId !== 'string' ||
+          typeof pen.x !== 'number' ||
+          typeof pen.y !== 'number' ||
+          typeof pen.angle !== 'number' ||
+          typeof pen.onDesk !== 'boolean'
+        ) {
+          issues.push(`pens[${idx}]: expected a valid pen state`);
+        }
+      });
+    }
+    if (typeof record.currentPlayerId !== 'string') issues.push('currentPlayerId: expected a string');
+    if (record.phase !== 'playing' && record.phase !== 'finished') {
+      issues.push('phase: expected playing or finished');
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, message: `Invalid Pen Fight game view: ${issues.join('; ')}`, issues };
+  }
+  return { ok: true, value: value as PenFightPublicView };
+}
+
 export type {
   CarromEvent,
   ConversationCardsEvent,
   DartsEvent,
   GuessThePersonEvent,
   LudoEvent,
+  PenFightEvent,
   ScribbleEvent,
   TruthOrDareEvent,
   UnoEvent,
