@@ -314,7 +314,7 @@ Acceptance criteria:
 
 ## Phase 16 — Game 5: Scribble (Draw & Guess)
 
-**Status:** Completed — delivered for Android Preview Build 22 (PRs `#79` and `#80` merged).
+**Status:** Complete & owner-verified on Android Preview Build 22 (`versionCode: 22`; PRs `#79` and `#80` merged); production Supabase migration `20261224190000_phase16_scribble_support` applied and Cloudflare Worker deployed.
 
 Acceptance criteria:
 
@@ -325,7 +325,7 @@ Acceptance criteria:
 
 ## Phase 17 — Games 6 & 7: Guess the Person (17A) and Darts (17B)
 
-**Status:** Complete in source for Android Preview Build 22 (`versionCode: 22`, batched with Phase 16 Scribble). Both are 2-player games.
+**Status:** Complete & owner-verified on Android Preview Build 22 (`versionCode: 22`, batched with Phase 16 Scribble); production Supabase migration `20261225140000_phase17_guess_person_darts_support` applied and Cloudflare Worker deployed. Both are 2-player games.
 
 ### Phase 17A — Guess the Person (2 Players)
 
