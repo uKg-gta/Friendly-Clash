@@ -3,11 +3,13 @@ import {
   dartsGame,
   guessThePersonGame,
   ludoGame,
+  penFightGame,
   scribbleGame,
   unoGame,
   type CarromPlayerStats,
   type DartsPlayerStats,
   type GuessThePersonPlayerStats,
+  type PenFightPlayerStats,
   type ScribblePlayerStats,
   type UnoPlayerStats,
 } from '@friendly-clash/game-core';
@@ -16,6 +18,7 @@ import {
   isConversationCardsGameState,
   isDartsGameState,
   isGuessThePersonGameState,
+  isPenFightGameState,
   isScribbleGameState,
   isTruthOrDareGameState,
   isUnoGameState,
@@ -28,6 +31,7 @@ export type LudoMatchPlayerStats = { readonly rolls: number; readonly sixes: num
 export type ScribbleMatchPlayerStats = Omit<ScribblePlayerStats, 'playerId'>;
 export type GuessThePersonMatchPlayerStats = Omit<GuessThePersonPlayerStats, 'playerId'>;
 export type DartsMatchPlayerStats = Omit<DartsPlayerStats, 'playerId'>;
+export type PenFightMatchPlayerStats = Omit<PenFightPlayerStats, 'playerId'>;
 
 export interface MatchResultPayload {
   readonly matchId: string;
@@ -49,7 +53,8 @@ export interface MatchResultPayload {
       | CarromPlayerStats
       | ScribbleMatchPlayerStats
       | GuessThePersonMatchPlayerStats
-      | DartsMatchPlayerStats;
+      | DartsMatchPlayerStats
+      | PenFightMatchPlayerStats;
   }[];
 }
 
@@ -108,6 +113,44 @@ export function buildMatchResultPayload(
             questionsAnswered: item?.questionsAnswered ?? 0,
             charactersFlipped: item?.charactersFlipped ?? 0,
             correctGuess: item?.correctGuess ?? 0,
+          },
+        };
+      }),
+    };
+  }
+
+  if (isPenFightGameState(snapshot.gameState)) {
+    const penFightState = snapshot.gameState;
+    const result = status === 'finished' ? penFightGame.getResult(penFightState) : null;
+    if (status === 'finished' && (!result || snapshot.phase !== 'finished')) return null;
+    const winnerId = result?.winnerId ?? null;
+    const placementByPlayer = new Map<string, number>(
+      (result?.standings ?? []).map((standing) => [standing.playerId, standing.placement]),
+    );
+
+    return {
+      matchId: snapshot.matchId,
+      game: 'pen_fight',
+      roomCode: snapshot.roomCode,
+      startedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
+      endedAt: new Date(endedAt).toISOString(),
+      status,
+      resultSummary: { winnerId, reason, ruleset: penFightState.ruleset },
+      players: snapshot.players.map((player, index) => {
+        const placement = status === 'abandoned' ? null : (placementByPlayer.get(player.userId) ?? index + 1);
+        const won = status === 'finished' && winnerId !== null && player.userId === winnerId;
+        const item = penFightState.stats[index];
+        return {
+          userId: player.userId,
+          seat: index + 1,
+          colour: player.color,
+          placement,
+          won,
+          stats: {
+            flicks: item?.flicks ?? 0,
+            knockoffs: item?.knockoffs ?? 0,
+            selfFalls: item?.selfFalls ?? 0,
+            roundsWon: item?.roundsWon ?? 0,
           },
         };
       }),
