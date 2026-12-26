@@ -61,7 +61,9 @@ export type LiveCircleRoom = {
     | 'indian_mix'
     | '301'
     | '501'
-    | 'high_score';
+    | 'high_score'
+    | 'best_of_3'
+    | 'best_of_5';
   phase: 'lobby' | 'playing' | 'finished';
   player_count: number;
   max_players: number;
@@ -82,7 +84,9 @@ export type RoomInvitation = {
     | 'indian_mix'
     | '301'
     | '501'
-    | 'high_score';
+    | 'high_score'
+    | 'best_of_3'
+    | 'best_of_5';
   sender_id: string;
   sender_username: string;
   sender_display_name: string;
