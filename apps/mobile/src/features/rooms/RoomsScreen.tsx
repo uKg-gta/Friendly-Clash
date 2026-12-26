@@ -26,6 +26,9 @@ import {
   type DartsRuleset,
   type GuessThePersonPublicView,
   type LudoPublicView,
+  type PenFightPublicView,
+  type PenFightRuleset,
+  type PenFightSkin,
   type ScribblePublicView,
   type ScribbleRuleset,
   type ScribbleStroke,
@@ -42,6 +45,7 @@ import {
   parseDartsGameView,
   parseGuessThePersonGameView,
   parseLudoGameView,
+  parsePenFightGameView,
   parseScribbleGameView,
   parseTruthOrDareGameView,
   parseUnoGameView,
@@ -63,6 +67,7 @@ import { ScribbleGameScreen } from '../scribble';
 import { GuessThePersonGameScreen } from '../guess-the-person';
 import { DartsGameScreen } from '../darts';
 import { TruthOrDareScreen } from '../truth-or-dare';
+import { PenFightGameScreen } from '../pen-fight';
 import { extractDiceRollFromEvents, type DiceRollRecord } from './diceRollHelper';
 import { reconnectionStorageKey, useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -80,28 +85,39 @@ export function RoomsScreen() {
   const [gamesMode, setGamesMode] = useState<'host' | 'join'>(routeParams.mode === 'join' ? 'join' : 'host');
   const [rulesBookOpen, setRulesBookOpen] = useState(false);
   const [hostGame, setHostGame] = useState<
-    'ludo' | 'uno' | 'carrom' | 'conversation_cards' | 'scribble' | 'guess_the_person' | 'darts' | 'truth_or_dare'
+    | 'ludo'
+    | 'uno'
+    | 'carrom'
+    | 'conversation_cards'
+    | 'scribble'
+    | 'guess_the_person'
+    | 'darts'
+    | 'truth_or_dare'
+    | 'pen_fight'
   >(
-    routeParams.game === 'truth_or_dare' && featureAvailability.truthOrDare
-      ? 'truth_or_dare'
-      : routeParams.game === 'darts' && featureAvailability.darts
-        ? 'darts'
-        : routeParams.game === 'guess_the_person' && featureAvailability.guessThePerson
-          ? 'guess_the_person'
-          : routeParams.game === 'scribble' && featureAvailability.scribble
-            ? 'scribble'
-            : routeParams.game === 'conversation_cards' && featureAvailability.conversationCards
-              ? 'conversation_cards'
-              : routeParams.game === 'carrom' && featureAvailability.carrom
-                ? 'carrom'
-                : routeParams.game === 'uno' && featureAvailability.uno
-                  ? 'uno'
-                  : 'ludo',
+    routeParams.game === 'pen_fight' && featureAvailability.penFight
+      ? 'pen_fight'
+      : routeParams.game === 'truth_or_dare' && featureAvailability.truthOrDare
+        ? 'truth_or_dare'
+        : routeParams.game === 'darts' && featureAvailability.darts
+          ? 'darts'
+          : routeParams.game === 'guess_the_person' && featureAvailability.guessThePerson
+            ? 'guess_the_person'
+            : routeParams.game === 'scribble' && featureAvailability.scribble
+              ? 'scribble'
+              : routeParams.game === 'conversation_cards' && featureAvailability.conversationCards
+                ? 'conversation_cards'
+                : routeParams.game === 'carrom' && featureAvailability.carrom
+                  ? 'carrom'
+                  : routeParams.game === 'uno' && featureAvailability.uno
+                    ? 'uno'
+                    : 'ludo',
   );
   const [hostRuleset, setHostRuleset] = useState<LudoRuleset>('classic');
   const [hostCarromRuleset, setHostCarromRuleset] = useState<'classic' | 'freestyle'>('classic');
   const [hostScribbleRuleset, setHostScribbleRuleset] = useState<ScribbleRuleset>('classic');
   const [hostDartsRuleset, setHostDartsRuleset] = useState<DartsRuleset>('301');
+  const [hostPenFightRuleset, setHostPenFightRuleset] = useState<PenFightRuleset>('best_of_3');
   const [hostTodIntensity, setHostTodIntensity] = useState<TruthOrDareIntensityFilter>('light');
   const [hostConversationCardsRuleset, setHostConversationCardsRuleset] =
     useState<ConversationCardsRuleset>('group_discussion');
@@ -116,7 +132,9 @@ export function RoomsScreen() {
   const [hostVisibility, setHostVisibility] = useState<'friends' | 'invite_only'>('friends');
   useEffect(() => {
     if (routeParams.mode === 'host' || routeParams.mode === 'join') setGamesMode(routeParams.mode);
-    if (routeParams.game === 'truth_or_dare' && featureAvailability.truthOrDare) {
+    if (routeParams.game === 'pen_fight' && featureAvailability.penFight) {
+      setHostGame('pen_fight');
+    } else if (routeParams.game === 'truth_or_dare' && featureAvailability.truthOrDare) {
       setHostGame('truth_or_dare');
       setHostAllowSpectators(false);
     } else if (routeParams.game === 'darts' && featureAvailability.darts) {
@@ -152,6 +170,7 @@ export function RoomsScreen() {
     | GuessThePersonPublicView
     | DartsPublicView
     | TruthOrDarePublicView
+    | PenFightPublicView
     | null
   >(null);
   const [turnTimer, setTurnTimer] = useState<ServerPayload<'turn_timer'> | null>(null);
@@ -239,7 +258,9 @@ export function RoomsScreen() {
                       ? parseDartsGameView(snapshot)
                       : snapshotGameId === 'truth_or_dare'
                         ? parseTruthOrDareGameView(snapshot)
-                        : parseLudoGameView(snapshot);
+                        : snapshotGameId === 'pen_fight'
+                          ? parsePenFightGameView(snapshot)
+                          : parseLudoGameView(snapshot);
         const parsedShape =
           'shape' in parsed
             ? parsed.shape
@@ -259,7 +280,9 @@ export function RoomsScreen() {
                               ? 'darts'
                               : snapshotGameId === 'truth_or_dare'
                                 ? 'truth_or_dare'
-                                : 'ludo',
+                                : snapshotGameId === 'pen_fight'
+                                  ? 'pen_fight'
+                                  : 'ludo',
               };
         if (!loggedFirstGameViewShape) {
           loggedFirstGameViewShape = true;
@@ -480,7 +503,14 @@ export function RoomsScreen() {
                           todIntensity: hostTodIntensity,
                           allowSpectators: hostAllowSpectators,
                         }
-                      : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
+                      : hostGame === 'pen_fight'
+                        ? {
+                            maxPlayers: 4 as const,
+                            turnTimerSeconds: 45 as const,
+                            ruleset: hostPenFightRuleset,
+                            allowSpectators: hostAllowSpectators,
+                          }
+                        : { ruleset: hostRuleset, allowSpectators: hostAllowSpectators };
       attach(await client.create(hostGame, options));
       const gameLabel =
         hostGame === 'uno'
@@ -497,7 +527,9 @@ export function RoomsScreen() {
                     ? 'Darts'
                     : hostGame === 'truth_or_dare'
                       ? 'Truth or Dare'
-                      : 'Ludo';
+                      : hostGame === 'pen_fight'
+                        ? 'Pen Fight'
+                        : 'Ludo';
       setNotice(`Private ${gameLabel} room created. Share the code with your friends.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create a room.');
@@ -515,6 +547,7 @@ export function RoomsScreen() {
     hostPackId,
     hostRuleset,
     hostDartsRuleset,
+    hostPenFightRuleset,
     hostScribbleRuleset,
     hostTodIntensity,
     session?.access_token,
@@ -849,6 +882,29 @@ export function RoomsScreen() {
                       style={styles.gameTileSoon}
                     />
                   )}
+                  {featureAvailability.penFight ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: hostGame === 'pen_fight' }}
+                      onPress={() => setHostGame('pen_fight')}
+                      style={[styles.gameTile, hostGame === 'pen_fight' && styles.gameTileSelected]}
+                    >
+                      <View style={styles.gameTileTop}>
+                        <Text style={styles.gameTileGlyph}>🖊️</Text>
+                        <Text style={styles.gameTag}>LIVE</Text>
+                      </View>
+                      <Text style={styles.gameTileTitle}>Pen Fight</Text>
+                      <Text style={styles.gameTileCaption}>2–4 players · Best of 3 / 5</Text>
+                    </Pressable>
+                  ) : (
+                    <ComingSoonControl
+                      label="Pen Fight"
+                      description="Desk physics"
+                      available={featureAvailability.penFight}
+                      appearance="chip"
+                      style={styles.gameTileSoon}
+                    />
+                  )}
                   <ComingSoonControl
                     label="+ More"
                     description="Roadmap"
@@ -876,7 +932,9 @@ export function RoomsScreen() {
                                   ? 'Darts Room Settings'
                                   : hostGame === 'truth_or_dare'
                                     ? 'Truth or Dare Settings'
-                                    : '3D Ludo Room Settings'}
+                                    : hostGame === 'pen_fight'
+                                      ? 'Pen Fight Room Settings'
+                                      : '3D Ludo Room Settings'}
                     </Text>
                     <Text style={styles.muted}>Private invite-only room for your circle.</Text>
                   </View>
@@ -895,7 +953,9 @@ export function RoomsScreen() {
                                 ? 'DARTS'
                                 : hostGame === 'truth_or_dare'
                                   ? 'TRUTH OR DARE'
-                                  : '3D LUDO'}
+                                  : hostGame === 'pen_fight'
+                                    ? 'PEN FIGHT'
+                                    : '3D LUDO'}
                   </Text>
                 </View>
                 {hostGame === 'ludo' ? (
@@ -1035,6 +1095,26 @@ export function RoomsScreen() {
                       Round Robin turns · Max 2 consecutive Truths · 2 Pass tokens per player.
                     </Text>
                   </>
+                ) : hostGame === 'pen_fight' ? (
+                  <>
+                    <Text style={styles.optionLabel}>MODE</Text>
+                    <View style={styles.rulesRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostPenFightRuleset('best_of_3')}
+                        style={[styles.ruleTile, hostPenFightRuleset === 'best_of_3' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>Best of 3</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setHostPenFightRuleset('best_of_5')}
+                        style={[styles.ruleTile, hostPenFightRuleset === 'best_of_5' && styles.ruleTileSelected]}
+                      >
+                        <Text style={styles.ruleTileTitle}>Best of 5</Text>
+                      </Pressable>
+                    </View>
+                  </>
                 ) : null}
                 <Text style={styles.optionLabel}>VISIBILITY</Text>
                 <View style={styles.chips}>
@@ -1150,9 +1230,11 @@ export function RoomsScreen() {
                             ? `Darts · ${lobby.ruleset === 'high_score' ? 'High Score' : lobby.ruleset}`
                             : lobby.gameId === 'truth_or_dare'
                               ? `Truth or Dare · ${(lobby.todIntensity ?? 'light') === 'all' ? 'All Mix' : (lobby.todIntensity ?? 'light').charAt(0).toUpperCase() + (lobby.todIntensity ?? 'light').slice(1)}`
-                              : lobby.ruleset === 'quick_clash'
-                                ? 'Quick Clash (2 tokens)'
-                                : 'Classic (4 tokens)'}{' '}
+                              : lobby.gameId === 'pen_fight'
+                                ? `Pen Fight · ${lobby.ruleset === 'best_of_5' ? 'Best of 5' : 'Best of 3'}`
+                                : lobby.ruleset === 'quick_clash'
+                                  ? 'Quick Clash (2 tokens)'
+                                  : 'Classic (4 tokens)'}{' '}
                 · {lobby.players.length} of {lobby.maxPlayers} players
                 {lobby.gameId === 'conversation_cards' || lobby.gameId === 'truth_or_dare'
                   ? ''
@@ -1365,6 +1447,29 @@ export function RoomsScreen() {
                           </View>
                         </>
                       ) : null}
+                      {lobby.gameId === 'pen_fight' ? (
+                        <>
+                          <Text style={styles.optionLabel}>Pen Fight Mode</Text>
+                          <View style={styles.chips}>
+                            {(['best_of_3', 'best_of_5'] as const).map((mode) => (
+                              <Chip
+                                key={mode}
+                                label={mode === 'best_of_5' ? 'Best of 5' : 'Best of 3'}
+                                selected={lobby.ruleset === mode}
+                                onPress={() =>
+                                  send({
+                                    type: 'set_options',
+                                    maxPlayers: lobby.maxPlayers,
+                                    turnTimerSeconds: lobby.turnTimerSeconds,
+                                    ruleset: mode,
+                                    allowSpectators: lobby.allowSpectators,
+                                  })
+                                }
+                              />
+                            ))}
+                          </View>
+                        </>
+                      ) : null}
                       {lobby.gameId === 'darts' ? (
                         <>
                           <Text style={styles.optionLabel}>Darts Mode</Text>
@@ -1494,7 +1599,9 @@ export function RoomsScreen() {
                                     ? 'Start Darts'
                                     : lobby.gameId === 'truth_or_dare'
                                       ? 'Start Truth or Dare'
-                                      : 'Start Ludo'}
+                                      : lobby.gameId === 'pen_fight'
+                                        ? 'Start Pen Fight'
+                                        : 'Start Ludo'}
                       </Button>
                     </View>
                   ) : null}
@@ -2003,6 +2110,68 @@ export function RoomsScreen() {
         />
       ) : null}
 
+      {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'pen_fight' ? (
+        <PenFightGameScreen
+          visible={gameScreenVisible}
+          game={game}
+          lobby={lobby}
+          turnTimer={turnTimer}
+          currentUserId={session?.user.id ?? ''}
+          spectator={spectator}
+          chatMessages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          mutedUserIds={mutedUserIds}
+          latestReaction={latestReaction}
+          latestSticker={latestSticker}
+          socialError={socialError}
+          onChatRead={() => setUnreadChatCount(0)}
+          onRequestVoiceToken={() => room.requestVoiceToken()}
+          onSendChat={(text) => {
+            const sent = send({ type: 'send_chat', text });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your message was not sent yet. Try again in a moment.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onSendReaction={(emoji) => {
+            send({ type: 'send_reaction', emoji });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          onSendSticker={(stickerId) => {
+            send({ type: 'send_sticker', stickerId });
+            if (hapticsEnabledRef.current) void tapFeedback();
+          }}
+          soundEnabled={soundEnabled}
+          hapticsEnabled={hapticsEnabled}
+          onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+          onToggleHaptics={() => setHapticsEnabled((enabled) => !enabled)}
+          onFlickPen={(contactOffset: number, angle: number, power: number) => {
+            const sent = send({
+              type: 'game_action',
+              action: { type: 'flick_pen', contactOffset, angle, power },
+            });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your flick was not sent yet.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void confirmFeedback();
+            return true;
+          }}
+          onSelectPenSkin={(skin: PenFightSkin) => {
+            const sent = send({ type: 'game_action', action: { type: 'select_pen_skin', skin } });
+            if (!sent) {
+              setSocialError('Reconnecting to room… Your pen style change was not sent yet.');
+              return false;
+            }
+            if (hapticsEnabledRef.current) void tapFeedback();
+            return true;
+          }}
+          onExit={() => void leaveRoom()}
+        />
+      ) : null}
+
       {room && lobby && lobby.phase !== 'lobby' && game && game.gameId === 'truth_or_dare' ? (
         <TruthOrDareScreen
           visible={gameScreenVisible}
@@ -2382,6 +2551,23 @@ export function RoomsScreen() {
                 <Text style={styles.rulesBody}>
                   • Pass Tokens &amp; Custom Prompts: Every player gets 2 non-replenishing Pass tokens for the session.
                   Hosts can also add validated custom prompts from the More menu.
+                </Text>
+              </View>
+
+              <View style={styles.rulesSection}>
+                <Text style={styles.rulesGameTitle}>Pen Fight (2–4 players)</Text>
+                <Text style={styles.rulesBody}>
+                  • Modes: Play Best of 3 (first to 2 rounds) or Best of 5 (first to 3 rounds) on a wall-less wooden
+                  school desk.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Flick &amp; Spin: Pick a strike point (Tail Whip, Center Drive, or Tip Whip), drag back on the desk
+                  to set direction and power, and release to flick. Off-center flicks whip and spin the pen; dead-center
+                  flicks drive straight.
+                </Text>
+                <Text style={styles.rulesBody}>
+                  • Knockout &amp; Fair Play: Knock every rival pen off the desk edge to win the round. All four pen
+                  styles (Ballpoint, Gel, Fountain, Heavy Metal) are purely cosmetic with identical physics.
                 </Text>
               </View>
             </ScrollView>

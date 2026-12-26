@@ -134,5 +134,12 @@ export function pickSoundForGameEvents(events: readonly RoomGameEvent[]): GameSo
     return 'social_pop';
   }
 
+  // 11. Pen Fight actions
+  if (events.some((e) => e.type === 'round_won')) return 'chime_positive';
+  if (events.some((e) => e.type === 'pen_knocked_off')) return 'carrom_pocket';
+  if (events.some((e) => e.type === 'pen_collided' || e.type === 'pen_flicked')) return 'carrom_strike';
+  if (events.some((e) => e.type === 'round_draw')) return 'card_flip';
+  if (events.some((e) => e.type === 'pen_skin_selected')) return 'social_pop';
+
   return null;
 }

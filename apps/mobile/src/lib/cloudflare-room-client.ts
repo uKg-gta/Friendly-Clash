@@ -378,6 +378,7 @@ export class CloudflareClient {
       | 'guess_the_person'
       | 'darts'
       | 'truth_or_dare'
+      | 'pen_fight'
       | string,
     options?: {
       maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
@@ -391,7 +392,9 @@ export class CloudflareClient {
         | 'indian_mix'
         | '301'
         | '501'
-        | 'high_score';
+        | 'high_score'
+        | 'best_of_3'
+        | 'best_of_5';
       allowSpectators?: boolean;
       packId?:
         | 'deep_talks'
@@ -411,10 +414,11 @@ export class CloudflareClient {
       gameType !== 'scribble' &&
       gameType !== 'guess_the_person' &&
       gameType !== 'darts' &&
-      gameType !== 'truth_or_dare'
+      gameType !== 'truth_or_dare' &&
+      gameType !== 'pen_fight'
     ) {
       throw new Error(
-        'Only Ludo, UNO, Carrom, Conversation Cards, Scribble, Guess the Person, Darts, and Truth or Dare rooms are currently supported.',
+        'Only Ludo, UNO, Carrom, Conversation Cards, Scribble, Guess the Person, Darts, Truth or Dare, and Pen Fight rooms are currently supported.',
       );
     }
     const payload = { gameId: gameType, ...(options ?? {}) };

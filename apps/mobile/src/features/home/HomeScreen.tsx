@@ -162,9 +162,13 @@ export default function HomeScreen() {
                           : `Darts (${invitations[0]!.ruleset})`
                         : invitations[0]!.game === 'truth_or_dare'
                           ? 'Truth or Dare'
-                          : invitations[0]!.ruleset === 'quick_clash'
-                            ? 'Quick Clash Ludo'
-                            : 'Classic Ludo'}{' '}
+                          : invitations[0]!.game === 'pen_fight'
+                            ? invitations[0]!.ruleset === 'best_of_5'
+                              ? 'Pen Fight (Best of 5)'
+                              : 'Pen Fight (Best of 3)'
+                            : invitations[0]!.ruleset === 'quick_clash'
+                              ? 'Quick Clash Ludo'
+                              : 'Classic Ludo'}{' '}
             ({invitations[0]!.room_code})
           </Text>
           <View style={styles.heroActions}>

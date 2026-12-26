@@ -13,6 +13,7 @@ export const featureAvailability = {
   guessThePerson: true,
   darts: true,
   truthOrDare: true,
+  penFight: true,
   moreGames: false,
   liveCircleRooms: true,
   inviteToRoom: true,
