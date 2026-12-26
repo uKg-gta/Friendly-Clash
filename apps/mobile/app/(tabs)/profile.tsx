@@ -67,6 +67,14 @@ function describeMatchStats(value: Json, game?: string): string {
     };
     return `${stats.totalPoints ?? 0} pts · ${stats.dartsThrown ?? 0} darts · ${stats.bullseyes ?? 0} bulls · best ${stats.highestTurn ?? 0}`;
   }
+  if (game === 'pen_fight') {
+    const stats = value as {
+      roundsWon?: number;
+      knockoffs?: number;
+      flicks?: number;
+    };
+    return `${stats.roundsWon ?? 0} rounds · ${stats.knockoffs ?? 0} knockoffs · ${stats.flicks ?? 0} flicks`;
+  }
   const stats = value as { rolls?: number; sixes?: number; captures?: number };
   return `${stats.rolls ?? 0} rolls · ${stats.sixes ?? 0} sixes · ${stats.captures ?? 0} captures`;
 }
@@ -107,6 +115,17 @@ function describeMatchTitle(entry: MatchHistoryEntry): string {
       if (ruleset === 'high_score') return 'Darts (High Score)';
     }
     return 'Darts (301)';
+  }
+  if (entry.game === 'pen_fight') {
+    if (
+      typeof entry.result_summary === 'object' &&
+      entry.result_summary !== null &&
+      !Array.isArray(entry.result_summary)
+    ) {
+      const ruleset = (entry.result_summary as { ruleset?: unknown }).ruleset;
+      if (ruleset === 'best_of_5') return 'Pen Fight (Best of 5)';
+    }
+    return 'Pen Fight (Best of 3)';
   }
   if (entry.game !== 'ludo') return entry.game;
   if (
