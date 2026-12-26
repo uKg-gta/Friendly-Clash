@@ -22,6 +22,11 @@ import type {
   LudoPublicView,
   LudoRuleset,
   LudoState,
+  PenFightEvent,
+  PenFightPublicView,
+  PenFightRuleset,
+  PenFightSkin,
+  PenFightState,
   ScribbleEvent,
   ScribblePublicView,
   ScribbleRuleset,
@@ -47,6 +52,8 @@ export type {
   DartsRuleset,
   GuessThePersonRuleset,
   LudoRuleset,
+  PenFightRuleset,
+  PenFightSkin,
   ScribbleRuleset,
   ScribbleStroke,
   TruthOrDareIntensity,
@@ -64,7 +71,8 @@ export type GameId =
   | 'scribble'
   | 'guess_the_person'
   | 'darts'
-  | 'truth_or_dare';
+  | 'truth_or_dare'
+  | 'pen_fight';
 export const GAME_IDS: readonly GameId[] = [
   'ludo',
   'uno',
@@ -74,6 +82,7 @@ export const GAME_IDS: readonly GameId[] = [
   'guess_the_person',
   'darts',
   'truth_or_dare',
+  'pen_fight',
 ] as const;
 
 export type RoomRuleset =
@@ -83,7 +92,8 @@ export type RoomRuleset =
   | ScribbleRuleset
   | GuessThePersonRuleset
   | DartsRuleset
-  | TruthOrDareRuleset;
+  | TruthOrDareRuleset
+  | PenFightRuleset;
 
 export interface PlayerIdentity {
   readonly userId: string;
@@ -109,7 +119,8 @@ export type RoomGameState =
   | ScribbleState
   | GuessThePersonState
   | DartsState
-  | TruthOrDareState;
+  | TruthOrDareState
+  | PenFightState;
 export type RoomGameEvent =
   | LudoEvent
   | UnoEvent
@@ -118,7 +129,8 @@ export type RoomGameEvent =
   | ScribbleEvent
   | GuessThePersonEvent
   | DartsEvent
-  | TruthOrDareEvent;
+  | TruthOrDareEvent
+  | PenFightEvent;
 export type RoomPublicView =
   | LudoPublicView
   | UnoPublicView
@@ -127,7 +139,8 @@ export type RoomPublicView =
   | ScribblePublicView
   | GuessThePersonPublicView
   | DartsPublicView
-  | TruthOrDarePublicView;
+  | TruthOrDarePublicView
+  | PenFightPublicView;
 
 export type RoomGameAction =
   | { readonly type: 'roll' }
@@ -173,7 +186,14 @@ export type RoomGameAction =
       readonly intensity: TruthOrDareIntensity;
       readonly text: string;
     }
-  | { readonly type: 'set_tod_intensity'; readonly intensity: TruthOrDareIntensityFilter };
+  | { readonly type: 'set_tod_intensity'; readonly intensity: TruthOrDareIntensityFilter }
+  | {
+      readonly type: 'flick_pen';
+      readonly contactOffset: number;
+      readonly angle: number;
+      readonly power: number;
+    }
+  | { readonly type: 'select_pen_skin'; readonly skin: PenFightSkin };
 
 export type RoomSocialInteraction = 'wave' | 'nudge' | 'cheer' | 'taunt';
 

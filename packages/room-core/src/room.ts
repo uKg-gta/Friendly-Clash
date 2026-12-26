@@ -9,6 +9,7 @@ import {
   DEFAULT_CONVERSATION_PACK,
   DEFAULT_CONVERSATION_RULESET,
   DEFAULT_DARTS_RULESET,
+  DEFAULT_PEN_FIGHT_RULESET,
   DEFAULT_TRUTH_OR_DARE_INTENSITY,
   DartsRuleError,
   GUESS_THE_PERSON_CHARACTERS,
@@ -18,6 +19,8 @@ import {
   LUDO_PLAYER_COLORS,
   LUDO_RULESETS,
   LudoRuleError,
+  PEN_FIGHT_RULESETS,
+  PenFightRuleError,
   SCRIBBLE_RULESETS,
   ScribbleRuleError,
   TRUTH_OR_DARE_RULESETS,
@@ -34,6 +37,7 @@ import {
   getGuessThePersonActivePlayerId,
   getGuessThePersonSpectatorView,
   getLudoSpectatorView,
+  getPenFightSpectatorView,
   getScribbleSpectatorView,
   getTruthOrDareActivePlayerId,
   getTruthOrDareSpectatorView,
@@ -44,6 +48,7 @@ import {
   isDartsRuleset,
   isTruthOrDareIntensityFilter,
   ludoGame,
+  penFightGame,
   scribbleGame,
   truthOrDareGame,
   unoGame,
@@ -62,6 +67,9 @@ import {
   type LudoAction,
   type LudoRuleset,
   type LudoState,
+  type PenFightAction,
+  type PenFightRuleset,
+  type PenFightState,
   type RandomSource,
   type ScribbleAction,
   type ScribbleRuleset,
@@ -106,6 +114,7 @@ const SCRIBBLE_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const GUESS_THE_PERSON_PLAYER_LIMITS = [2] as const;
 const DARTS_PLAYER_LIMITS = [2] as const;
 const TRUTH_OR_DARE_PLAYER_LIMITS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const PEN_FIGHT_PLAYER_LIMITS = [2, 3, 4] as const;
 const TURN_TIMER_OPTIONS = [0, 30, 45, 60, 90] as const;
 export const SCRIBBLE_CHOOSE_WORD_MS = 15_000;
 export const SCRIBBLE_ROUND_SUMMARY_MS = 6_000;
@@ -118,6 +127,7 @@ export function getRoomGameId(snapshot: Pick<RoomSnapshot, 'gameId'>): GameId {
   if (snapshot.gameId === 'guess_the_person') return 'guess_the_person';
   if (snapshot.gameId === 'darts') return 'darts';
   if (snapshot.gameId === 'truth_or_dare') return 'truth_or_dare';
+  if (snapshot.gameId === 'pen_fight') return 'pen_fight';
   return 'ludo';
 }
 
@@ -149,6 +159,10 @@ export function isTruthOrDareGameState(state: RoomGameState | null): state is Tr
   return Boolean(state && 'truthDeck' in state && 'dareDeck' in state && 'consecutiveTruthsByPlayer' in state);
 }
 
+export function isPenFightGameState(state: RoomGameState | null): state is PenFightState {
+  return Boolean(state && 'pens' in state && 'targetWins' in state);
+}
+
 export function isLudoGameState(state: RoomGameState | null): state is LudoState {
   return Boolean(state && 'tokens' in state);
 }
@@ -169,7 +183,9 @@ function isValidPlayerLimit(gameId: GameId, maxPlayers: number): maxPlayers is P
                 ? DARTS_PLAYER_LIMITS
                 : gameId === 'truth_or_dare'
                   ? TRUTH_OR_DARE_PLAYER_LIMITS
-                  : LUDO_PLAYER_LIMITS;
+                  : gameId === 'pen_fight'
+                    ? PEN_FIGHT_PLAYER_LIMITS
+                    : LUDO_PLAYER_LIMITS;
   return limits.includes(maxPlayers);
 }
 
@@ -190,6 +206,9 @@ function isValidRuleset(gameId: GameId, ruleset: RoomRuleset): boolean {
   if (gameId === 'truth_or_dare') {
     return TRUTH_OR_DARE_RULESETS.includes(ruleset as TruthOrDareRuleset);
   }
+  if (gameId === 'pen_fight') {
+    return PEN_FIGHT_RULESETS.includes(ruleset as PenFightRuleset);
+  }
   return LUDO_RULESETS.includes(ruleset as LudoRuleset);
 }
 
@@ -197,6 +216,7 @@ function defaultRulesetForGame(gameId: GameId): RoomRuleset {
   if (gameId === 'conversation_cards') return DEFAULT_CONVERSATION_RULESET;
   if (gameId === 'darts') return DEFAULT_DARTS_RULESET;
   if (gameId === 'truth_or_dare') return 'round_robin';
+  if (gameId === 'pen_fight') return DEFAULT_PEN_FIGHT_RULESET;
   return DEFAULT_RULESET;
 }
 
@@ -327,6 +347,9 @@ export function getPlayerPublicView(snapshot: RoomSnapshot, userId: string): Roo
   if (isTruthOrDareGameState(snapshot.gameState)) {
     return truthOrDareGame.getPublicView(snapshot.gameState, userId);
   }
+  if (isPenFightGameState(snapshot.gameState)) {
+    return penFightGame.getPublicView(snapshot.gameState, userId);
+  }
   return ludoGame.getPublicView(snapshot.gameState, userId);
 }
 
@@ -353,6 +376,9 @@ export function getSpectatorPublicView(snapshot: RoomSnapshot, userId: string): 
   }
   if (isTruthOrDareGameState(snapshot.gameState)) {
     return getTruthOrDareSpectatorView(snapshot.gameState);
+  }
+  if (isPenFightGameState(snapshot.gameState)) {
+    return getPenFightSpectatorView(snapshot.gameState);
   }
   return getLudoSpectatorView(snapshot.gameState, userId);
 }
@@ -603,7 +629,9 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
             ? 'Truth or Dare needs at least two players.'
             : gameId === 'scribble'
               ? 'Scribble needs at least two players.'
-              : 'Classic Ludo needs at least two players.',
+              : gameId === 'pen_fight'
+                ? 'Pen Fight needs at least two players.'
+                : 'Classic Ludo needs at least two players.',
     );
   }
   if (snapshot.players.some((player) => !player.ready || !player.connected)) {
@@ -653,10 +681,15 @@ export function startMatch(snapshot: RoomSnapshot, userId: string, now: number, 
                       players: snapshot.players.map((player) => ({ id: player.userId })),
                       ruleset: isDartsRuleset(snapshot.ruleset) ? snapshot.ruleset : DEFAULT_DARTS_RULESET,
                     })
-                  : ludoGame.createInitialState({
-                      players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
-                      ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
-                    });
+                  : gameId === 'pen_fight'
+                    ? penFightGame.createInitialState({
+                        players: snapshot.players.map((player) => ({ id: player.userId })),
+                        ruleset: snapshot.ruleset === 'best_of_5' ? 'best_of_5' : DEFAULT_PEN_FIGHT_RULESET,
+                      })
+                    : ludoGame.createInitialState({
+                        players: snapshot.players.map((player) => ({ id: player.userId, color: player.color })),
+                        ruleset: snapshot.ruleset === 'quick_clash' ? 'quick_clash' : 'classic',
+                      });
 
   return withTurnDeadline({ ...snapshot, phase: 'playing', gameState, startedAt: now, endedAt: null }, now);
 }
@@ -961,6 +994,36 @@ export function applyPlayerAction(
     return { snapshot: next, events: transition.events };
   }
 
+  if (isPenFightGameState(state)) {
+    let penAction: PenFightAction;
+    if (action.type === 'flick_pen') {
+      penAction = {
+        type: 'flick_pen',
+        playerId: userId,
+        contactOffset: action.contactOffset,
+        angle: action.angle,
+        power: action.power,
+      };
+    } else if (action.type === 'select_pen_skin') {
+      penAction = { type: 'select_pen_skin', playerId: userId, skin: action.skin };
+    } else {
+      throw new PenFightRuleError('INVALID_FLICK', `Action ${action.type} is not valid for Pen Fight.`);
+    }
+
+    const transition = penFightGame.applyAction(state, penAction, rng);
+    const finished = penFightGame.isFinished(transition.state);
+    let next: RoomSnapshot = {
+      ...snapshot,
+      gameState: transition.state,
+      phase: finished ? 'finished' : 'playing',
+      endedAt: finished ? now : snapshot.endedAt,
+    };
+    if (finished || action.type === 'flick_pen') {
+      next = withTurnDeadline(next, now);
+    }
+    return { snapshot: next, events: transition.events };
+  }
+
   if (action.type !== 'roll' && action.type !== 'move_token') {
     throw new LudoRuleError('INVALID_ACTION', `Action ${action.type} is not valid for Ludo.`);
   }
@@ -1132,6 +1195,24 @@ function autoPlayCurrentTurn(
     return { snapshot: { ...snapshot, gameState, phase }, events };
   }
 
+  if (isPenFightGameState(state)) {
+    const activePen = state.pens.find((pen) => pen.playerId === initialPlayerId);
+    const angleTowardCenter = activePen ? Math.atan2(-activePen.y, -activePen.x) : 0;
+    const transition = penFightGame.applyAction(
+      state,
+      {
+        type: 'flick_pen',
+        playerId: initialPlayerId,
+        contactOffset: 0,
+        angle: angleTowardCenter,
+        power: 0.12,
+      },
+      rng,
+    );
+    const phase = penFightGame.isFinished(transition.state) ? 'finished' : snapshot.phase;
+    return { snapshot: { ...snapshot, gameState: transition.state, phase }, events: transition.events };
+  }
+
   const events: RoomGameEvent[] = [];
   let gameState: LudoState = state;
   let phase = snapshot.phase;
@@ -1245,4 +1326,8 @@ export function getDartsRuleError(error: unknown): error is DartsRuleError {
 
 export function getTruthOrDareRuleError(error: unknown): error is TruthOrDareRuleError {
   return error instanceof TruthOrDareRuleError;
+}
+
+export function getPenFightRuleError(error: unknown): error is PenFightRuleError {
+  return error instanceof PenFightRuleError;
 }

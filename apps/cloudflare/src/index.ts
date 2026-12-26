@@ -37,7 +37,8 @@ type RoomInitOptions = {
     | 'scribble'
     | 'guess_the_person'
     | 'darts'
-    | 'truth_or_dare';
+    | 'truth_or_dare'
+    | 'pen_fight';
   maxPlayers?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   turnTimerSeconds?: 0 | 30 | 45 | 60 | 90;
   ruleset?:
@@ -49,7 +50,9 @@ type RoomInitOptions = {
     | 'indian_mix'
     | '301'
     | '501'
-    | 'high_score';
+    | 'high_score'
+    | 'best_of_3'
+    | 'best_of_5';
   allowSpectators?: boolean;
   packId?: ConversationPackId;
   intensity?: ConversationIntensityFilter;
@@ -267,6 +270,7 @@ export default {
         | 'guess_the_person'
         | 'darts'
         | 'truth_or_dare'
+        | 'pen_fight'
         | undefined;
       let maxPlayers: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | undefined;
       let turnTimerSeconds: 0 | 30 | 45 | 60 | 90 | undefined;
@@ -280,6 +284,8 @@ export default {
         | '301'
         | '501'
         | 'high_score'
+        | 'best_of_3'
+        | 'best_of_5'
         | undefined;
       let allowSpectators: boolean | undefined;
       let packId: ConversationPackId | undefined;
@@ -306,12 +312,13 @@ export default {
             requestedGame !== 'scribble' &&
             requestedGame !== 'guess_the_person' &&
             requestedGame !== 'darts' &&
-            requestedGame !== 'truth_or_dare'
+            requestedGame !== 'truth_or_dare' &&
+            requestedGame !== 'pen_fight'
           ) {
             return json(
               {
                 error:
-                  'Choose a supported game (ludo, uno, carrom, conversation_cards, scribble, guess_the_person, darts, or truth_or_dare).',
+                  'Choose a supported game (ludo, uno, carrom, conversation_cards, scribble, guess_the_person, darts, truth_or_dare, or pen_fight).',
               },
               400,
             );
@@ -376,7 +383,9 @@ export default {
                       ? input.ruleset === 'classic'
                       : effectiveGame === 'darts'
                         ? input.ruleset === '301' || input.ruleset === '501' || input.ruleset === 'high_score'
-                        : input.ruleset === 'classic' || input.ruleset === 'quick_clash';
+                        : effectiveGame === 'pen_fight'
+                          ? input.ruleset === 'best_of_3' || input.ruleset === 'best_of_5'
+                          : input.ruleset === 'classic' || input.ruleset === 'quick_clash';
           if (!validRuleset) {
             return json(
               {
@@ -393,7 +402,9 @@ export default {
                             ? 'Choose classic ruleset for Guess the Person.'
                             : effectiveGame === 'darts'
                               ? 'Choose 301, 501, or high_score ruleset for Darts.'
-                              : 'Choose classic or quick_clash ruleset.',
+                              : effectiveGame === 'pen_fight'
+                                ? 'Choose best_of_3 or best_of_5 ruleset for Pen Fight.'
+                                : 'Choose classic or quick_clash ruleset.',
               },
               400,
             );
@@ -407,7 +418,9 @@ export default {
             | 'indian_mix'
             | '301'
             | '501'
-            | 'high_score';
+            | 'high_score'
+            | 'best_of_3'
+            | 'best_of_5';
         }
         if (input.allowSpectators !== undefined) {
           if (typeof input.allowSpectators !== 'boolean') {
